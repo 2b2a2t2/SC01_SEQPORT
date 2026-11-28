@@ -698,8 +698,9 @@ static void drawHeader() {
 // fill, the edge and the underline land on the same pad.
 //
 // An edge on an accent fill would be invisible, so the encoder's outline is
-// drawn in the page's black where the square is already lit; elsewhere it is
-// cyan on the page's black.  The number's colour still says whether the pad
+// drawn in the page's black where the square is already lit - which is exactly
+// the locked case, the encoder bank on the sequence's channel; elsewhere it is
+// accent on the page's black.  The number's colour still says whether the pad
 // carries notes - white for a used step, grey for an empty one - which is the
 // mark the accent edge used to carry before the edge became the encoder's.  The
 // playhead keeps its bar at the bottom of the square: black on the accent, cyan
@@ -712,11 +713,21 @@ static void drawLaneChip(uint8_t k) {
   const bool used = (laneUsed & (uint16_t)(1u << k)) != 0;
   const bool play = (lanePlay == k);
 
+  // Locked: the encoder bank shares the sequencer's channel, so its square is
+  // both outlined and lit.  An accent ring on an accent fill would vanish, so
+  // the ring goes black - and inside the block, because a ring drawn on the
+  // fill's own edge blends into it and the square reads as a plain accent block
+  // again.  It is two pixels thick so it reads as a ring, not a hairline.
+  const bool locked = (lit && edge);
   const uint16_t fill = lit ? COL_ACCENT : COL_BG;
-  const uint16_t ring = edge ? (lit ? COL_GRIDBG : COL_ACCENT)
-                             : (lit ? COL_ACCENT : COL_EDGE);
+  const uint16_t ring = locked ? COL_GRIDBG
+                             : (edge ? COL_ACCENT : (lit ? COL_ACCENT : COL_EDGE));
   tft.fillRoundRect(x, LANE_BAR_Y, LANE_W, LANE_BAR_H, 3, fill);
-  tft.drawRoundRect(x, LANE_BAR_Y, LANE_W, LANE_BAR_H, 3, ring);
+  if (locked) {              // two pixels wide, so it reads as a ring, not a hairline
+    tft.drawRoundRect(x + 1, LANE_BAR_Y + 1, LANE_W - 2, LANE_BAR_H - 2, 2, ring);
+    tft.drawRoundRect(x + 2, LANE_BAR_Y + 2, LANE_W - 4, LANE_BAR_H - 4, 1, ring);
+  } else
+    tft.drawRoundRect(x, LANE_BAR_Y, LANE_W, LANE_BAR_H, 3, ring);
 
   // The number sits a little above the square's centre: its box is 11 px and
   // the square is 22, which leaves the underline room under the ink (53..54)

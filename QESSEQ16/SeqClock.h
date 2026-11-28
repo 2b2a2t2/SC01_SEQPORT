@@ -24,6 +24,15 @@ bool seqIsSyncInternal();
 void seqSetTempo(uint16_t bpm);     // clamped 40..240
 uint16_t seqTempo();
 
+// SEQMODE4 NUDGE (ENC7): a CDJ-style jog bend.  The knob never moves the
+// stored tempo - it bends the running clock away from it while it is turned
+// and springs back when it stops, like pushing a jog wheel.  2 counts =
+// 1 BPM, clamped to +/-12 BPM around the stored tempo, heard with SYNC = INT.
+void   seqBendAdjust(int16_t counts);   // one encoder turn, in counts
+void   seqBendPoll();                   // hold, then glide back home
+int8_t seqBendDir();                    // -1 / 0 / +1 for the cell text
+int    seqBendBpm();                    // current offset, -12..+12
+
 // SEQMODE3 TRACK (ENC6): track type of the edit sequence — DRUM / MONO /
 // POLY, clamped, never wraps.  Per channel: channel 1 defaults to DRUM,
 // channels 2..16 to POLY.  4 encoder counts = 1 step (residual kept).

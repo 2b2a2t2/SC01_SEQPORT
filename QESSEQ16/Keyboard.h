@@ -480,6 +480,11 @@ void           harmRebakePoll();
 // (QESSEQ16.ino, next to harmRebakePoll) - content and length only, never
 // the feeder's speed
 void           driftFeederChanged(uint8_t ch0);
+// the fit is a function of the DRIFT track's OWN pattern length, so changing
+// that length re-lays its answer onto the new length (deferred to driftPoll
+// like a feeder edit).  Only the track itself is marked - it is not a feeder
+// event, so its followers must not re-derive
+void           driftOwnLengthChanged(uint8_t ch0);
 void           driftPoll();
 
 // BASS generator write path (Gen.cpp drives it): one note per step,

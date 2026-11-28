@@ -18,7 +18,11 @@
 #define DRIFT_BLOCK_MAX 64
 #define DRIFT_STEP_MAX  64
 
-static uint8_t sHow[16]    = {0};    // DRIFT_HOW_SAME
+// REPLY is the default: a fresh DRIFT track is supposed to give a SECOND
+// progression, not a copy of the feeder.  SAME is still there as the
+// mapping check (hear exactly what the read found, re-voiced)
+static uint8_t sHow[16]    = {2, 2, 2, 2, 2, 2, 2, 2,
+                              2, 2, 2, 2, 2, 2, 2, 2};  // DRIFT_HOW_REPLY
 static uint8_t sAnchor[16] = {50, 50, 50, 50, 50, 50, 50, 50,
                               50, 50, 50, 50, 50, 50, 50, 50};
 static uint8_t sSpan[16]   = {0};    // 0 = AUTO
@@ -29,13 +33,20 @@ static uint8_t sShape[16]  = {0};    // close
 static uint8_t sSize[16]   = {0};    // triad
 static uint8_t sSpread[16] = {0};
 static uint8_t sInv[16]    = {0};    // 0 = nearest voice leading
+// MOVEMENT: RATE is the chance, per source cycle, that one block of the
+// answer advances; sPos counts those advances.  Block i's level is derived
+// from sPos alone (round-robin in driftTargets), so no per-block history is
+// stored and the same sPos always draws the same answer
+static uint8_t sRate[16]   = {50, 50, 50, 50, 50, 50, 50, 50,
+                              50, 50, 50, 50, 50, 50, 50, 50};
+static uint8_t sPos[16]    = {0};    // advances taken (clamped, never wraps)
 // REPLY draws deterministically from this seed, so the automatic update
 // after a feeder edit produces the SAME answer (idempotent); M3 bumps it,
 // so every write is a fresh answer
 static uint8_t sSeed[16] = {0};
 
-static int16_t rHow, rAnchor, rSpan, rRead, rRhythm, rShape, rSize, rSpread,
-               rInv;
+static int16_t rHow, rAnchor, rSpan, rRead, rRhythm, rRate, rShape, rSize,
+               rSpread, rInv;
 
 static uint8_t driftIdx() {
   uint8_t ch = (uint8_t)(seqEditChannel() - 1);
@@ -97,6 +108,9 @@ const char* driftRhythmName() {
   return n[driftRhythm()];
 }
 
+void driftRateAdjust(int16_t c) { driftPct(&sRate[driftIdx()], &rRate, c); }
+uint8_t driftRate()             { return sRate[driftIdx()]; }
+
 void driftShapeAdjust(int16_t c) { driftEnum(&sShape[driftIdx()], &rShape, c, 2); }
 uint8_t driftShape() { return sShape[driftIdx()]; }
 const char* driftShapeName() {
@@ -139,23 +153,25 @@ static bool    sTChrom[DRIFT_BLOCK_MAX];
 // block index per DRIFT step
 static uint8_t sMap[DRIFT_STEP_MAX];
 
-static int driftBlocks() {
-  uint8_t ch = (uint8_t)(seqEditChannel() - 1);
-  if (ch >= 16) return -1;
-  // FOLLOW gates the source exactly like the HARM bake: OFF means DRIFT
-  // works from its own stored chords instead of the feeder
-  uint8_t fch = seqFollow() ? seqFeederChannel() : (uint8_t)(ch + 1);
-  if (fch < 1) fch = (uint8_t)(ch + 1);
-  uint8_t N = seqPatLenOf((uint8_t)(fch - 1));
+// one pass over [0, N) of the feeder's stored steps.  A rest BEFORE a chord
+// keeps the chord before it going (the feeder is still holding it), but a rest
+// after the LAST real chord is the feeder's loop silence - it belongs to the
+// loop, not to the chord - so it is cut back off.  Left in, a four-chord phrase
+// sitting in the first four steps of a sixteen-step feeder loop reads as spans
+// 1 / 1 / 1 / 13: at four steps the fit evens that out, at sixteen the answer
+// stops following the progression and sits on one chord, which is exactly how
+// this bug shows up ("the drift track set to 16 steps plays one chord")
+static int driftReadSteps(uint8_t fch, uint8_t N) {
   sBCount = 0;
   uint8_t curQ = CHORD_Q_MAJ;
   bool curValid = false;
   uint8_t read = driftRead();
+  uint8_t tail = 0;
   for (uint8_t t = 0; t < N && t < DRIFT_STEP_MAX; t++) {
     uint8_t n = 0;
     const uint8_t* nt = stepChordAtCh(fch, t, &n);
     if (!nt || n == 0) {                 // rest: the harmony keeps going
-      if (sBCount) sBSpan[sBCount - 1]++;
+      if (sBCount) { sBSpan[sBCount - 1]++; tail++; }
       continue;
     }
     uint8_t rootPc = 0, q = CHORD_Q_MAJ;
@@ -188,9 +204,46 @@ static int driftBlocks() {
     }
     curQ = q;
     curValid = true;
+    tail = 0;                            // a real chord ends the silences
+  }
+  if (sBCount && tail) {                 // the tail silence belongs to the
+    uint8_t last = (uint8_t)(sBCount - 1);  // feeder's loop, not to the shape
+    sBSpan[last] = (sBSpan[last] > tail) ? (uint8_t)(sBSpan[last] - tail) : 1;
   }
   return sBCount;
 }
+
+static int driftBlocks() {
+  uint8_t ch = (uint8_t)(seqEditChannel() - 1);
+  if (ch >= 16) return -1;
+  // FOLLOW gates the source exactly like the HARM bake: OFF means DRIFT
+  // works from its own stored chords instead of the feeder
+  uint8_t fch = seqFollow() ? seqFeederChannel() : (uint8_t)(ch + 1);
+  if (fch < 1) fch = (uint8_t)(ch + 1);
+  uint8_t N = seqPatLenOf((uint8_t)(fch - 1));
+  if (N > DRIFT_STEP_MAX) N = DRIFT_STEP_MAX;
+  int n = driftReadSteps(fch, N);
+  if (n != 1) return n;
+  // A single block means the read found no second chord - but a feeder whose
+  // declared loop is one step (or shorter than the phrase it actually
+  // stores) still holds the rest of the progression further along its step
+  // table.  Read on to the FURTHEST stored chord - not merely the first one
+  // past the loop, which would answer the progression's first two chords and
+  // stop - and answer THAT phrase, so a short loop cannot flatten the whole
+  // pattern into its first chord
+  uint8_t M = N;
+  for (uint8_t t = N; t < DRIFT_STEP_MAX; t++) {
+    uint8_t k = 0;
+    const uint8_t* p = stepChordAtCh(fch, t, &k);
+    if (p && k) M = (uint8_t)(t + 1);
+  }
+  if (M <= N) return n;                  // there really is only one chord
+  int m = driftReadSteps(fch, M);
+  return (m > 1) ? m : driftReadSteps(fch, N);
+}
+
+// the last read's block count (the M3 header reports it)
+uint8_t driftBlockCount(void) { return sBCount; }
 
 // fit the blocks onto L steps: AUTO keeps the feeder's rhythm of chord
 // changes, 1..8 forces a fixed block length (the progression cycles)
@@ -247,7 +300,7 @@ static void driftFit(uint8_t L) {
 // relative, the subdominant and the neighbouring degrees so the answer
 // still belongs to the progression
 static uint8_t driftDrawReply(uint8_t fromPc, uint8_t pos, uint8_t fallbackQ,
-                              uint8_t* outQ, uint32_t h) {
+                              uint8_t* outQ, uint32_t h, uint8_t ring) {
   uint32_t w[12];
   uint32_t total = 0;
   for (uint8_t pc = 0; pc < 12; pc++) {
@@ -256,6 +309,15 @@ static uint8_t driftDrawReply(uint8_t fromPc, uint8_t pos, uint8_t fallbackQ,
     if (df == 3 || df == 9) s += 4000;        // relative minor / major
     else if (df == 5) s += 3000;              // subdominant
     else if (df == 2 || df == 10) s += 1500;  // neighbouring degree
+    // the drift ring widens the draw: ring 1 stays on the near relations,
+    // ring 2 opens the neighbours and the chromatic-side degrees, so a block
+    // that keeps moving visits further chords before it comes home
+    if (ring == 1) {
+      if (df != 3 && df != 9 && df != 5) s = s / 4 + 1;
+    } else if (ring >= 2) {
+      if (df == 2 || df == 10 || df == 4 || df == 7) s += 2500;
+      s = s / 2 + 1;
+    }
     if (s == 0) s = 1;
     w[pc] = s;
     total += s;
@@ -277,20 +339,32 @@ static uint8_t driftDrawReply(uint8_t fromPc, uint8_t pos, uint8_t fallbackQ,
 static void driftTargets() {
   uint8_t how = driftHow();
   uint8_t anchor = driftAnchor();
+  uint8_t pos = sPos[driftIdx()];
   for (uint8_t i = 0; i < sBCount; i++) {
     sTRoot[i] = sBRoot[i];
     sTQ[i] = sBQ[i];
     sTChrom[i] = sBChrom[i];
     if (how != DRIFT_HOW_REPLY) continue;
     if (i + 1 == sBCount) continue;        // the phrase always comes home
+    // how far this block has drifted: the position moves one block per cycle,
+    // round-robin, so `pos` alone gives every block's level - no per-block
+    // history, and a feeder edit still reproduces the same answer
+    uint8_t lvl = (pos > i) ? (uint8_t)((pos - 1 - i) / sBCount + 1) : 0;
     uint32_t h = 0x9E3779B9u ^
                  ((uint32_t)sSeed[driftIdx()] * 0x85EBCA6Bu) ^
                  ((uint32_t)i * 0xC2B2AE35u) ^
-                 ((uint32_t)sBRoot[i] << 8) ^ (uint32_t)sBQ[i];
-    if ((uint8_t)((h >> 8) % 100) < anchor) continue;
+                 ((uint32_t)sBRoot[i] << 8) ^ (uint32_t)sBQ[i] ^
+                 ((uint32_t)lvl * 0x27D4EB2Fu);
+    // ring 1 / 2 / 3 = near / far / home: the block walks away and returns
+    uint8_t ring = lvl ? (uint8_t)(((lvl - 1) % 3) + 1) : 0;
+    // level 0 is the plain REPLY answer, where ANCHOR may keep the feeder's
+    // chord; a block that has already drifted is away from it, so ANCHOR does
+    // not pull it back - ring 3 is the return home instead
+    if (!lvl && ((uint8_t)((h >> 8) % 100) < anchor)) continue;
+    if (ring == 3) continue;
     uint8_t prevPc = (i > 0) ? sTRoot[i - 1] : sBRoot[sBCount - 1];
     uint8_t q = sBQ[i];
-    uint8_t pc = driftDrawReply(prevPc, i, sBQ[i], &q, h >> 3);
+    uint8_t pc = driftDrawReply(prevPc, i, sBQ[i], &q, h >> 3, ring);
     bool inKey = false;
     k4FwDegree(pc, &inKey);
     sTRoot[i] = pc;
@@ -452,6 +526,22 @@ static int driftWrite(uint8_t mode) {
   return written;
 }
 
+// one movement step: the source's pattern wrapped, so roll RATE and, on a
+// hit, advance the drift position and re-chord the steps the track already
+// uses.  The automatic path is deliberate: no rhythm re-roll and no undo
+// snapshot, so the pattern keeps the rhythm it was written with and M3 hold
+// still restores the state from before the last explicit gesture.  The write
+// is stored like every other DRIFT write, so a chained DRIFT track hears it
+int driftEvolve() {
+  uint8_t ch = (uint8_t)(seqEditChannel() - 1);
+  if (ch >= 16) return 0;
+  uint8_t rate = sRate[ch];
+  if (!rate) return 0;                      // static: one snapshot
+  if (rate < 100 && (uint8_t)random(100) >= rate) return 0;
+  if (sPos[ch] < 200) sPos[ch]++;           // clamp: the arc never restarts
+  return driftWrite(DRIFT_WRITE_AUTO);
+}
+
 int driftBake()   { return driftWrite(DRIFT_WRITE_BAKE); }
 int driftRebake() { return driftWrite(DRIFT_WRITE_AUTO); }
 int driftRelay()  { return driftWrite(DRIFT_WRITE_RELAY); }
@@ -479,7 +569,17 @@ uint8_t driftStepChord(uint8_t step, uint8_t* notes) {
     int n = driftVoice(rootPc, q, tmp, &prevLow);
     if (s == step) {
       if (n <= 0) return 0;
-      memcpy(notes, tmp, (size_t)n);
+      // the STORED form: stepChordPress keeps what it is handed, while the
+      // bake path (stepChordWrite) pre-compensates for the track's octave
+      // shift - the voice was built at keyOctave + shift, so subtracting the
+      // shift here makes a recorded step sound like the baked one
+      int pre = -12 * seqOctaveShiftOf(seqEditChannel());
+      for (uint8_t i = 0; i < (uint8_t)n; i++) {
+        int v = (int)tmp[i] + pre;
+        if (v < 0) v = 0;
+        else if (v > 127) v = 127;
+        notes[i] = (uint8_t)v;
+      }
       return (uint8_t)n;
     }
   }

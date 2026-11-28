@@ -30,7 +30,7 @@ alive under its page or radio).
 | **SEQ 1** | OCT | LISTEN | PLAY | OVERDUB | GATE | VEL | ACC | PROB |
 | **SEQ 2** | OCT | LISTEN | PLAY | OVERDUB | GATE | VEL | ACC | PROB |
 | **SEQ 3** | OCT | LEN | FOLLOW | SPEED | INCH | TRACK | TYPE | BPM |
-| **SEQ 4** | SWING | AMT | EXT IN | SRC | GATE | VEL | ACC | PROB |
+| **SEQ 4** | SWING | AMT | EXT IN | SRC | GATE | VEL | NUDGE | BPM |
 | **ENC 1–4** | CC17 | CC18 | CC19 | CC20 | CC1… | CC2… | CC3… | CC4… |
 | **KEY 1** | OCT | SCALE | KEY | FSCALE | -- | -- | -- | -- |
 | **KEY 2** | OCT | SCALE | KEY | FSCALE | BASS | SPRD | DENS | LATCH |

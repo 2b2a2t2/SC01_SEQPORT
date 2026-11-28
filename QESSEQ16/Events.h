@@ -153,10 +153,16 @@ const char* stepTypeArmName();   // "STEP" / "STRUM" / "HAND"
 void    stepRatArmAdjust(int16_t counts);
 uint8_t stepRatArmSel();
 
-// ACCENT velocity of the edit track in SEQMODE (variants 1/2/4): ENC7 owns
+// ACCENT velocity of the edit track in SEQMODE (variants 1 and 2): ENC7 owns
 // it for every track type, as long as nothing else claims that slot - the
-// POLY step-edit FX / TYPE / EMB targets and the M2 pages binding ENC7
+// POLY step-edit FX / TYPE / EMB targets and the M2 pages binding ENC7.
+// SEQMODE4's ENC7 is the NUDGE instead (seqNudgeEncCtx below).
 bool    seqAccentEncCtx();
+
+// SEQMODE4 ENC7 = NUDGE: the CDJ-style tempo bend
+// (SeqClock seqBendAdjust).  Same slot and same exclusions as the accent
+// velocity it displaces, which stays on variants 1/2
+bool    seqNudgeEncCtx();
 
 // SEQMODE M2 (variants 1/2/4) on a MONO+ARP edit track: a click toggles
 // the ARP encoder page - ENC2 = span, ENC3 = skip rests, ENC4 = mode,

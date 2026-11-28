@@ -6,6 +6,59 @@ de-facto version marker is the size of the saved-settings block (see
 
 ## Unreleased
 
+### SEQMODE 4: ENC7 is a NUDGE (CDJ-style jog bend)
+
+- **`ENC7` on `SEQMODE 4` bends the running tempo instead of editing the track's accent
+  velocity.** Turning it pushes the clock up (`>>`) or down (`<<`) while the knob moves and the
+  tempo springs back to its stored value when the knob stops, like nudging a jog wheel; the cell
+  reads `<>` at rest, and nothing is saved — `ENC8 = BPM` remains the tempo itself. **2 counts =
+  1 BPM**, clamped to **±12 BPM** around the stored tempo, held ~120 ms after the last count and
+  then glided back in ~150 ms. Heard with `SYNC = INT` only; dropped on transport stop. The accent
+  velocity keeps `ENC7` on variants 1/2, and a page that owns the slot (ARP INSERT, BASS TIE, LEAD
+  DENSITY, SKANK TES%) or a POLY step-edit FX/TYPE arm still wins it.
+
+### SEQMODE 4 carries the tempo (ENC8 = BPM)
+
+- **`ENC8` on the `SEQMODE 4` timing screen is the tempo**, 40–240 BPM, clamped, exactly like
+  `SEQMODE 3`: the label reads `BPM`, the value row prints the BPM, and a turn announces `Tempo`.
+  The slot used to be the edit track's `PROB`; variants 1/2 keep that, and a page that owns
+  `ENC8` (`ARP` / `DRIFT` / `SKANK`) keeps its own knob while it is open.
+- **The `SEQMODE 4` tempo knob is a quarter as fast as `SEQMODE 3`'s**: 4 counts = 1 BPM, so the
+  detentless panel knobs (96 counts a turn) cross the range in about eight turns instead of two,
+  with the leftover counts carried in a residual so a slow nudge still lands.
+
+### DRIFT page: the voicing banks and the four live knobs actually move
+
+- **`ENC1` on `F2 VOICE` / `F3 FIT` changes `SHAPE` / `SPAN`, not the octave.** The ordinary
+  `ENC1` octave handler ran before the page's own branch and its guard list did not mention the
+  `DRIFT` page, so the first knob of every bank was taken by the octave shift while the label read
+  `SHAPE`. The page now owns `ENC1..4`, and the octave lives where its label says it does — on
+  `F1 BASE`, inside the page.
+- **`ENC5` / `ENC6` / `ENC8` are live again while the page is open** (`GATE` / `VEL` / `PROB` of the
+  track, `ENC7` stays `ACC`). Opening the page drops the `M1` edit radio, which is what those three
+  were gated on, so a turn moved nothing and the row printed the raw encoder position — small
+  unrelated numbers instead of `48%` / `100` / `100%`. They now have their own path, like the `ARP`
+  page, and print their real values.
+- **The page keeps its row on the `SEQMODE 4` timing screen too**: the swing style (`ENC1`) and the
+  input row (`ENC3`/`ENC4`) no longer take the knobs out from under an open `DRIFT` page.
+
+### DRIFT page: the labels match the knobs, and OCT moves the answer
+
+- **`ENC1` on the `F1 BASE` bank reads `OCT`, not `GENRE`.** The knob was always the SEQ octave
+  shift — handled by the page itself now, so the other banks can take the slot — but the label said `GENRE` and the
+  value row stayed on the genre name, so the one knob that moved the register was the one the
+  page mislabelled. The value row now prints the track's octave shift, and the page's `GENRE`
+  branch is gone with it.
+- **The octave knob actually moves the derived progression.** `k4VoicedChordIn` voiced the answer
+  at the `KEYMODE` octave only; `stepChordWrite` stores notes pre-compensated by `-12 × shift`
+  and playback adds the shift back, so the two terms cancelled and a DRIFT track stayed in its
+  `3`–`4` octave whatever `OCT` said. The register now includes the track's own octave shift, so
+  the written chords and the sound follow the knob; step recording (`driftStepChord`) subtracts
+  the same shift so a recorded step matches a baked one.
+- **The control row names the DRIFT track's keys**: `M1 = EDIT` (a tap toggles the edit master on
+  any non-DRUM SEQ track, not just MONO), `M2 = DRIFT` (the page's own button) and `M3 = GEN`
+  (derive + write, hold = undo) — instead of the generic `M1` / `M2` / `M3`.
+
 ### SC01 panel: the lane names all three channels at once
 
 - **Every lane square shows its own pad number, 1–16.** It used to repeat the number of the channel
@@ -168,12 +221,14 @@ de-facto version marker is the size of the saved-settings block (see
   `M3` derives and writes (one undo snapshot, the track's `FILL`/`ALGO` rolls the rhythm), `M3` hold
   undoes. Editing the feeder's notes or length re-derives only the steps the track already uses;
   the feeder's speed never matters, because the map counts steps, not time.
-- **Three answers** (`M2` → `F1 BASE`, `ENC3 = HOW`): `SAME` repeats the feeder chord through a
-  block, `WALK` lands on it then leads into the next one (the dominant on the last step of a block
-  with room), `REPLY` replaces it with a related chord drawn from the genre grammar while `ANCHOR`
-  keeps the original. `F3 FIT` sets `SPAN` (`AUTO` keeps the feeder's rhythm of chord changes, 1–8
-  forces a fixed block length) and `READ` (`CHRD` reads the whole chord, `ROOT` takes the lowest note
-  as the root). `F2 VOICE` carries this engine's own `SHAPE` / `SIZE` / `VOICE` / `INV`.
+- **Three answers** (`M2` → `F1 BASE`, `ENC3 = HOW`): `REPLY` is the default — a fresh DRIFT track
+  derives a *second* progression instead of copying the feeder, replacing each block's chord with a
+  related one drawn from the genre grammar while `ANCHOR` keeps the original. `SAME` stays as the
+  mapping check (it repeats the feeder chord through a block, so it is a copy by design) and `WALK`
+  lands on it then leads into the next one (the dominant on the last step of a block with room).
+  `F3 FIT` sets `SPAN` (`AUTO` keeps the feeder's rhythm of chord changes, 1–8 forces a fixed block
+  length) and `READ` (`CHRD` reads the whole chord, `ROOT` takes the lowest note as the root).
+  `F2 VOICE` carries this engine's own `SHAPE` / `SIZE` / `VOICE` / `INV`.
 - **`RHYTHM` decides how a block fills its steps** (`M2` → `F3 FIT`, `ENC3`): `BLOCK` puts the chord
   on a block's first step only and leaves the rest empty, so one block is one chord with air after
   it — `POLY` holds a chord only for its gate and cannot sustain across steps, so this is what makes
@@ -187,6 +242,31 @@ de-facto version marker is the size of the saved-settings block (see
   while its activation and rhythm stay exactly as they are (no `FILL` roll, no step switched on or
   off, a `BLOCK` track keeps its block interiors). It keeps the current `REPLY` answer and takes the
   undo snapshot, so `M3` hold restores the previous chords; the header reports `Fitted N Steps`.
+- **A feeder loop shorter than its progression no longer flattens the answer**: when the read finds
+  only one block (a one-step loop, or a pattern length left below the chords the track stores),
+  `DRIFT` reads on to the furthest stored chord and answers that whole phrase instead of stretching
+  the first chord across the pattern. The `M3` header now prints `Drift N Blk M St` — blocks read,
+  then steps written — so a feeder that really does offer one chord is visible at a glance.
+- **Fixes from the first hardware pass**: the feeder's **trailing loop silence no longer lengthens
+  the last block** — a four-chord phrase sitting in the first four steps of a sixteen-step feeder
+  loop used to read as spans `1/1/1/13`, which the fit evens out at four steps but not at sixteen,
+  so the answer stopped following the progression and sat on one chord; **a short feeder loop now
+  answers the whole stored phrase** (the fallback scans to the *furthest* stored chord, not just the
+  first one past the loop, which answered only the first two chords); **`HOW` boots as `REPLY`** as
+  documented (it was booting `WALK`); **changing the DRIFT track's own length re-lays the answer**
+  onto the new length instead of leaving chords fitted to the old one (the fit is a function of that
+  length); and **`M2`'s DRIFT page now paints `F1`–`F4`** in the page hue (they kept the generic dark
+  blue, so pressing `M2` on a DRIFT track changed nothing on the F row).
+- **`RATE` makes the answer drift instead of being one snapshot** (`M2` → `F3 FIT`, `ENC4`, 0–100 %,
+  boot 50 %): the source's playhead wrapping — one feeder cycle, the harmonic unit the block map
+  already counts — rolls the rate, and on a hit **one block** advances, so the progression morphs a
+  block at a time rather than re-drawing at once. A block's advance walks out and back (ring 1 near
+  relations, ring 2 neighbours and chromatic side, ring 3 home), so the harmony drifts away from the
+  feeder and returns. `RATE 0` is the old static behaviour. The advance is a stored write on the
+  automatic path (steps in use only, no `FILL` re-roll, unchanged steps skipped), so chains read it,
+  the pads show it, and it never takes the undo slot — `M3` hold still restores the pattern from
+  before the last explicit gesture. Only `REPLY` has an answer to move, so `RATE` is inert under
+  `SAME` / `WALK`.
 - Chains work because the result is stored: `A → DRIFT B → DRIFT C`. `FOLLOW` off makes a DRIFT
   track read its own chords instead. The page settings and the written steps are RAM only, like the
   other generators; an older build reading type 6 shows the track as `STEP`.

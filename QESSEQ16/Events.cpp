@@ -362,8 +362,9 @@ bool skankPageActive()  { return skankPageOn && skankTrackCtx(); }
 
 // --- SEQMODE M2 "DRIFT" page (variants 1/2/4) ------------------------------
 // Clicking M2 on a POLY+DRIFT edit track rebinds the encoder row to the
-// derivation: F1 BASE = GENRE / FILL / HOW / ANCHOR, F2 VOICE = SHAPE /
-// SIZE / VOICE / INV (this engine's own values, HARM's bank is untouched),
+// derivation: F1 BASE = OCT / FILL / HOW / ANCHOR (ENC1 stays the track's
+// octave knob), F2 VOICE = SHAPE / SIZE / VOICE / INV (this engine's own
+// values, HARM's bank is untouched),
 // F3 FIT = SPAN / READ / RHYTHM, F4 = APPLY (re-harmonise the steps in use).
 // M3 tap derives the progression from the FOLLOW feeder's stored chords and
 // writes it into the track's steps,
@@ -574,14 +575,27 @@ void stepChainDisarm() { chainArmed = false; }
 bool stepChainArmed()  { return chainArmed && genTrackCtx() &&
                                  stepEditTarget == 1; }
 
-// ACCENT velocity of the edit track in SEQMODE: ENC7 in variants 1/2/4, for
+// ACCENT velocity of the edit track in SEQMODE: ENC7 in variants 1/2, for
 // EVERY track type (the F3 hold that used to borrow ENC6 is gone - one knob,
 // one job).  Composite, like every binding here: the POLY step-edit arms
 // (FX / TYPE / EMB) own ENC7 while those targets are engaged, and the M2
 // pages that bind ENC7 (BASS TIE, ARP INSERT, LEAD DENSITY, SKANK TES%) sit
-// earlier in the encoder chain, so they win the slot whenever they are open
+// earlier in the encoder chain, so they win the slot whenever they are open.
+// SEQMODE4 replaced the accent velocity on ENC7 with the NUDGE bend below.
 bool seqAccentEncCtx() {
-  if (modeBase != MODE_SEQ || modeVariant == 3) return false;
+  if (modeBase != MODE_SEQ || modeVariant == 3 || modeVariant == 4) return false;
+  if (stepEditOn && seqTrack() == SEQ_TRACK_POLY &&
+      stepEditTarget >= 5 && stepEditTarget <= 7) return false;
+  return true;
+}
+
+// SEQMODE4 ENC7 = NUDGE: the CDJ-style jog bend (SeqClock seqBendAdjust).
+// It takes exactly the slot the accent velocity holds on variants 1/2, with
+// the same exclusions - the POLY step-edit FX / TYPE / EMB arms keep ENC7
+// while they are engaged, and the M2 pages binding ENC7 sit earlier in the
+// encoder chain, so a page's own knob always wins
+bool seqNudgeEncCtx() {
+  if (modeBase != MODE_SEQ || modeVariant != 4) return false;
   if (stepEditOn && seqTrack() == SEQ_TRACK_POLY &&
       stepEditTarget >= 5 && stepEditTarget <= 7) return false;
   return true;
@@ -1272,7 +1286,7 @@ void handleButtonEvents() {
       refreshAllLeds();
       refreshMainScreen();
     } else
-    // DRIFT page (open via M2): F1 = BASE (GENRE / FILL / HOW / ANCHOR),
+    // DRIFT page (open via M2): F1 = BASE (OCT / FILL / HOW / ANCHOR),
     // F2 = VOICE (SHAPE / SIZE / VOICE / INV), F3 = FIT (SPAN / READ /
     // RHYTHM), F4 = APPLY (an action, not a bank).  Clicking the armed bank
     // again returns to BASE; the claim
@@ -2062,7 +2076,10 @@ void handleButtonEvents() {
       if (ev == EV_CLICKED) {
         int w = driftBake();
         char db[32];
-        snprintf(db, sizeof(db), "Drift %d Steps", w > 0 ? w : 0);
+        // blocks first: how many feeder chords the answer was cut from, so a
+        // feeder that only offers one chord is visible ("Drift 1 Blk")
+        snprintf(db, sizeof(db), "Drift %u Blk %d St",
+                 (unsigned)driftBlockCount(), w > 0 ? w : 0);
         headerShow(db);
         refreshAllLeds();       // the step LEDs follow the new progression
         refreshMainScreen();
@@ -3421,6 +3438,7 @@ void handleEncoderEvents() {
         any = true;
       } else if (modeVariant == 4 && ed != 0 && !harmPageActive() &&
                  !compPageActive() && !skankPageActive() && !drumPageActive() &&
+                 !driftPageActive() &&
                  !(arpPageActive() && arpSlotAt(arpOptionSel(), 0) >= 0) &&
                  (ei == 0 ||
                   (ei == 1 && !genPageActive() && !leadPageActive() &&
@@ -3451,7 +3469,7 @@ void handleEncoderEvents() {
       } else if (modeVariant == 4 && ed != 0 && (ei == 2 || ei == 3) &&
                  !genPageActive() && !leadPageActive() && !harmPageActive() &&
                  !compPageActive() && !skankPageActive() &&
-                 !drumPageActive() && !arpPageActive()) {
+                 !drumPageActive() && !driftPageActive() && !arpPageActive()) {
         // SEQMODE 4 input row: ENC3 = EXT IN mode (OFF/ON/THRU, clamped,
         // no wrap) - whether the edit track listens to external incoming
         // MIDI; ENC4 = SRC (USB/DIN/BOTH) - which physical input it listens
@@ -3475,13 +3493,45 @@ void handleEncoderEvents() {
           }
         }
         any = true;
+      } else if (modeVariant == 4 && ei == 7 && ed != 0 &&
+                 !genPageActive() && !leadPageActive() && !harmPageActive() &&
+                 !compPageActive() && !skankPageActive() && !drumPageActive() &&
+                 !driftPageActive() && !arpPageActive()) {
+        // SEQMODE 4 is the timing screen, so it carries the tempo too:
+        // ENC8 = BPM 40..240, clamped like SEQMODE3's (its probability moves
+        // off this slot - variants 1/2 keep theirs, and a page that owns
+        // ENC8 keeps it, which is what the guard list above mirrors).
+        // Rate: 4 counts = 1 BPM.  The panel's detentless knobs hand out 96
+        // counts a turn, so one count per BPM put the whole 40..240 range
+        // inside two turns and the knob read as twitchy; at a quarter of
+        // that it is about eight turns, and the leftover counts carry in the
+        // residual so a slow nudge still lands.  (SEQMODE3 keeps its 1:1
+        // rate, from before the panel knobs.)
+        static int16_t tempoRes = 0;
+        int32_t tempoAcc = (int32_t)tempoRes + (int32_t)ed;
+        long bpmStep = tempoAcc / 4;
+        tempoRes = (int16_t)(tempoAcc - bpmStep * 4);
+        if (bpmStep != 0) {
+          long bpm = (long)seqTempo() + bpmStep;
+          if (bpm < 40) bpm = 40;
+          if (bpm > 240) bpm = 240;
+          seqSetTempo((uint16_t)bpm);
+          headerAnnounceInt("Tempo", seqTempo());
+          if (logRoom(48)) {
+            Serial.print("  tempo ");
+            Serial.println(seqTempo());
+          }
+        }
+        any = true;
       } else if (ei == 0 && ed != 0 && modeVariant != 4 && !harmPageActive() &&
                  !compPageActive() && !skankPageActive() && !drumPageActive() &&
+                 !driftPageActive() &&
                  arpSlotAt(arpOptionSel(), 0) < 0) {
         seqOctaveShiftAdjust(ed);           // octave shift of the edit seq
         // (SEQMODE 4 moves ENC1 to the swing style - its octave stays on
         //  variants 1/2/3; the open HARM page takes ENC1 for its GENRE, the
-        //  COMP page for its HITS, the SKANK page for its TES and an armed
+        //  COMP page for its HITS, the SKANK page for its TES, the DRIFT page
+        //  for its base-row OCT (and its SHAPE / SPAN banks) and an armed
         //  ARP sub-page that owns ENC1 for its own knob - handled below; the
         //  table row is 1=OCT, 2=--, 4=SWING)
         headerAnnounceInt("Octave Shift", seqOctaveShift());
@@ -3747,9 +3797,40 @@ void handleEncoderEvents() {
             k4HarmHoldAdjust(ed);
             headerAnnounce("Hold", k4HarmHoldName());
           }
-        // M2 DRIFT page: three banks of four knobs (F1 BASE = genre / fill /
+        // M2 DRIFT page: ENC5 / ENC6 / ENC8 stay the track's own GATE / VEL /
+        // PROB (ENC7 = ACCENT velocity is the shared branch above).  Opening
+        // the page turns the step-edit radio off, which is what those three
+        // are normally gated on, so they need their own path here or the slot
+        // reads a value a turn can never move - the ARP page has the same one
+        } else if (ed != 0 && driftPageActive() &&
+                   (ei == 4 || ei == 5 || ei == 7)) {
+          if (ei == 4) {
+            seqGateAdjust(ed);
+            headerAnnounceInt("Gate", seqGatePct(), "%");
+            if (logRoom(48)) {
+              Serial.print("  gate ");
+              Serial.print(seqGatePct());
+              Serial.println("%");
+            }
+          } else if (ei == 5) {
+            seqVelocityAdjust(ed);
+            headerAnnounceInt("Velocity", seqVelocity());
+            if (logRoom(48)) {
+              Serial.print("  vel ");
+              Serial.println(seqVelocity());
+            }
+          } else {
+            seqProbAdjust(ed);
+            headerAnnounceInt("Probability", seqProbPct(), "%");
+            if (logRoom(48)) {
+              Serial.print("  prob ");
+              Serial.print(seqProbPct());
+              Serial.println("%");
+            }
+          }
+        // M2 DRIFT page: three banks of four knobs (F1 BASE = octave / fill /
         // how / anchor, F2 VOICE = shape / size / voice / inv, F3 FIT = span /
-        // read).  A settings turn re-derives the steps the track already
+        // read / rhythm / rate).  A settings turn re-derives the steps the track already
         // uses so the page is audible while it is open; only M3 takes the
         // undo snapshot
         } else if (ed != 0 && driftPageActive() && ei < 4) {
@@ -3784,11 +3865,21 @@ void handleEncoderEvents() {
               driftRhythmAdjust(ed);
               relay = (driftRhythm() != before);
               headerAnnounce("Rhythm", driftRhythmName());
+            } else {
+              driftRateAdjust(ed);       // movement: how often it advances
+              headerAnnounceInt("Rate", driftRate(), "%");
             }
           } else {
+            // ENC1 is the track's octave knob on the BASE bank (the label
+            // reads OCT) - the page owns the slot here so the F2/F3 banks
+            // can take it for SHAPE / SPAN without the octave moving
             if (ei == 0) {
-              k4GenreAdjust(ed);
-              headerAnnounce("Genre", k4GenreName());
+              seqOctaveShiftAdjust(ed);
+              headerAnnounceInt("Octave Shift", seqOctaveShift());
+              if (logRoom(48)) {
+                Serial.print("  octshift ");
+                Serial.println(seqOctaveShift());
+              }
             } else if (ei == 1) {
               seqGenFillAdjust(ed);          // FILL% of the DRIFT track itself
               headerAnnounceInt("Fill",
@@ -3897,15 +3988,30 @@ void handleEncoderEvents() {
             headerShow(sb);
             if (logRoom(48)) { Serial.print("  "); Serial.println(sb); }
           }
-        // ACCENT velocity of the edit track (ENC7, every track type).  The
-        // M2 pages that own ENC7 were dispatched above, and the POLY
-        // step-edit FX / TYPE arms take it through seqAccentEncCtx() below.
+        // ENC7 first: SEQMODE4's NUDGE bend (every track type, pages and the
+        // POLY step-edit arms excluded), then the ACCENT velocity of the edit
+        // track on variants 1/2 (same slot, same exclusions).  The M2 pages
+        // that own ENC7 were dispatched above.
         // Otherwise the step-edit value encoders: ENC5 = gate %,
         // ENC6 = default velocity (MONO only) or the armed ratchet count
         // (DRUM, target 8), ENC7 = the FX type or the armed step TYPE while
         // those targets are engaged (POLY),
         // ENC8 = the probability of the edit track itself - live, so every
         // PROB step of that track re-rolls at the new rate
+        } else if (ei == 6 && ed != 0 && seqNudgeEncCtx()) {
+          // SEQMODE4 ENC7 = NUDGE: a CDJ-style jog bend - the knob bends the
+          // running tempo while it moves and springs back when it stops, so
+          // the stored tempo (ENC8) never changes and nothing is saved.  The
+          // pages and the POLY step-edit arms that own ENC7 were dispatched
+          // above / are excluded by seqNudgeEncCtx(), like the accent
+          // velocity this slot carries on variants 1/2
+          seqBendAdjust(ed);
+          headerAnnounceInt("Nudge", seqBendBpm(), " BPM");
+          if (logRoom(48)) {
+            Serial.print("  nudge ");
+            Serial.println(seqBendBpm());
+          }
+          any = true;
         } else if (ei == 6 && ed != 0 && seqAccentEncCtx()) {
           seqAccentVelocityAdjust(ed);
           headerAnnounceInt("Accent Velocity", seqAccentVelocity());

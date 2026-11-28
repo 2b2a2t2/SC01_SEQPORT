@@ -5,6 +5,8 @@
 #include "Events.h"     // encCcIncoming - DAW CC feedback syncs ENCMODE knobs
 #include "Link.h"       // ENCABLETONMODE bridge: queued SysEx + pattern dump
 #include "Encoders.h"   // encDrain - accelerated 0-100% knobs
+#include "Display.h"    // refreshMainScreen - the NUDGE cell repaints on
+                        // the spring-back, which has no encoder event
 #include "UsbMidiShim.h"    // usbMIDI (Teensy core on the Teensy, facade on SC01)
 #include <uClock.h>
 #include <MIDI.h>       // 5-pin DIN input (Serial2, pin 7 RX) - Teensyduino bundle
@@ -31,6 +33,14 @@ static volatile bool pendingStart = false;   // transport (re)start: reset heads
 // SEQMODE3 sync state: INT (default, master) or EXT (follow incoming clock)
 static bool syncInternal = true;
 static uint16_t tempoBpm = 120;
+
+// SEQMODE4 NUDGE (ENC7) state - see seqBendAdjust(): the bend offset applied
+// on top of tempoBpm, its encoder residual (2 counts = 1 BPM) and the two
+// timestamps of the hold / spring-back
+static int16_t bendBpm = 0;
+static int16_t bendRes = 0;
+static uint32_t bendLast = 0;
+static uint32_t bendTick = 0;
 
 // fired from uClock's clock tick on every output PPQN_24 tick (master only)
 // clockOutSent counts the 0xF8 bytes that actually left; the DIAG line and the
@@ -60,6 +70,10 @@ static void onClockStartCb() {
 static void onClockStopCb() {
   clockRun = false;
   pendingStop = true;           // release sequenced notes from loop context
+  // the jog bend never survives a stop: the next run starts on the stored
+  // tempo, never on whatever the knob happened to be pushing
+  bendBpm = 0;
+  bendRes = 0;
 }
 
 static void midiClock() {
@@ -278,6 +292,7 @@ void pollSeqClock() {
   seqStrumPoll();              // staggered strum note-ons (FX / TYPE=STRUM)
   compPoll();                  // COMP stab re-strikes (POLY STEP, HITS 2..8)
   seqRatchetPoll();            // DRUM ratchet repeats (F2 target, per voice)
+  seqBendPoll();               // SEQMODE4 NUDGE spring-back (ENC7)
 
   // redraw when the displayed position moved or the mode changed.  The
   // trigger must include the DOT's own source (edit track head): playStep
@@ -298,10 +313,76 @@ void pollSeqClock() {
     lastBase = modeBase;
     drawSteps();
   }
+
+  // SEQMODE4 NUDGE: the cell reads "<>" at rest and "<<" / ">>" while the
+  // bend is live.  The spring-back runs in seqBendPoll() with no encoder
+  // event behind it, so the cell has to be repainted from here the moment
+  // the bend ends (and on its first count, which the event also repaints -
+  // this is the cheap changed-cell frame, not a wipe)
+  static int8_t lastBend = 0;
+  int8_t bd = seqBendDir();
+  if (bd != lastBend) {
+    lastBend = bd;
+    refreshMainScreen();
+  }
 }
 
 uint8_t seqCurrentStep() { return playStep; }
 bool seqIsRunning() { return clockRun; }
+
+// ---- SEQMODE4 NUDGE (ENC7): a CDJ-style jog bend -------------------------
+// The knob never moves the stored tempo: it bends the clock away from it
+// while it is turned and springs back when it stops, the way a jog wheel
+// pushes a CDJ and lets it settle.  Counts accumulate into an offset in BPM
+// (2 counts = 1 BPM, the odd count kept in bendRes), clamped to
+// +/-SEQ_BEND_MAX, held for SEQ_BEND_HOLD_MS after the last count and then
+// walked back one BPM every SEQ_BEND_STEP_MS - a quick glide home, not a
+// jump.  bendBpm = 0 is the idle state ("<>" on the cell).  The bend is
+// heard only with SYNC = INT, since an EXT clock comes from the host;
+// nothing is saved either way.
+#define SEQ_BEND_MAX 12        // +/- BPM at the deepest push
+#define SEQ_BEND_HOLD_MS 120   // keep the push this long after the last count
+#define SEQ_BEND_STEP_MS 12    // ...then one BPM back per this many ms
+
+// the tempo actually handed to uClock: the stored one plus any live bend
+static void seqApplyTempo() {
+  long b = (long)tempoBpm + (long)bendBpm;
+  if (b < 40) b = 40;
+  if (b > 240) b = 240;
+  if (syncInternal) uClock.setTempo((float)b);
+}
+
+void seqBendAdjust(int16_t counts) {
+  int32_t acc = (int32_t)bendRes + (int32_t)counts;
+  int16_t step = (int16_t)(acc / 2);        // 2 counts = 1 BPM
+  bendRes = (int16_t)(acc - (int32_t)step * 2);
+  bendLast = millis();
+  if (!step) return;                        // still inside the detent
+  long b = (long)bendBpm + (long)step;
+  if (b > SEQ_BEND_MAX) b = SEQ_BEND_MAX;
+  if (b < -SEQ_BEND_MAX) b = -SEQ_BEND_MAX;
+  bendBpm = (int16_t)b;
+  seqApplyTempo();
+}
+
+int8_t seqBendDir() {
+  if (!bendBpm) return 0;
+  return (bendBpm > 0) ? 1 : -1;
+}
+
+int seqBendBpm() { return (int)bendBpm; }
+
+// loop context, beside the other polls: hold, then glide back to the stored
+// tempo one BPM at a time
+void seqBendPoll() {
+  if (!bendBpm) return;
+  uint32_t now = millis();
+  if ((uint32_t)(now - bendLast) < SEQ_BEND_HOLD_MS) return;
+  if ((uint32_t)(now - bendTick) < SEQ_BEND_STEP_MS) return;
+  bendTick = now;
+  bendBpm += (bendBpm > 0) ? -1 : 1;
+  seqApplyTempo();
+}
 
 // INT = master: uClock generates the ticks and onSync24 streams 0xF8 out.
 // EXT = slave: follow incoming USB-MIDI clock (original behavior).
@@ -311,7 +392,7 @@ void seqSetSyncInternal(bool on) {
   uClock.stop();
   syncInternal = on;
   uClock.setClockMode(on ? uClock.INTERNAL_CLOCK : uClock.EXTERNAL_CLOCK);
-  if (on) uClock.setTempo((float)tempoBpm);   // setTempo is ignored in EXTERNAL
+  if (on) seqApplyTempo();   // setTempo is ignored in EXTERNAL
 }
 
 bool seqIsSyncInternal() { return syncInternal; }
@@ -321,7 +402,7 @@ void seqSetTempo(uint16_t bpm) {
   if (bpm < 40) bpm = 40;
   if (bpm > 240) bpm = 240;
   tempoBpm = bpm;
-  if (syncInternal) uClock.setTempo((float)bpm);
+  seqApplyTempo();        // ...with any live nudge still on top
 }
 
 uint16_t seqTempo() { return tempoBpm; }
@@ -708,6 +789,9 @@ void seqPatLenAdjust(int16_t counts) {
   harmFeederChanged(ch);   // the feeder window moved: HARM tracks that feed
                            // from this channel re-bake (deferred, loop pass)
   driftFeederChanged(ch);  // ...and DRIFT tracks re-derive their blocks
+  driftOwnLengthChanged(ch);  // ...and a DRIFT track re-lays its own answer
+                              // onto the new length (it is not a feeder event,
+                              // so its followers are left alone)
 }
 
 // C# / D# presses: one shared write, so both keys get the same 0..64 clamp,
@@ -726,6 +810,7 @@ static void patLenApply(uint8_t ch, uint8_t v) {
   }
   harmFeederChanged(ch);   // same feeder-window mark as seqPatLenAdjust
   driftFeederChanged(ch);
+  driftOwnLengthChanged(ch);  // the DRIFT track's own fit follows its length
 }
 
 // public form for the clipboard (paste / undo): the same 0..64 clamp, the

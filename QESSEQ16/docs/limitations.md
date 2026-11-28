@@ -58,6 +58,10 @@ These are documented because they surprise people, not because they are bugs.
   DRIFT track to `1/16` with `SPAN = 4` (one step per bar, four bars per derived chord).
 - **DRIFT reads stored chords only.** A SKANK feeder's send-time walk, a probability miss or an
   arp's current note are invisible to it — only what the feeder stores is answered.
+- **DRIFT's `RATE` moves the pattern while it plays, and a move is not undoable on its own.** The
+  advance is a stored write but takes no snapshot, so `M3` hold restores the pattern from before the
+  last explicit gesture, not the previous drift step. `RATE 0` freezes the answer, and only `REPLY`
+  drifts — `SAME` / `WALK` keep the feeder's roots, so the knob is inert there.
 - **DRIFT page settings are RAM only** (like HARM's), and type value `6` reads as `STEP` on a
   firmware built before DRIFT existed.
 

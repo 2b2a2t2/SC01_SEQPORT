@@ -890,7 +890,12 @@ int k4VoicedChordIn(uint8_t ch, uint8_t rootPc, uint8_t q, uint8_t size,
     ext = (q == CHORD_Q_MAJ) ? CHORD_EXT_M7 : CHORD_EXT_m7;
     if (size >= 2) ext |= CHORD_EXT_9;
   }
-  int oct = keyOctaveOf(ch);
+  // the track's OWN octave shift belongs in the register: stepChordWrite
+  // stores the notes pre-compensated by -12*shift and playback adds it back,
+  // so a build that ignored the shift cancelled it out - a DRIFT answer sat in
+  // the KEYMODE octave whatever the OCT knob said ("it always goes back to
+  // its 3-4 octave")
+  int oct = keyOctaveOf(ch) + seqOctaveShiftOf(ch);
   int root = 12 * oct + 24 + (int)(rootPc % 12);
   if (root < 0) root = 0;
   if (root > 127) root = 127;

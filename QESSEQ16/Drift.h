@@ -22,16 +22,19 @@
 // SPEED never matters, because the map counts steps, not time.
 //
 // The M2 DRIFT page (Events.cpp) arms three F banks:
-//   F1 BASE  GENRE / FILL / HOW / ANCHOR
+//   F1 BASE  OCT / FILL / HOW / ANCHOR   (HOW = REPLY by default; ENC1 is
+//            the track's own octave shift, so the answer moves register)
 //   F2 VOICE SHAPE / SIZE / VOICE / INV  (this engine's own voicing values)
-//   F3 FIT   SPAN / READ / RHYTHM / --
+//   F3 FIT   SPAN / READ / RHYTHM / RATE
 //   F4       APPLY (a gesture, not a bank)
 // Everything is RAM only, like the HARM page settings.
 
+// HOW is the default REPLY: a new DRIFT track answers with a related
+// progression, not a copy of the feeder.  SAME is the mapping check
 enum DriftHow : uint8_t {
   DRIFT_HOW_SAME = 0,   // every step of a block plays the feeder chord
   DRIFT_HOW_WALK,       // land on the chord, then lead into the next one
-  DRIFT_HOW_REPLY       // answer with a related chord (ANCHOR keeps some)
+  DRIFT_HOW_REPLY       // (default) answer with a related chord (ANCHOR keeps some)
 };
 
 enum DriftRead : uint8_t {
@@ -69,6 +72,21 @@ void        driftRhythmAdjust(int16_t counts);  // BLOCK / FILL / STAB, no wrap
 uint8_t     driftRhythm();
 const char* driftRhythmName();                  // "BLOCK" / "FILL" / "STAB"
 
+// RATE = movement.  Chance in % that the answer advances ONE block each time
+// the source's pattern wraps (one feeder cycle): 0 = static, the answer is
+// one snapshot and every write reproduces it.  Per CYCLE rather than per bar
+// because a bar boundary falls inside a chord - the feeder cycle is the
+// harmonic unit the block map already counts.  An advance is a stored write
+// of the automatic kind (active steps only, no rhythm re-roll, no snapshot),
+// so a chained DRIFT track reads the moved harmony and M3 hold still restores
+// the pattern from before the last explicit gesture.  Only REPLY has an
+// answer to move: SAME and WALK keep the feeder's roots, so RATE is inert
+// there.  The level of each block follows from the advance count round-robin
+// (one block per cycle), and it walks out and back - ring 1 near, 2 far,
+// 3 home - so the progression drifts instead of jumping
+void        driftRateAdjust(int16_t counts);    // 0..100 %, 1 count = 1
+uint8_t     driftRate();
+
 // --- F2 VOICE (DRIFT's own values; HARM's bank is untouched) ---------------
 void        driftShapeAdjust(int16_t counts);   // 0 close / 1 open / 2 drop
 uint8_t     driftShape();                       // edit track (voicing)
@@ -104,3 +122,11 @@ int      driftApply();
 // the chord DRIFT would play at one step (step recording on a DRIFT track):
 // returns the note count, 0 = nothing to record
 uint8_t  driftStepChord(uint8_t step, uint8_t *notes);
+// how many blocks the last read saw (the feeder chords it cut the answer
+// from) - the M3 header reports it, so "one chord everywhere" is visible as
+// a single block instead of a guess
+uint8_t  driftBlockCount(void);
+// one movement pass (driftPoll, Keyboard.cpp): rolls RATE at a source cycle,
+// advances the drift position and re-chords the steps the track already
+// uses.  Returns steps written, 0 = nothing moved
+int      driftEvolve(void);

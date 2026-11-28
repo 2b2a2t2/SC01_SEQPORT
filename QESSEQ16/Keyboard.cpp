@@ -432,6 +432,11 @@ void harmRebakePoll() {
 // so a feeder SPEED change never re-derives anything
 static bool sDriftDirty[SEQ_CH_COUNT];
 static bool sDriftDirtyAny = false;
+// a length change re-LAYS the answer (the fit scales the blocks onto the new
+// length), so it is a rhythm write, not the active-steps-only re-derive a
+// feeder edit runs: a pattern that just grew would otherwise stay silent past
+// its old end until the next M3 press
+static bool sDriftRelay[SEQ_CH_COUNT];
 
 void driftFeederChanged(uint8_t ch0) {
   if (ch0 >= SEQ_CH_COUNT) return;
@@ -446,15 +451,60 @@ void driftFeederChanged(uint8_t ch0) {
   }
 }
 
+void driftOwnLengthChanged(uint8_t ch0) {
+  if (ch0 >= SEQ_CH_COUNT) return;
+  if (seqTrackOf(ch0) != SEQ_TRACK_POLY || seqPolyTypeOf(ch0) != SEQ_POLY_DRIFT)
+    return;
+  if (!seqFollowOf(ch0)) return;             // self-read: nothing to re-fit
+  sDriftRelay[ch0] = true;
+  sDriftDirty[ch0] = true;
+  sDriftDirtyAny = true;
+}
+
+// movement clock: a DRIFT track advances when its SOURCE's playhead wraps -
+// one feeder cycle.  Per cycle rather than per bar because a bar boundary
+// falls inside a chord: the block map counts whole feeder passes, so that is
+// where a new harmonic turn belongs.  The wrap is read here, in the loop, as
+// the playhead going backwards - the timing-critical step dispatch is never
+// touched, and the advance itself is a normal stored write (so a chained
+// DRIFT track reads it)
+static uint8_t sDriftLast[SEQ_CH_COUNT];
+static bool    sDriftWasRun = false;
+
 void driftPoll() {
-  if (!sDriftDirtyAny) return;
-  sDriftDirtyAny = false;
   uint8_t saved = seqEditCh;
-  for (uint8_t y = 0; y < SEQ_CH_COUNT; y++) {
-    if (!sDriftDirty[y]) continue;
-    sDriftDirty[y] = false;
-    seqEditCh = y;
-    driftRebake();
+  if (sDriftDirtyAny) {
+    sDriftDirtyAny = false;
+    for (uint8_t y = 0; y < SEQ_CH_COUNT; y++) {
+      if (!sDriftDirty[y]) continue;
+      sDriftDirty[y] = false;
+      seqEditCh = y;
+      if (sDriftRelay[y]) {        // own length moved: fit the whole pattern
+        sDriftRelay[y] = false;
+        driftRelay();
+      } else {
+        driftRebake();             // feeder edit: the steps already in use
+      }
+    }
+  }
+  bool run = seqIsRunning();
+  // transport just started: the playheads were reset to their range heads, so
+  // the first sample only resyncs - a start is not a cycle
+  bool fresh = run && !sDriftWasRun;
+  sDriftWasRun = run;
+  for (uint8_t w = 0; w < SEQ_CH_COUNT; w++) {
+    // the source this DRIFT track reads: the feeder, or itself when FOLLOW
+    // is off (it answers its own chords)
+    uint8_t src = seqFollowOf(w) ? (uint8_t)(seqInCh[w] - 1) : w;
+    if (src >= SEQ_CH_COUNT) src = w;
+    uint8_t st = chStep[src];
+    bool wrapped = run && !fresh && st < sDriftLast[w];
+    sDriftLast[w] = st;          // always track, so a source change is quiet
+    if (!wrapped) continue;
+    if (seqTrackOf(w) != SEQ_TRACK_POLY ||
+        seqPolyTypeOf(w) != SEQ_POLY_DRIFT) continue;
+    seqEditCh = w;
+    driftEvolve();               // rolls RATE, moves one block, re-chords
   }
   seqEditCh = saved;
 }

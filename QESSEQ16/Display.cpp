@@ -91,8 +91,8 @@ static const char* ctrlLegend(uint8_t i) {
       return hn[i - 5];
     }
     // SEQMODE + DRIFT page (open with M2 on a POLY DRIFT track): F1 = BASE
-    // (GENRE/FILL/HOW/ANCHOR), F2 = VOICE (SHAPE/SIZE/VOICE/INV), F3 = FIT
-    // (SPAN/READ/RHYTHM), F4 = APPLY (an action, never lit) - wins over the
+    // (OCT/FILL/HOW/ANCHOR), F2 = VOICE (SHAPE/SIZE/VOICE/INV), F3 = FIT
+    // (SPAN/READ/RHYTHM/RATE), F4 = APPLY (an action, never lit) - wins over the
     // step-edit legend
     if (driftPageActive()) {
       static const char* dn[4] = { "BASE", "VOICE", "FIT", "APPLY" };
@@ -148,10 +148,11 @@ static const char* ctrlLegend(uint8_t i) {
   if (i == 1) return key2 ? "Sus" : (key4 ? "EMB" : "NEXT");
   if (i == 2) {
     // hold M1 = DRUM part-select (beats the KEYMODE2 quality, like Events);
-    // SEQMODE+MONO = step-edit radio; ENCMODE hold M1 = drum-VOICE mute
+    // SEQMODE MONO/POLY = step-edit radio (a tap toggles the edit master on
+    // every non-DRUM track); ENCMODE hold M1 = drum-VOICE mute
     if (modeBase == MODE_SEQ && modeVariant != 3 && seqTrack() == SEQ_TRACK_DRUM)
       return "PART";
-    if (modeBase == MODE_SEQ && modeVariant != 3 && seqTrack() == SEQ_TRACK_MONO)
+    if (modeBase == MODE_SEQ && modeVariant != 3)
       return "EDIT";
     if (modeBase == MODE_ENC) return "DRUM";
     if (key4) return "MODE";
@@ -172,6 +173,10 @@ static const char* ctrlLegend(uint8_t i) {
     if (modeBase == MODE_SEQ && modeVariant != 3 &&
         seqTrack() == SEQ_TRACK_MONO && seqMonoType() == SEQ_MONO_LEAD)
       return "LEAD";
+    // SEQMODE 1/2/4 + POLY/DRIFT: M2 is the DRIFT encoder page's own button
+    if (modeBase == MODE_SEQ && modeVariant != 3 &&
+        seqTrack() == SEQ_TRACK_POLY && seqPolyType() == SEQ_POLY_DRIFT)
+      return "DRIFT";
     if (key4) return "MENU";
     return key2 ? "Min" : "M2";
   }
@@ -180,6 +185,10 @@ static const char* ctrlLegend(uint8_t i) {
     if (modeBase == MODE_SEQ && modeVariant != 3 &&
         seqTrack() == SEQ_TRACK_MONO &&
         (seqMonoType() == SEQ_MONO_BASS || seqMonoType() == SEQ_MONO_LEAD))
+      return "GEN";
+    // ...and a POLY/DRIFT track: M3 derives + writes (tap) / undoes (hold)
+    if (modeBase == MODE_SEQ && modeVariant != 3 &&
+        seqTrack() == SEQ_TRACK_POLY && seqPolyType() == SEQ_POLY_DRIFT)
       return "GEN";
     // ENCMODE M3 = the ENC5..8 page-group toggle (CC1..16 / CC21..36)
     if (modeBase == MODE_ENC) return "PAGE";
@@ -552,6 +561,10 @@ void refreshMainScreen() {
   // chain anyway); the POLY step-edit exclusion lives in seqAccentEncCtx
   bool acc7 = seqAccentEncCtx() && !arpP && !genP && !leadP && !skankP &&
               !drumP && !seqOv;
+  // SEQMODE4's ENC7 is the NUDGE instead (same slot, same exclusions): the
+  // cell reads "<>" at rest and "<<" / ">>" while the knob bends the tempo
+  bool nud7 = seqNudgeEncCtx() && !arpP && !genP && !leadP && !skankP &&
+              !drumP && !seqOv;
   // KEYMODE2 rows: the main chord row, or the PREV overlay row
   bool key2 = (modeBase == MODE_KEY && modeVariant == 2 && b.enc != ENC_KEY2_PREV);
   bool keyOv = (b.enc == ENC_KEY2_PREV);
@@ -594,9 +607,9 @@ void refreshMainScreen() {
       }
     }
     if (driftP && !seqOv) {
-      static const char *const db[4] = { "GENRE", "FILL", "HOW", "ANCHOR" };
+      static const char *const db[4] = { "OCT", "FILL", "HOW", "ANCHOR" };
       static const char *const dv[4] = { "SHAPE", "SIZE", "VOICE", "INV" };
-      static const char *const df[4] = { "SPAN", "READ", "RHYTHM", "---" };
+      static const char *const df[4] = { "SPAN", "READ", "RHYTHM", "RATE" };
       uint8_t set = driftSetSelGet();
       l1 = (set == 1) ? dv[c] : (set == 2) ? df[c] : db[c];
     }
@@ -823,7 +836,7 @@ void refreshMainScreen() {
       else if (driftSetSelGet() == 2)
         snprintf(val, sizeof(val), "%s", driftSpanName());    // ENC1 = span
       else
-        snprintf(val, sizeof(val), "%s", k4GenreShort());     // ENC1 = genre
+        snprintf(val, sizeof(val), "%d", seqOctaveShift());   // ENC1 = octave
     } else if (driftP && c == 1) {
       if (driftSetSelGet() == 1)
         snprintf(val, sizeof(val), "%s", driftSizeName());    // ENC2 = size
@@ -846,6 +859,8 @@ void refreshMainScreen() {
         snprintf(val, sizeof(val), "%s", driftInvName());     // ENC4 = inv
       else if (set == 0)
         snprintf(val, sizeof(val), "%u%%", driftAnchor());    // ENC4 = anchor
+      else
+        snprintf(val, sizeof(val), "%u%%", driftRate());      // ENC4 = rate
     } else if (compP && c == 0) {
       int h = seqCompHits();                                  // ENC1 = hits
       if (h <= 1) snprintf(val, sizeof(val), "off");
@@ -988,7 +1003,8 @@ void refreshMainScreen() {
       snprintf(ccL2, sizeof(ccL2), "CC%u", encCcNum(4 + c));
       l2 = ccL2;
     }
-    if (c == 2 && acc7) l2 = "ACC";         // ENC7 = accent velocity (all tracks)
+    if (c == 2 && acc7) l2 = "ACC";         // ENC7 = accent velocity (v. 1/2)
+    if (c == 2 && nud7) l2 = "NUDGE";       // SEQMODE4: ENC7 = jog bend
     if (!drumP && modeBase == MODE_SEQ && modeVariant == 3 &&
         seqTrack() == SEQ_TRACK_DRUM && 4 + c == 6)
       l2 = "MAP";           // DRUM track, SEQMODE3 only: the kit mapping sits
@@ -1022,8 +1038,21 @@ void refreshMainScreen() {
       static const char *s2[4] = { "EXT", "SUB", "TES%", "NOT%" };
       l2 = s2[c];
     }
+    // variant 4 timing screen: ENC8 is the tempo, so the row-2 legend and
+    // the GATE/VEL/ACC rows above (which say PROB) give it up
+    if (!drumP && modeBase == MODE_SEQ && modeVariant == 4 && 4 + c == 7 &&
+        !genP && !leadP && !harmP && !compP && !skankP &&
+        !driftP && !arpP) {
+      l2 = "BPM";
+    }
     scrCellLabel((uint8_t)(4 + c), l2);
-    if (!drumP && modeBase == MODE_SEQ && modeVariant == 3 &&
+    if (!drumP && modeBase == MODE_SEQ && modeVariant == 4 && 4 + c == 7 &&
+        !genP && !leadP && !harmP && !compP && !skankP &&
+        !driftP && !arpP) {
+      // variant 4 timing screen: ENC8 = the TEMPO, like SEQMODE3 (a page
+      // that owns the slot keeps it, so the guard mirrors the plain row)
+      snprintf(val, sizeof(val), "%u", seqTempo());         // ENC8 = BPM
+    } else if (!drumP && modeBase == MODE_SEQ && modeVariant == 3 &&
         seqTrack() == SEQ_TRACK_DRUM && 4 + c == 6) {
       snprintf(val, sizeof(val), "%s", drumMapName(drumMap())); // CUSTOM / GM
     } else if (drumP && !seqOv) {
@@ -1056,8 +1085,19 @@ void refreshMainScreen() {
       } else snprintf(val, sizeof(val), "");
     } else if (gSub != 0xFF) {
       snprintf(val, sizeof(val), "");        // option sub-page: idle
+    } else if (nud7 && 4 + c == 6) {
+      // SEQMODE4 NUDGE: "<>" idle, "<<" bending down, ">>" bending up
+      const char* bv = (seqBendDir() < 0) ? "<<"
+                       : (seqBendDir() > 0) ? ">>" : "<>";
+      snprintf(val, sizeof(val), "%s", bv);
     } else if (acc7 && 4 + c == 6) {
       snprintf(val, sizeof(val), "%d", seqAccentVelocity()); // ENC7 = acc vel
+    } else if (driftP && 4 + c == 4) {
+      snprintf(val, sizeof(val), "%d%%", seqGatePct());      // ENC5 = gate %
+    } else if (driftP && 4 + c == 5) {
+      snprintf(val, sizeof(val), "%d", seqVelocity());       // ENC6 = velocity
+    } else if (driftP && 4 + c == 7) {
+      snprintf(val, sizeof(val), "%d%%", seqProbPct());      // ENC8 = probability
     } else if (arpP && arpSlotAt(arpOptionSel(), (uint8_t)(4 + c)) >= 0) {
       uint8_t slot = (uint8_t)arpSlotAt(arpOptionSel(), (uint8_t)(4 + c));
       snprintf(val, sizeof(val), "%s",

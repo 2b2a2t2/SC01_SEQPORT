@@ -692,6 +692,20 @@ static CRGB modeLedHook(uint8_t pad, bool isTouched, CRGB defaultColor) {
       p.nscale8(sel == 0xFF ? 48 : (armed ? 176 : 32));
       return p;
     }
+    // DRIFT page open: the F row = the three settings banks (F1 BASE, F2
+    // VOICE, F3 FIT) plus F4 = APPLY, which is a press and not a bank - dim
+    // violet marks the borrowed row, the armed bank burns bright, APPLY sits
+    // dimmest until it is touched.  Without this the row kept the generic dark
+    // blue, so pressing M2 on a DRIFT track changed nothing on F1-F4
+    if (driftPageActive() && led >= groupControls[5] &&
+        led <= groupControls[8]) {
+      uint8_t fi = (uint8_t)(led - groupControls[5]);
+      uint8_t sel = driftSetSelGet();
+      bool armed = (fi < 3 && fi == sel);
+      CRGB p = seqPageColor();
+      p.nscale8(armed ? 176 : (fi < 3 ? 48 : 32));
+      return p;
+    }
     if ((seqMonoRadio || stepEditActive()) &&
         led >= groupControls[5] && fBlinkOn &&
         (seqFMask() & (uint8_t)(1 << (led - groupControls[5])))) {
