@@ -26,6 +26,7 @@ _Docs home: [Teensy2048](README.md) · [Cheat sheet](cheatsheet.md) · [Glossary
 | `Events.h/cpp` | Event loop: button + encoder dispatch per binding |
 | `SeqClock.h/cpp` | uClock integration, playhead, sync (INT/EXT), tempo, track types |
 | `Keyboard.h/cpp` | Keyboard pads → MIDI notes, octave, channel, pending chords |
+| `Mot.h/cpp` | CC motion lanes (4 per channel, 64 values each): storage, capture off the ENC knob sends, playback with per-lane length / speed / smoothing through the destination knob's CC, the `ENC 3` page, the `SEQMODE` arm (`REC` tap) and the `ENC 7` erase/undo |
 | `Chords.h/cpp` | KEYMODE2 chord engine: quality, extensions, FScale, latch, KeyLock |
 | `Gen.h/cpp` + `bjorklund.h` | BASS generative page (SEQMODE, MONO+BASS): FILL/ACC/GLIDE/TIE knobs, option sub-pages (TONES/RANGE/LOW/ALGO), per-step OCT/BRW/PROB modifiers, FOLLOW note mapping (near/root/deg/ivl), Bjorklund/Euclidean placement. LEAD page (SEQMODE, MONO+LEAD): contour melody generator (ARCH/DESC/WALK, live reshape + per-contour cache) with CT/GD follow-mapping knobs, re-resolved onto the feeder chord via FOLLOW + MAP ct/gd |
 | `Key4.h/cpp` + `genre_data.h` | KEYMODE4 genre engine: 18-genre transition tables, ranked chord proposals, write-to-focus, EMB embellish menu (passing chords + substitution; data generated into `genre_data.h`, method in `GENRE_DATA.md`) |
@@ -65,6 +66,11 @@ STEP_COUNT   = 16
 STEP_MAX     = 64     // 4 bars × 16 steps max per track
 CHORD_MAX    = 8      // notes per chord
 SEQ_CH_COUNT = 16     // sequences = MIDI channels 1..16
+
+// CC motion lanes (Mot.h)
+MOT_LANES    = 4      // automation lanes per channel
+MOT_STEPS    = 64     // one value per step, RAM only (~5.3 KB total)
+MOT_NONE     = 0xFF   // empty lane entry: hold the previous value
 
 // Chord Engine (Chords.cpp / Chords.h)
 CHORD_VEL    = 100

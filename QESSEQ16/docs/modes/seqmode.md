@@ -157,6 +157,58 @@ up.
 Like the patterns they tag, layers and the undo stacks live in **RAM only** — no EEPROM
 change, gone on power cycle.
 
+## CC Motion Record (SEQ 3)
+
+Every track (channel) carries **four CC automation lanes** of up to 64 values — the knobs' own motion,
+recorded and replayed with the pattern. The knobs are set up on the lane page (hold `ENC`, see
+[ENCMODE](encmode.md#cc-motion-lanes-the-lane-page-hold-enc)); the recording lives here.
+
+- **`REC` tap arms the motion record** for the edit channel, from **any `SEQMODE` page** (`Mot Armed
+  Knobs` in the header, the `REC` pad lit like a note pass) — no hold of `SEQ` needed, since the page
+  you are on is where the knobs are. On `SEQ 1/2` the same tap still arms the note pass and the header
+  then reads `Rec+Mot Armed`; `SEQMODE4` keeps `REC` for its save. A take is **one pass over the
+  pattern**: it starts on the step the playhead is on (step 1 when the transport is started after
+  arming), records the pattern's own length and then clears itself, so the `REC` pad goes dark at the
+  end of the recorded steps — a 16-step pattern records exactly 16 steps, never a tail out to 64. Tap
+  `REC` again to disarm early
+- **Turn a knob while the transport runs** and every lane of that channel whose `DEST` is that knob
+  writes the value at the head step. The take is played **right here**: while the arm survives, the eight
+  knobs of the page you are on send their CC — on the **edit channel**, the armed one — instead of
+  running their usual sequence jobs (`OCT`, `LEN`, pattern `SPEED`, input channel, `TRACK`, `TYPE`,
+  `BPM`). Tap `REC` again and the knobs go back to those (they also go back by themselves once the pass
+  ends). The `ENCMODE 1/2/4` screens record the same
+  way (`ENC 3` sets the lanes up and shows the bars while it is held), so a take can be played from
+  either family. Only knob movement writes: notes, rests, mutes and DAW CC echoes never
+  do. A turn with the transport **stopped** still sends the CC but stores nothing and says `Mot: Play
+  to rec`. `OVERDUB = OFF` clears the lane on the first write of a take, `ON` keeps what it does not
+  touch. A take stores **one value per step**: the turn starts a lane, and from then on every step of
+  that same pass writes the knob's position as well, so the lane reads back as a step-by-step line
+  rather than a few turns with a hold across the gaps
+- **Playback** sends one value per lane step, looping on the lane's own `LEN` **inside the pattern**
+  (`head % LEN`, with `LEN` capped at the pattern length, so a 16-step pattern replays a 16-step take
+  in 16 steps — a lane can be shorter than the pattern but never longer, or the take would end while
+  the lane was still on steps it never wrote); `SMOOTH` turns each change into a **ramp** — the CC
+  leaves the value on the wire and arrives at the step's own value over the lane's update interval in
+  about eight sends, so a step boundary is a slope, not a jump — and `SPEED` sets how often a value goes
+  out (1 = once per step = every 125 ms at 120 BPM, 1/64 = 64 times per step, floored at 4 ms per
+  lane and shared out eight sends per loop pass, so a page full of armed tracks degrades in
+  resolution instead of stalling the MIDI port). A muted track sends nothing and re-sends on unmute;
+  a TIE span keeps sweeping
+- **Erasing automation lives on the lane page**: `ENC 3` (hold `ENC`) → `ENC7` reads `EMPTY` when the
+  selected lane holds nothing and `ERASE` when it does — a **clockwise** turn empties that lane
+  (`Lane Erased`, destination and timing stay set) and a **counter-clockwise** turn puts back what
+  that lane's last erase took (`Lane Undone`, or `Nothing To Undo`) — **every lane keeps its own
+  snapshot**, so erasing lane A and then lane B still leaves A undoable. `M3` is the page group here
+- **Hold `REC`** still erases the **complete** pattern (all 16 tracks) — the destructive action moved
+  behind the hold, so a tap can no longer wipe the set by accident
+- Each of the eight cells draws its knob's lane as a **bar along the cell's bottom** while `SEQ` is
+  held (SC01 panel), so the automation can be read without leaving the sequencer
+- Lanes follow the pattern: **erase** clears them, **rotate** (`PREV` held, `ENC1`) turns each lane
+  row with the steps, `D#` doubling copies them, and `F#`/`A#` copy/paste carries
+  `DEST`/`LEN`/`SPEED`/values with the step content
+- Lanes are **RAM only**; the lane erase keeps **one snapshot per lane** (`ENC7` counter-clockwise,
+  lost only by erasing that lane again) and a fresh punch-in take is the other recovery
+
 ## Bar Loop
 - **Press C/D/E/F bar button** (on step pads in SEQMODE3): first press selects that 16-step edit window; **press again on the SELECTED bar toggles its loop**
 - **Loop activation**: playhead **teleports immediately** to the looped bar and starts looping it (no waiting to "walk" there)

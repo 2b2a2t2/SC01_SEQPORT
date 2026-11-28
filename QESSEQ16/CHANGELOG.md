@@ -6,6 +6,67 @@ de-facto version marker is the size of the saved-settings block (see
 
 ## Unreleased
 
+### CC motion record — four automation lanes per channel
+
+- **Every track can record and replay knob motion.** A channel carries **four CC lanes**, one value
+  per step, up to 64 steps each, and the playhead sends them with the pattern (pattern length, bar
+  loop, speed and swing included). A lane loops on its **own** length (`head % LEN`) inside the
+  pattern, so automation can run a **shorter** cycle than the notes (never a longer one, see below).
+  RAM only, like every pattern field; ~5.3 KB for all
+  sixteen channels (`Mot.h/cpp`, [ADR 0010](docs/adr/0010-cc-motion-lanes.md)).
+- **A `REC` tap in `SEQMODE` arms the motion record** for the edit channel, on **any SEQ page** — the
+  arm never depends on holding `SEQ` into `SEQ 3`: the `REC` pad lights like a note pass and the header
+  says `Mot Armed Knobs` (`SEQ 1/2` also arm their note pass, and the header reads `Rec+Mot Armed`).
+  Turning a knob while the transport runs then writes that knob's lane at the head step; a knob that
+  never moves records nothing. **The take is played on the page you are on**: while the arm is on, its
+  eight knobs send their CC on the edit channel instead of running `OCT` / `LEN` / `SPEED` / channel /
+  `TRACK` / `TYPE` / `BPM` (which wait, and keep their values); `SEQ 3` also draws the lane bars, and
+  `ENC 1/2/4` records the same way when you are there. **`REC` in `ENCMODE` (every variant but the
+  `ENC 4` save page) taps the same arm for the encoder channel** — the channel those knobs send and
+  capture on — so an encoder-screen take needs no trip to a SEQ page. A turn with the transport parked sends the CC but stores
+  nothing and reads `Mot: Play to rec`. DAW CC echoes and the Live automap (CC 64–71) are never
+  recorded. **`REC` hold** still erases the complete pattern — the destructive action moved behind the
+  hold to free the tap.
+- **A motion take is one pass over the pattern and ends by itself.** The take starts on the step the
+  playhead is on, records the pattern's own length (`LEN`, 0–64) and then clears itself, so the `REC`
+  pad goes dark at the end of the recorded steps: a 16-step pattern records **16** steps instead of
+  leaving the arm on to keep writing out to 64. Stopping the transport mid-take starts the take over on
+  the next run; a silent (`LEN 0`) track is the one case that stays armed until tapped
+- **A take records one value per step, and playback moves at the sequencer's step.** The turn starts
+  a lane; from then on every step of that pass stores the knob's position too, so a lane is a
+  step-by-step line instead of three turns with a hold across the gaps. Playback also paced itself
+  10× too slowly (the step duration was computed with `600000` instead of `60000`, so `SPEED = 1`
+  sent once per **ten** steps, ~1.25 s at 120 BPM, and `SMOOTH` ramped 10× long): it now sends one
+  value per step at 120 BPM ≈ 125 ms, which is what the ladder says it does.
+- **A lane never plays past the pattern.** `LEN` is capped at the track's pattern length and the take
+  and the playback index the row with the same `head % LEN` window, so a 16-step pattern replays a
+  16-step take in **16 steps**. A longer lane used to hold the steps the take never wrote and only
+  come round at its own, later step — heard as automation that ran on far longer than the steps that
+  were played. A lane can still be **shorter** than the pattern (a 4-step fade inside 16), and a
+  silent `LEN 0` track keeps the full 64-step range.
+- **The lane page is `ENC 3` (hold `ENC`)**: `ENC1` lane A–D, `ENC2` length 1–64, `ENC3` smoothing
+  on/off, `ENC4` speed (1/64 … 1 updates per step), `ENC5` destination knob (`ENC1`–`ENC8`), `ENC6`
+  overdub on/off. Those eight knobs **no longer send CC** there; the sends own `ENC 1/2/4`. A lane
+  sends the CC its destination knob sends on its own channel, so F-bank and page-group changes carry
+  the automation along.
+- **`SMOOTH` is a real ramp now.** It used to sample the interpolation once, right at the step
+  boundary, so the CC went out at (almost) the value it was leaving and the motion only got
+  shallower instead of smoother. A smoothed lane now **emits the ramp as it travels** — about eight
+  sends per lane update, never faster than 4 ms — from the value on the wire to the step's own value,
+  so a step change is a slope and the full depth arrives by the end of the step. With `SPEED` slower
+  than one update per step the ramp stretches over the whole update interval.
+- **`ENC 7` on the lane page erases the selected lane, and its counter-clockwise turn undoes it.** The
+  cell reads `EMPTY` when the lane holds nothing and `ERASE` when it does; a **clockwise** turn empties
+  the lane's values (`Lane Erased`; destination, length, speed and smoothing stay set) and a
+  **counter-clockwise** turn puts back that lane's last erase (`Lane Undone`, or `Nothing To Undo`)
+  — each lane keeps its own snapshot, so erasing another lane never costs it.
+  The old hold-`M3` + turn delete is gone, so `M3` is the page group there again. While `SEQ` is held
+  each of the eight cells draws its knob's lane as a bar along the cell's bottom on the SC01 panel.
+- **Lanes follow the pattern**: erase clears them, `PREV`-held rotate turns the lane rows with the
+  steps, `D#` doubling copies them, and `F#`/`A#` copy/paste carries destination, length, speed and
+  values with the step content. The lane erase keeps **one undo per lane** (`ENC 7` counter-clockwise)
+  and a fresh punch-in take is the other recovery.
+
 ### SEQMODE 4: ENC7 is a NUDGE (CDJ-style jog bend)
 
 - **`ENC7` on `SEQMODE 4` bends the running tempo instead of editing the track's accent

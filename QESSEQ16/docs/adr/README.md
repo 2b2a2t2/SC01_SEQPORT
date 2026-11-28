@@ -17,6 +17,7 @@ update the old one's status line.
 | [0007](0007-per-track-length-and-speed.md) | Per-track length and speed (polimeter, polyrhythm) | Accepted |
 | [0008](0008-docs-split.md) | Split the documentation into a landing page and `docs/` | Accepted |
 | [0009](0009-drift-baked-progression.md) | DRIFT writes its derived progression (extends 0005) | Accepted |
+| [0010](0010-cc-motion-lanes.md) | Four CC motion lanes per channel, bound to the eight knobs | Accepted |
 
 ## Writing a new one
 

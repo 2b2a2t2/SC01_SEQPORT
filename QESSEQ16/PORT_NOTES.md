@@ -137,14 +137,20 @@ update that fixes the backend itself has to be checked against this shim.
 ## Build status
 
 * **Teensy 4.1** (`teensy:avr:teensy41:usb=midi,speed=600`): builds clean
-  with `use_Teensy` selected. FLASH code 250956 (data 37080, headers 8920),
-  RAM1 variables 184224 with 77920 free for locals, RAM2 517984 free. Only the
-  pre-existing `-Wformat-zero-length` warnings from `Display.cpp` plus the
-  library warnings the original also emits.
+  with `use_Teensy` selected. FLASH code 276944 (data 39128, headers 8532),
+  RAM1 variables 211392 with **17984 free for locals**, RAM2 517984 free. Only
+  the pre-existing `-Wformat-zero-length` warnings from `Display.cpp` plus the
+  library warnings the original also emits. That local-variable headroom is
+  thin and has been shrinking with every feature since the port: the CC motion
+  lanes take ~5.3 KB of it.
 * **ESP32-S3** (`esp32:esp32:esp32s3:USBMode=default,CDCOnBoot=cdc`): builds
-  clean, exit 0, no errors and no warnings from this sketch — 691311 bytes of
-  flash (52 %) and 203644 bytes of RAM (62 %), i.e. ~124 KB of dynamic memory
-  left once the static block is reserved. Before the shim it stopped on
+  clean, exit 0, no errors and no warnings from this sketch — 741875 bytes of
+  flash (56 %) and 229580 bytes of RAM (70 %), i.e. ~98 KB of dynamic memory
+  left once the static block is reserved. Measured 2026-11-28, with the CC
+  motion lanes: a clean `HEAD` build of the same day measured 224172 bytes, so
+  the lanes cost **5408 bytes**. The figures this file carried before that date were a
+  snapshot from the port and had drifted ~26 KB behind the tree — treat any
+  number here older than the build in front of you as history. Before the shim it stopped on
   31 `'usbMIDI' was not declared in this scope` errors in exactly the five
   files that own USB-MIDI sites: `Chords.cpp` (4), `Events.cpp` (2),
   `Keyboard.cpp` (18), `Link.cpp` (2), `SeqClock.cpp` (5).

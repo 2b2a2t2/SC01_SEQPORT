@@ -7,6 +7,7 @@
 #include "Encoders.h"   // encDrain - accelerated 0-100% knobs
 #include "Display.h"    // refreshMainScreen - the NUDGE cell repaints on
                         // the spring-back, which has no encoder event
+#include "Mot.h"        // CC motion lanes: the retimed lane sends
 #include "UsbMidiShim.h"    // usbMIDI (Teensy core on the Teensy, facade on SC01)
 #include <uClock.h>
 #include <MIDI.h>       // 5-pin DIN input (Serial2, pin 7 RX) - Teensyduino bundle
@@ -292,6 +293,7 @@ void pollSeqClock() {
   seqStrumPoll();              // staggered strum note-ons (FX / TYPE=STRUM)
   compPoll();                  // COMP stab re-strikes (POLY STEP, HITS 2..8)
   seqRatchetPoll();            // DRUM ratchet repeats (F2 target, per voice)
+  motPoll();                   // CC motion lanes: step values + SMOOTH ramps
   seqBendPoll();               // SEQMODE4 NUDGE spring-back (ENC7)
 
   // redraw when the displayed position moved or the mode changed.  The

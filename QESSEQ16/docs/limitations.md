@@ -12,7 +12,7 @@ than the first: several "missing" features are load-bearing decisions.
 | Quantised recording of external MIDI into a pattern | Live recording captures what you play, not a repaired version of it. |
 | MIDI clock over the 5-pin DIN | Clock and transport are USB only, so two clock sources can never both advance the sequencer. DIN carries **notes only**. |
 | Persisting the `KEY 4` progression | The progression is a function of (genre, mood, tension, motion, cadence, complexity, era, surprise). Storing the output as well as the inputs would let the two disagree. |
-| Arbitrary per-step automation lanes | Step content is a fixed small struct; adding a lane per parameter would multiply the RAM cost of 16 tracks × 64 steps. |
+| Arbitrary per-parameter automation lanes | CC automation is a **fixed four lanes per channel**, driven by the eight knobs (the `ENC 3` page). A lane per stored parameter would multiply the RAM cost of 16 tracks × 64 steps — the cap is the point ([ADR 0010](adr/0010-cc-motion-lanes.md)). |
 | A serial console over USB | USB Type is **MIDI**, so the board exposes no tty. Diagnostics use the two serial commands on a build that has serial, plus the OLED. |
 
 ## Hard limits
@@ -28,6 +28,7 @@ than the first: several "missing" features are load-bearing decisions.
 | OLED header | 21 characters | Longer messages are pinned left, not truncated mid-word |
 | Scale table | 54 entries | — |
 | CC storage | 36 CC × 16 channels | Knob positions are per channel, not global |
+| CC motion lanes | 4 per channel, 1 value per step, 64 steps | Sub-step capture, pitch bend and aftertouch are out of scope |
 | Key range | octave −2 … +8, default 3 (C3 = 60) | — |
 
 ## Behavioural sharp edges
@@ -64,6 +65,20 @@ These are documented because they surprise people, not because they are bugs.
   drifts — `SAME` / `WALK` keep the feeder's roots, so the knob is inert there.
 - **DRIFT page settings are RAM only** (like HARM's), and type value `6` reads as `STEP` on a
   firmware built before DRIFT existed.
+- **CC automation is RAM only, one value per step, with one undo per lane erase.** One value per step means
+  a slow filter sweep is staircased at the step rate (125 ms at 1/16, 120 BPM) unless `SMOOTH` is on,
+  which ramps each change over the lane's update interval (about eight sends per change). `ENC 7` on the lane page erases the selected lane (CW) and
+  puts back what that erase took (CCW); a fresh punch-in take is the other recovery, and a
+  power cycle clears every lane like it clears the notes.
+- **A lane sends the CC its destination knob sends**, resolved with that channel's F bank and M3 page
+  group: switching the bank moves the automation to the new number, and a map entry edited out of
+  `CcConfig.h` makes the lane silent rather than sending something else.
+- **The lane page is momentary and takes the CC sends with it.** It lives on `ENC 3` (hold `ENC`), where
+  the eight knobs edit the lane instead of sending CC — the sends are on `ENC 1/2/4`. A take armed with
+  a `REC` tap on **any `SEQMODE` page** borrows that page's eight knobs and sends on the edit channel,
+  so recording never needs the `ENC` screens; while the arm is on, the page's `OCT` / `LEN` / `SPEED` /
+  channel / `TRACK` / `TYPE` / `BPM` knobs wait, and each keeps its value. Their captions and value
+  cells keep naming those jobs — the header (`Mot CC n = v`) is what the turn reports.
 
 ## Tooling gaps
 

@@ -8,6 +8,7 @@
 
 #include "Keyboard.h"  // keyChannel(), seqEditChannel()
 #include "Encoders.h"  // encChannel()
+#include "Mot.h"       // motBarValue(): SEQMODE3 draws the CC lanes
 
 #include <math.h>
 #include <stdio.h>
@@ -934,6 +935,19 @@ static void drawCell(uint8_t i) {
   } else {
     drawText(cells[i].label, x + PAD_X, y + LABEL_Y, 1, COL_CAPTION, COL_GRIDBG, false);
     drawText(cells[i].value, x + PAD_X, y + VALUE_Y, 2, COL_TEXT, COL_GRIDBG, true);
+  }
+  // SEQMODE3 (hold SEQ): the CC motion lane riding this knob, as a bar along
+  // the cell's bottom - a peek at what the automation is sending right now.
+  // Only the cells whose knob owns a lane answer (motBarValue returns -1 for
+  // every other screen, so this costs one call per cell elsewhere)
+  {
+    const int8_t mv = motBarValue(i);
+    if (mv >= 0) {
+      const int by = y + CELL_H - 6;
+      tft.fillRect(x + PAD_X, by, TEXT_W, 3, COL_BTN);
+      const int bw = (int)((uint32_t)(uint8_t)mv * (TEXT_W - 2) / 127);
+      if (bw > 0) tft.fillRect(x + PAD_X + 1, by + 1, bw, 1, COL_ACCENT);
+    }
   }
   drawGridFrame();
 }

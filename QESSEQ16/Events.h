@@ -15,6 +15,10 @@ void handleEncoderEvents();
 // CC17..20; ENC5..8 follow the F1..F4 bank radio inside the active M3
 // page group (off = CC1..16, on = CC21..36) - see encBank()/encM3Page()
 uint8_t encCcValue(uint8_t idx);
+// CC number encoder ei (0..7) sends on channel ch (1..16): the CC map resolved
+// with THAT channel's remembered F bank / M3 page group (the motion lanes read
+// it, since a lane plays on its own channel, not on encChannel())
+uint8_t encCcNumOfCh(uint8_t ch, uint8_t ei);
 
 // CC number encoder 0..7 currently sends - the single source of truth
 // for the MIDI send, the OLED labels and the DAW-feedback mapping.  The

@@ -567,6 +567,11 @@ bool   seqRecTakeDone();    // true once when a pass finished by itself
 uint8_t seqPlayBar();                // bar 0..3 the playhead reads (0xFF =
                                      // silent) - SEQ3 bar LED pulse
 
+// CC motion lanes (Mot.cpp): where a track's playhead sits and whether it is
+// inside its window right now - what the automation playback reads
+uint8_t seqHeadStep(uint8_t ch);     // 0..63 current step of sequence ch
+bool    seqHeadInRange(uint8_t ch);  // head is inside pattern OR looped bar
+
 // notes the playhead currently has sounding on MIDI channel (1..16):
 // the keyboard LEDs blink these pitch classes while they play on the
 // keyboard channel (count 0 = silent)

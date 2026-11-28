@@ -15,6 +15,7 @@
 #include "Drift.h"      // DRIFT page: how/span/read + voicing values
 #include "Drum.h"       // DRUM page: genre/var/lane values
 #include "Link.h"       // ENCABLETONMODE: Live track/clip/parameter state
+#include "Mot.h"        // ENCMODE3: the CC MOTION lane page cells
 #include <Wire.h>
 
 static char headerLeft[24] = "";
@@ -974,8 +975,10 @@ void refreshMainScreen() {
     } else if (modeBase == MODE_KEY && modeVariant == 3 && c == 3) {
       snprintf(val, sizeof(val), "%s",      // ENC4 = KBOARD link
                chanKeyLocked() ? "locked" : "free");
-    } else if (modeBase == MODE_ENC) {
+    } else if (modeBase == MODE_ENC && modeVariant != 3) {
       snprintf(val, sizeof(val), "%u", encCcValue(c));       // CC value
+    } else if (modeBase == MODE_ENC) {
+      motPageValue(c, val, sizeof(val));       // ENC3 = the CC MOTION page
     } else if (l1[0] == '-' && l1[1] == '-') {
       snprintf(val, sizeof(val), "");      // "--" legend: no position noise
     } else {
@@ -998,7 +1001,7 @@ void refreshMainScreen() {
       // step-edit targets below override ENC5/6 when they own them)
       static const char* sl[4] = { "GATE", "VEL", "---", "PROB" };
       l2 = sl[c];
-    } else if (modeBase == MODE_ENC) {
+    } else if (modeBase == MODE_ENC && modeVariant != 3) {
       // ENC5..8 follow the F1..F4 CC bank in the active M3 page group
       snprintf(ccL2, sizeof(ccL2), "CC%u", encCcNum(4 + c));
       l2 = ccL2;
@@ -1195,8 +1198,10 @@ void refreshMainScreen() {
       snprintf(val, sizeof(val), "%u", chordParam(3));      // ENC7 = density
     } else if (key2 && 4 + c == 7) {
       snprintf(val, sizeof(val), "%s", chordLatch() ? "ON" : "OFF"); // ENC8
-    } else if (modeBase == MODE_ENC) {
+    } else if (modeBase == MODE_ENC && modeVariant != 3) {
       snprintf(val, sizeof(val), "%u", encCcValue(4 + c)); // CC value
+    } else if (modeBase == MODE_ENC) {
+      motPageValue((uint8_t)(4 + c), val, sizeof(val));     // MOTION page
     } else if (l2[0] == '-' && l2[1] == '-') {
       snprintf(val, sizeof(val), "");      // "--" legend: no position noise
     } else {
@@ -1219,6 +1224,7 @@ void drawHeaderText() {
   // ENCABLETONMODE names the Live track it is bound to in the left slot
   char liveLeft[22];
   char flavorLeft[16];   // ENCMODE4: which bank's FLAVOR menu is up
+  char motLeft[26];      // ENCMODE3: the CC MOTION lane page
   if (abltOn() && modeBase == MODE_ENC) {
     if (linkTrackName()[0]) {
       snprintf(liveLeft, sizeof(liveLeft), "LIVE %.12s", linkTrackName());
@@ -1231,6 +1237,10 @@ void drawHeaderText() {
     left = "DEVICE SETTINGS";    // the header tap opened the settings page
   } else if (ccCfgActive()) {
     left = "CC CONFIG";          // PREV in ENCMODE: what each knob sends
+  } else if (motPageCtx()) {
+    snprintf(motLeft, sizeof(motLeft), "MOTION Ch %u Lane %c",
+             (unsigned)encChannel(), (char)('A' + motPageLane()));
+    left = motLeft;
   } else if (modeBase == MODE_ENC && modeVariant == 4 && encFlavorHeld() < 4) {
     snprintf(flavorLeft, sizeof(flavorLeft), "F%u FLAVOR",
              (unsigned)(encFlavorHeld() + 1));

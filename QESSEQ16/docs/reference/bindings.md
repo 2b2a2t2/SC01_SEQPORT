@@ -30,7 +30,7 @@ alive under its page or radio. Every code is expanded in the
 | **SEQ 4** | SWING | AMT | EXT IN | SRC | GATE | VEL | NUDGE | BPM |
 | **ENC 1** | CC17 | CC18 | CC19 | CC20 | CC1 | CC2 | CC3 | CC4 |
 | **ENC 2** | CC17 | CC18 | CC19 | CC20 | CC1 | CC2 | CC3 | CC4 |
-| **ENC 3** | CC17 | CC18 | CC19 | CC20 | CC1 | CC2 | CC3 | CC4 |
+| **ENC 3** | LANE | LEN | SMOOTH | SPEED | DEST | OVDUB | ERASE | -- |
 | **ENC 4** | CC17 | CC18 | CC19 | CC20 | CC1 | CC2 | CC3 | CC4 |
 | **KEY 1** | OCT | SCALE | KEY | FSCALE | -- | -- | -- | -- |
 | **KEY 2** | OCT | SCALE | KEY | FSCALE | BASS | SPRD | DENS | LATCH |
@@ -39,6 +39,10 @@ alive under its page or radio. Every code is expanded in the
 
 In ENCMODE, `ENC5–8` print the live CC number of the armed bank: `CC1–CC4` in page group 1,
 `CC21–CC24` in group 2.
+
+`ENC 3` is the **CC motion lane page**: the eight knobs edit the edit channel's four automation lanes
+and **send no CC there** — the sends own `ENC 1/2/4`. See
+[CC MOTION](../modes/encmode.md#cc-motion-lanes-the-lane-page-hold-enc).
 
 ## Encoders — overlay sets
 

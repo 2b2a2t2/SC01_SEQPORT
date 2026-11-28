@@ -41,7 +41,7 @@ static const char* encLabels[ENC_SET_COUNT][8] = {
   /* ENC_SEQ4         */ { "SWING", "AMT", "EXT IN", "SRC", "GATE", "VEL", "NUDGE", "BPM" },
   /* ENC_ENC          */ { "CC17", "CC18", "CC19", "CC20", "CC1", "CC2", "CC3", "CC4" },
   /* ENC_ENC2         */ { "CC17", "CC18", "CC19", "CC20", "CC1", "CC2", "CC3", "CC4" },
-  /* ENC_ENC3         */ { "CC17", "CC18", "CC19", "CC20", "CC1", "CC2", "CC3", "CC4" },
+  /* ENC_ENC3         */ { "LANE", "LEN", "SMOOTH", "SPEED", "DEST", "OVDUB", "ERASE", "--" },
   /* ENC_ENC4         */ { "CC17", "CC18", "CC19", "CC20", "CC1", "CC2", "CC3", "CC4" },
   /* ENC_KEY          */ { "OCT", "SCALE", "KEY", "FSCALE", "--", "--", "--", "--" },
   /* ENC_KEY2         */ { "OCT", "SCALE", "KEY", "FSCALE", "BASS", "SPRD", "DENS", "LATCH" },

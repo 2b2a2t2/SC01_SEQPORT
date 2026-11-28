@@ -9,6 +9,7 @@
 #include "Events.h"
 #include "Key4.h"      // KEYMODE4 proposal LEDs (rank / focus / locks)
 #include "Link.h"      // ENCABLETONMODE: clip-slot states the script feeds
+#include "Mot.h"       // motion record arm: the REC pad shows it too
 
 ModeBase modeBase = MODE_NONE;
 uint8_t modeVariant = 0;
@@ -868,10 +869,13 @@ static CRGB modeLedHook(uint8_t pad, bool isTouched, CRGB defaultColor) {
     return g;
   }
   // REC transport pad: dim dark red = idle, bright red = live record armed
-  // / running (a touch always wins)
+  // / running (a touch always wins).  The motion arm is per channel, so the
+  // pad follows the one REC would toggle here: the encoder channel in
+  // ENCMODE (its knobs record on it), the SEQ edit channel everywhere else
   if (led == groupTransport[1]) {
     if (isTouched) return CRGB::White;
-    if (seqRecState()) return CRGB::Red;
+    uint8_t motCh = (modeBase == MODE_ENC) ? encChannel() : seqEditChannel();
+    if (seqRecState() || motArmed(motCh)) return CRGB::Red;
     CRGB r = CRGB::Red;
     r.nscale8(48);
     return r;
@@ -952,6 +956,15 @@ void pollModeLeds() {
     refreshAllLeds();
   }
   if (seqRecTakeDone()) headerShow("Record Done");
+
+  // motion-record arm edge: a take ends by itself at the pattern's last step,
+  // so the REC pad has to go dark without waiting for another button press
+  static bool motLast = false;
+  bool motNow = motArmed((modeBase == MODE_ENC) ? encChannel() : seqEditChannel());
+  if (motNow != motLast) {
+    motLast = motNow;
+    refreshAllLeds();
+  }
 
   // transport edge: repaint the PLAY LED on every start/stop (button,
   // external clock, INT transport alike)

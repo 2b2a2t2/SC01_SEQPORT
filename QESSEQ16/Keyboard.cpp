@@ -13,6 +13,7 @@
 #include "Drum.h"       // DRUM page params (the SEQ EEPROM block stores them)
 #include "Encoders.h"   // encSetChannel - boot reconcile of a locked ENCOD
 #include "bjorklund.h"  // COMP: Euclid stab pattern (same primitive as BASS)
+#include "Mot.h"        // CC motion lanes: erase / rotate / paste carry them
 #include "Buttons.h"    // EV_* - the hold-M2 layer overlay dispatches keys
 #include <EEPROM.h>
 
@@ -1713,6 +1714,7 @@ void stepShiftPattern(uint8_t n, int8_t dir) {
     stepRotRow(stepModP[ch], 1, n, d);
     stepRotRow(stepTrM[ch], 1, n, d);
     stepRotRow(stepSkankM[ch], 7, n, d);   // SKANK per-step locks travel too
+    motShiftCh(ch, n, d);                  // ...and the CC automation rows
   }
   seqOctClamp(ch);            // the note set moved: the shift range re-derives
   stepSyncFrom(ch);
@@ -4351,6 +4353,7 @@ void seqStepAdvance(bool start) {
       spdGo[c] = 0;
       go[c] = true;                       // every track snaps to its head
     }
+    motResetOutputs();              // a fresh run sends every lane value
     seqAdvanceOnce(true, go, now, stepDur);
     return;
   }
@@ -4397,6 +4400,7 @@ void seqStepAdvance(bool start) {
 }
 
 void seqStepStop() {
+  motResetOutputs();                  // next run re-sends the lane heads
   swingQN = 0;                        // deferred (swung) passes die with the
                                       // transport - never a note after stop
   seqRelease();
@@ -5249,9 +5253,20 @@ static void seqEraseNotes(uint8_t s) {
   handBufN[s] = 0;             // and the buffered string map (pattern gone)
 }
 
+// the automation playback reads both: the step the track is on and whether
+// that step is inside its window (pattern or armed bar loop)
+uint8_t seqHeadStep(uint8_t ch) {
+  return (ch < SEQ_CH_COUNT) ? chStep[ch] : 0;
+}
+
+bool seqHeadInRange(uint8_t ch) {
+  return (ch < SEQ_CH_COUNT) ? chInRng[ch] : false;
+}
+
 void seqErase(uint8_t s) {
   if (s >= SEQ_CH_COUNT) return;
   seqEraseNotes(s);
+  motEraseCh(s);                // the CC lanes are step content too
   for (uint8_t st = 0; st < STEP_MAX; st++) {
     stepChordLen[s][st] = 0;
     histLen[s][st] = 0;
@@ -5295,6 +5310,7 @@ static struct SeqPatClip {
   uint16_t drumA[STEP_MAX];
   uint16_t drumP[STEP_MAX];
   uint8_t  rat[STEP_MAX][8];   // DRUM per-voice ratchet counts travel too
+  uint8_t  mot[MOT_CLIP_BYTES];  // CC motion lanes: dest/len/speed + values
 } patClip;
 
 bool seqPatClipHas() { return patClip.valid; }
@@ -5328,6 +5344,7 @@ int seqPatCopy() {
     memcpy(patClip.rat[st], stepRatchet[ch][st], sizeof(patClip.rat[st]));
     if (stepChordLen[ch][st]) active++;
   }
+  motChTo(ch, patClip.mot);     // the automation travels with the steps
   patClip.valid = true;
   return (int)active;
 }
@@ -5365,6 +5382,7 @@ int seqPatPaste() {
     memcpy(stepRatchet[ch][st], patClip.rat[st], sizeof(stepRatchet[ch][st]));
     if (patClip.len[st]) active++;
   }
+  motChFrom(ch, patClip.mot);   // ...and so do the CC motion lanes
   seqPatLenApplyOf(ch, patClip.patLen);  // the length came with the steps
   seqSpeedSetOf(ch, patClip.spdIdx);     // ...and so did the speed rung
   seqOctClamp(ch);              // content changed: the shift range re-derives
@@ -5387,6 +5405,7 @@ void seqPatRepeatInto(uint8_t ch, uint8_t oldLen) {
   if (n > room) n = room;
   if (!n) return;
   stepSnapshotTake();
+  motRepeatCh(ch, oldLen);      // the automation doubles with the pattern
   for (uint8_t i = 0; i < n; i++) {
     uint8_t src = i;
     uint8_t dst = (uint8_t)(oldLen + i);

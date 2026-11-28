@@ -17,6 +17,7 @@
 #include "Drum.h"       // DRUM page: genre/var/lane params + produce
 #include "Link.h"       // ENCABLETONMODE bridge (clips, tracks, Live params)
 #include "CcConfig.h"    // ENCMODE CC map: the numbers live there, not here
+#include "Mot.h"          // CC motion lanes: page, capture, delete gesture
 
 // skip a log line if the USB TX buffer is congested (never block the loop —
 // a blocked Serial.write stalls pollSeqClock and freezes the playhead)
@@ -1781,13 +1782,52 @@ void handleButtonEvents() {
       }
     }
 
-    // SEQMODE3 + REC: erase the COMPLETE pattern (all 16 tracks) - allowed
-    // while the transport runs; every sounding note is cut at once
+    // SEQMODE + REC: a TAP arms the CC motion record for the edit channel on
+    // ANY SEQ page - the arm must not depend on holding SEQ into SEQMODE3,
+    // because the knobs of the page under the hand start sending the armed
+    // channel's CC the moment it is armed.  A HOLD in SEQMODE3 still erases
+    // the COMPLETE pattern: the destructive action sits behind the hold, so a
+    // tap can no longer wipe all sixteen tracks by accident.  SEQMODE4 is the
+    // save page - REC keeps its own job there
     if (ev == EV_PRESSED && ledForPad[pad] == groupTransport[1] &&
+        modeBase == MODE_SEQ && modeVariant != 4) {
+      bool on = motArmToggle(seqEditChannel());
+      headerShow(on ? "Mot Armed Knobs" : "Motion off");
+      if (logRoom(80)) {
+        Serial.print("  motion record ");
+        Serial.print(on ? "armed ch " : "off ch ");
+        Serial.print(seqEditChannel());
+        if (on) Serial.print(" - turn ENC1-8 here (or on ENC 1/2/4)");
+        Serial.println();
+      }
+      refreshAllLeds();
+    }
+    if (ev == EV_HOLD && ledForPad[pad] == groupTransport[1] &&
         modeBase == MODE_SEQ && modeVariant == 3) {
       seqEraseAll();
       headerShow("All Erased");
       if (logRoom(48)) Serial.println("  erase all tracks");
+      refreshAllLeds();
+    }
+
+    // ENCMODE + REC: the same CC motion arm as SEQMODE, but made for the
+    // ENCODER channel - the one these knobs send on, and the one their own
+    // capture (the ENCMODE1/2/4 block below) writes.  Arming here used to be
+    // impossible: REC did nothing outside ENCMODE4, so an armed take on the
+    // encoder screen could only be set up from a SEQ page that had the edit
+    // channel matched to the encoder channel by hand.  ENCMODE4 is the save
+    // page - REC keeps its own job there
+    if (ev == EV_PRESSED && ledForPad[pad] == groupTransport[1] &&
+        modeBase == MODE_ENC && modeVariant != 4) {
+      bool on = motArmToggle(encChannel());
+      headerShow(on ? "Mot Armed Knobs" : "Motion off");
+      if (logRoom(80)) {
+        Serial.print("  motion record ");
+        Serial.print(on ? "armed enc ch " : "off enc ch ");
+        Serial.print(encChannel());
+        if (on) Serial.print(" - turn ENC1-8 here while the transport runs");
+        Serial.println();
+      }
       refreshAllLeds();
     }
 
@@ -1821,9 +1861,13 @@ void handleButtonEvents() {
          (modeBase == MODE_KEY &&
           (modeVariant == 1 || modeVariant == 2 || modeVariant == 4)))) {
       uint8_t r = seqRecToggle();
-      if (r == 0) headerShow("Keyboard Ch Mismatch");
-      else if (r == 1) headerShow("Record armed");
-      else headerShow("Record off");
+      // one REC pad arms both recorders here: the note pass (r) and the CC
+      // motion arm, which `REC` tapped just above this block as well - say
+      // so, or the motion arm would look like the note pass
+      bool mot = motArmed(seqEditChannel());
+      if (r == 0) headerShow(mot ? "Mot Armed Knobs" : "Keyboard Ch Mismatch");
+      else if (r == 1) headerShow(mot ? "Rec+Mot Armed" : "Record armed");
+      else headerShow(mot ? "Mot Armed Knobs" : "Record off");
       refreshAllLeds();
       if (logRoom(48)) {
         Serial.print("  rec ");
@@ -2483,6 +2527,18 @@ uint8_t encCcNum(uint8_t ei) {
   if (ei < 4) return ccMapChecked(CC_ENC_FIXED[ei]);
   const uint8_t g = encM3Sel ? 1 : 0;
   return ccMapChecked(CC_ENC_BANK[g][encBank()][ei - 4]);
+}
+
+// Same number, resolved for an ARBITRARY channel: encCcNum() reads the page
+// the ENCODER sits on, but the motion lanes play on their own sequence's
+// channel, whose F bank / M3 group was remembered separately
+uint8_t encCcNumOfCh(uint8_t ch, uint8_t ei) {
+  if (ei >= 8) return 1;
+  if (ei < 4) return ccMapChecked(CC_ENC_FIXED[ei]);
+  uint8_t b = (ch >= 1 && ch <= 16) ? encBankMem[ch - 1] : 0;
+  if (b >= 4) b = 0;
+  const uint8_t g = (ch >= 1 && ch <= 16 && encM3Mem[ch - 1]) ? 1 : 0;
+  return ccMapChecked(CC_ENC_BANK[g][b][ei - 4]);
 }
 
 // ENCMODE CC CONFIG page (PREV click).  The page state lives here, next to the
@@ -3197,7 +3253,19 @@ void handleEncoderEvents() {
       continue;
     }
 
-    if (modeBase == MODE_ENC && !abltOn() && ei < 8 && ed != 0) {
+    // ENCMODE3 (hold ENC): the eight knobs are the CC MOTION lane page -
+    // LANE / LENGTH / SMOOTH / SPEED / DEST / OVERDUB, ENC7-8 idle.  The CC
+    // sends below own ENCMODE 1/2/4 only, so a knob can never both edit a
+    // lane and fire a CC
+    if (modeBase == MODE_ENC && modeVariant == 3 && !abltOn() &&
+        ei < 8 && ed != 0) {
+      motPageAdjust(ei, ed);
+      any = true;
+      continue;
+    }
+
+    if (modeBase == MODE_ENC && modeVariant != 3 && !abltOn() &&
+        ei < 8 && ed != 0) {
       uint8_t cch = encChannel();
       uint8_t cc = encCcNum(ei);
       int16_t v = ccVal[cc - 1][cch - 1] + ed;
@@ -3206,8 +3274,15 @@ void handleEncoderEvents() {
       if (v != ccVal[cc - 1][cch - 1]) {
         ccVal[cc - 1][cch - 1] = v;
         usbMIDI.sendControlChange(cc, (uint8_t)v, cch);
+        motCapture(cch, ei, (uint8_t)v);   // motion record: this knob's lanes
         char ccb[24];
-        snprintf(ccb, sizeof(ccb), "CC %u = %d", (unsigned)cc, (int)v);
+        // an armed take only writes while the playhead moves - a parked
+        // transport would have every turn land on the same step, so the
+        // knob still sends but the header says why nothing was stored
+        if (motArmed(cch) && !seqIsRunning())
+          snprintf(ccb, sizeof(ccb), "Mot: Play to rec");
+        else
+          snprintf(ccb, sizeof(ccb), "CC %u = %d", (unsigned)cc, (int)v);
         headerShow(ccb);
         if (logRoom(48)) {
           Serial.print("  CC ");
@@ -3217,6 +3292,44 @@ void handleEncoderEvents() {
         }
       }
       any = true;
+    }
+
+    // SEQMODE + an armed take: the eight knobs record right here, on the page
+    // the arm was made from, so a take never needs a trip to the ENCMODE
+    // screens or a hold of SEQ.  They send on the EDIT channel - the one the
+    // arm was made for and the one the SEQ3 cells draw - so a take can never
+    // land on a channel the user did not arm.  While it is armed the SEQ
+    // page's own knobs (octave, length, speed, channel, track, type, tempo)
+    // wait their turn, and tapping REC off hands the knobs back (erasing a
+    // lane is ENC7 on the lane page, hold ENC)
+    if (modeBase == MODE_SEQ && modeVariant != 4 && ei < 8 && ed != 0 &&
+        motArmed(seqEditChannel())) {
+      uint8_t cch = seqEditChannel();
+      uint8_t cc = encCcNumOfCh(cch, ei);
+      int16_t v = (int16_t)ccVal[cc - 1][cch - 1] + ed;
+      if (v < 0) v = 0;
+      if (v > 127) v = 127;
+      if (v != (int16_t)ccVal[cc - 1][cch - 1]) {
+        ccVal[cc - 1][cch - 1] = (uint8_t)v;
+        usbMIDI.sendControlChange(cc, (uint8_t)v, cch);
+        motCapture(cch, ei, (uint8_t)v);   // writes while the transport runs
+        char mb[24];
+        if (seqIsRunning())
+          snprintf(mb, sizeof(mb), "Mot CC %u = %d", (unsigned)cc, (int)v);
+        else   // nothing is written with the playhead parked: say so
+          snprintf(mb, sizeof(mb), "Mot: Play to rec");
+        headerShow(mb);
+        if (logRoom(48)) {
+          Serial.print("  mot CC ");
+          Serial.print(cc);
+          Serial.print("=");
+          Serial.print(v);
+          if (!seqIsRunning()) Serial.print(" (not recording: stopped)");
+          Serial.println();
+        }
+      }
+      any = true;
+      continue;
     }
 
     // SEQMODE: ENC1 = octave shift of the selected sequence (all variants)
