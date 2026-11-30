@@ -1777,6 +1777,35 @@ void stepTrSet(uint8_t step, int8_t v) {
   if (v > 12) v = 12;
   stepTrM[seqEditCh][step] = v;
 }
+// The held-step TRANS knob (ENC1 of the plain row, ENC8 of the SKANK lock
+// row) takes RAW encoder counts, and at the old 1 count = 1 st a quarter
+// turn already crossed the whole -12..+12 range - far too fast next to the
+// rest of the panel.  4 counts = 1 st (about 24 st a turn on the detentless
+// knobs, so the sweep is one turn) with the leftover counts carried in a
+// residual, the same accumulator the tempo knob uses.  The residual belongs
+// to the step under the fingers: grabbing another step (or the same one
+// after a release) starts a clean accumulator
+static uint8_t trKnobStep = 0xFF;   // the step the residual belongs to
+static int16_t trKnobRes  = 0;      // leftover counts under 4
+int8_t stepTrAdjust(uint8_t step, int16_t counts) {
+  if (step >= STEP_MAX) return 0;
+  if (step != trKnobStep) {          // a new hold starts a new accumulator
+    trKnobStep = step;
+    trKnobRes  = 0;
+  }
+  int32_t acc = (int32_t)trKnobRes + (int32_t)counts;
+  int16_t st  = (int16_t)(acc / 4);
+  trKnobRes = (int16_t)(acc - (int32_t)st * 4);
+  int16_t v = (int16_t)stepTrAt(step) + st;
+  if (v < -12) v = -12;
+  if (v > 12) v = 12;
+  stepTrSet(step, (int8_t)v);
+  return (int8_t)v;
+}
+void stepTrAdjustEnd() {             // the hold ended: drop the leftovers
+  trKnobStep = 0xFF;
+  trKnobRes  = 0;
+}
 
 // --- per-bar OCT / TRANS (the SEQ3 keyboard row's held-bar overlay) --------
 // barEditSel carries the pad the keyboard is holding (0..3, 0xFF = none):
@@ -1801,9 +1830,21 @@ int8_t seqBarOctAdjust(int16_t counts) {
   barOctM[seqEditCh][barEditSel] = (int8_t)v;
   return (int8_t)v;
 }
+// The two TRANS knobs that are not the held-step one (the PREV row's ENC2
+// and the held-bar row's ENC2) take raw encoder counts too, and at 1 count
+// = 1 st they crossed the whole -12..+12 range in a quarter turn like the
+// old step knob.  Both now move 4 counts = 1 st, each with its own residual
+// so a turn on one knob never spends the other's leftover counts
+static int16_t trSemitone(int16_t counts, int16_t *res) {
+  int32_t acc = (int32_t)(*res) + (int32_t)counts;
+  int16_t st  = (int16_t)(acc / 4);
+  *res = (int16_t)(acc - (int32_t)st * 4);
+  return st;
+}
+static int16_t barTrRes = 0;        // held-bar TRANS residual (< 4 counts)
 int8_t seqBarTrAdjust(int16_t counts) {
   if (barEditSel > 3 || seqTrackOf(seqEditCh) == SEQ_TRACK_DRUM) return 0;
-  int v = (int)barTrM[seqEditCh][barEditSel] + counts;
+  int v = (int)barTrM[seqEditCh][barEditSel] + trSemitone(counts, &barTrRes);
   if (v < -12) v = -12;
   if (v > 12) v = 12;
   barTrM[seqEditCh][barEditSel] = (int8_t)v;
@@ -4618,11 +4659,15 @@ void skankPrmSet(uint8_t ch, uint8_t idx, uint8_t v) {
 }
 
 // PREV-held shift row ENC2: semitone transpose of the edit sequence's
-// playback, 1 count = 1 st, clamped -12..+12, no wrap (non-destructive -
-// the stored steps never change; DRUM tracks ignore it at playback)
+// playback, 4 counts = 1 st (the same rate as the held-step knob, about
+// 24 st a turn on the detentless knobs), clamped -12..+12, no wrap
+// (non-destructive - the stored steps never change; DRUM tracks ignore it
+// at playback).  The residual is this knob's alone: a continuous turn never
+// loses a count and the held-bar knob keeps its own accumulator
+static int16_t prevTrRes = 0;       // PREV-row TRANS residual (< 4 counts)
 void seqTransAdjust(int16_t counts) {
   if (seqTrackOf(seqEditCh) == SEQ_TRACK_DRUM) return;
-  int v = (int)seqTransM[seqEditCh] + counts;
+  int v = (int)seqTransM[seqEditCh] + trSemitone(counts, &prevTrRes);
   if (v < -12) v = -12;
   if (v > 12) v = 12;
   seqTransM[seqEditCh] = (int8_t)v;

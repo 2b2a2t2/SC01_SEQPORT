@@ -401,7 +401,7 @@ void    skankPrmAdjust(uint8_t idx, int16_t counts);
 uint8_t skankPrm(uint8_t idx);            // edit track (page display)
 uint8_t skankPrmOf(uint8_t ch, uint8_t idx);   // raw per-track (EEPROM save)
 void    skankPrmSet(uint8_t ch, uint8_t idx, uint8_t v); // load (bad -> default)
-void seqTransAdjust(int16_t counts);  // PREV-shift row ENC2: 1 count = 1 st,
+void seqTransAdjust(int16_t counts);  // PREV-shift row ENC2: 4 counts = 1 st,
                                       // -12..+12, DRUM tracks refuse
 int  seqTrans();                      // edit track's semitone TRANS
 int8_t seqTransOf(uint8_t i);         // raw per-track (playback/EEPROM), 0 on DRUM
@@ -514,9 +514,14 @@ uint8_t  stepModPAt(uint8_t step);
 void     stepModPSet(uint8_t step, uint8_t v);
 int8_t   stepTrAt(uint8_t step);     // per-step TRANS: playback-only semitone
 void     stepTrSet(uint8_t step, int8_t v);  // offset, clamped -12..+12
+// the held-step TRANS knob: raw counts in, 4 counts = 1 st (residual kept
+// per held step), clamped -12..+12 - returns the step's new offset
+int8_t   stepTrAdjust(uint8_t step, int16_t counts);
+void     stepTrAdjustEnd();          // the hold ended: drop the residual
 // per-BAR octave / TRANS (the SEQ3 keyboard row: hold a C D E F bar pad and
 // the encoder row edits THAT bar's playback shift - 16 steps per bar, 4
-// bars).  Octave -2..+2 like the step OCT, TRANS -12..+12 like the track's;
+// bars).  Octave -2..+2 like the step OCT, TRANS -12..+12 like the track's
+// (4 counts = 1 st, the same rate as the held-step TRANS knob);
 // playback-only, folded into the track's own shift so Klock still applies.
 // The Begin/End pair carries the held pad (one bar at a time); the adjust
 // calls return the new value and refuse DRUM tracks

@@ -1065,6 +1065,7 @@ void handleButtonEvents() {
           // SEQMODE step-trans row lets go (same never-clobber guard);
           // both held-step rows (plain TRANS, SKANK locks) share the sel
           seqTrStepSel = -1;
+          stepTrAdjustEnd();   // the next hold starts the TRANS knob clean
           if (currentBinding().enc == ENC_SEQ_STEPOV ||
               currentBinding().enc == ENC_SEQ_SKANK_STEP)
             clearOverlay(G_ENC);
@@ -1782,15 +1783,18 @@ void handleButtonEvents() {
       }
     }
 
-    // SEQMODE + REC: a TAP arms the CC motion record for the edit channel on
-    // ANY SEQ page - the arm must not depend on holding SEQ into SEQMODE3,
-    // because the knobs of the page under the hand start sending the armed
-    // channel's CC the moment it is armed.  A HOLD in SEQMODE3 still erases
-    // the COMPLETE pattern: the destructive action sits behind the hold, so a
-    // tap can no longer wipe all sixteen tracks by accident.  SEQMODE4 is the
-    // save page - REC keeps its own job there
+    // SEQMODE + REC carries two jobs, one per page, and the page decides
+    // which: SEQMODE1/2 a TAP arms the CC motion record for the edit channel
+    // (the note pass arms with it), because the knobs under the hand start
+    // sending the armed channel's CC the moment it is armed.  SEQMODE3 keeps
+    // the erase-all REC has always had there - the COMPLETE pattern, all
+    // sixteen tracks with every step and every lane, cut at once and allowed
+    // while the transport runs.  The arm is a property of the CHANNEL, not of
+    // the page: made on SEQ 1/2 (or an ENC page) it is still on here, and the
+    // SEQ3 knobs still record with it.  SEQMODE4 is the save page - REC keeps
+    // its own job there
     if (ev == EV_PRESSED && ledForPad[pad] == groupTransport[1] &&
-        modeBase == MODE_SEQ && modeVariant != 4) {
+        modeBase == MODE_SEQ && (modeVariant == 1 || modeVariant == 2)) {
       bool on = motArmToggle(seqEditChannel());
       headerShow(on ? "Mot Armed Knobs" : "Motion off");
       if (logRoom(80)) {
@@ -1802,7 +1806,11 @@ void handleButtonEvents() {
       }
       refreshAllLeds();
     }
-    if (ev == EV_HOLD && ledForPad[pad] == groupTransport[1] &&
+    // the erase sits on the PRESS, not on a click: SEQ3 is a momentary hold
+    // of SEQ, and a click arrives on the release - lifting both fingers
+    // together would have the SEQ release land first (chip order) and hand
+    // the tap the SEQMODE1 the hold just left
+    if (ev == EV_PRESSED && ledForPad[pad] == groupTransport[1] &&
         modeBase == MODE_SEQ && modeVariant == 3) {
       seqEraseAll();
       headerShow("All Erased");
@@ -3343,7 +3351,7 @@ void handleEncoderEvents() {
       if (ed != 0 && currentBinding().enc == ENC_SEQ_ROT_OV) {
         // SHIFT/TRANS overlay (PREV held): ENC1 = rotate the pattern,
         // 4 counts = 1 step (BASS page's old ROT row, same knob); ENC2 =
-        // semitone TRANS of the sequence's playback, 1 count = 1 st,
+        // semitone TRANS of the sequence's playback, 4 counts = 1 st,
         // -12..+12 (DRUM tracks refuse the turn).  The other six idle
         if (ei == 0) {
           seqGenShiftAdjust(ed);
@@ -3410,14 +3418,10 @@ void handleEncoderEvents() {
       } else if (ed != 0 && currentBinding().enc == ENC_SEQ_STEPOV &&
                  seqTrStepSel >= 0) {
         // held-step overlay in SEQMODE (non-DRUM): ENC1 = the held step's
-        // TRANS offset, 1 count = 1 st, -12..+12 - a playback-only
+        // TRANS offset, 4 counts = 1 st, -12..+12 - a playback-only
         // modifier like the step's octave, the stored chord never changes
         if (ei == 0) {
-          int8_t cur = stepTrAt((uint8_t)seqTrStepSel);
-          int16_t nv = (int16_t)cur + ed;
-          if (nv < -12) nv = -12;
-          if (nv > 12) nv = 12;
-          stepTrSet((uint8_t)seqTrStepSel, (int8_t)nv);
+          int8_t nv = stepTrAdjust((uint8_t)seqTrStepSel, ed);
           char tb[28];
           if (nv >= 0)
             snprintf(tb, sizeof(tb), "Step %d Transpose +%d", seqTrStepSel + 1, nv);
@@ -3468,12 +3472,9 @@ void handleEncoderEvents() {
             Serial.print("  ");
             Serial.println(tb);
           }
-        } else if (ei == 7) {      // ENC8 = the step's TRANS (shared knob)
-          int8_t cur = stepTrAt((uint8_t)stp);
-          int16_t nv = (int16_t)cur + ed;
-          if (nv < -12) nv = -12;
-          if (nv > 12) nv = 12;
-          stepTrSet((uint8_t)stp, (int8_t)nv);
+        } else if (ei == 7) {      // ENC8 = the step's TRANS (shared knob,
+                                   // same 4 counts = 1 st as the plain row)
+          int8_t nv = stepTrAdjust((uint8_t)stp, ed);
           char tb[28];
           if (nv >= 0)
             snprintf(tb, sizeof(tb), "Step %d Transpose +%d", stp + 1, nv);

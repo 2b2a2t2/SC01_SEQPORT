@@ -163,13 +163,16 @@ Every track (channel) carries **four CC automation lanes** of up to 64 values �
 recorded and replayed with the pattern. The knobs are set up on the lane page (hold `ENC`, see
 [ENCMODE](encmode.md#cc-motion-lanes-the-lane-page-hold-enc)); the recording lives here.
 
-- **`REC` tap arms the motion record** for the edit channel, from **any `SEQMODE` page** (`Mot Armed
-  Knobs` in the header, the `REC` pad lit like a note pass) — no hold of `SEQ` needed, since the page
-  you are on is where the knobs are. On `SEQ 1/2` the same tap still arms the note pass and the header
-  then reads `Rec+Mot Armed`; `SEQMODE4` keeps `REC` for its save. A take is **one pass over the
-  pattern**: it starts on the step the playhead is on (step 1 when the transport is started after
-  arming), records the pattern's own length and then clears itself, so the `REC` pad goes dark at the
-  end of the recorded steps — a 16-step pattern records exactly 16 steps, never a tail out to 64. Tap
+- **`REC` tap on `SEQ 1/2` arms the motion record** for the edit channel (`Mot Armed Knobs` in the
+  header, the `REC` pad lit like a note pass) — the page you are on is where the knobs are, so the arm
+  needs no other screen; the same tap also arms that page's note pass and the header then reads
+  `Rec+Mot Armed`. `SEQ 3` keeps `REC` for its erase-all (below) and `SEQMODE4` for its save. The arm
+  belongs to the **channel**, so a take armed on `SEQ 1/2` (or an `ENC` page) keeps recording on
+  `SEQ 3`, whose knobs then send the armed channel's CC. A take is **one pass over each lane's own
+  `LEN`**: it starts on the step the playhead is on (step 1 when the transport is started after
+  arming), every lane records exactly its own length, and the arm clears itself when the longest
+  lane is done — so the `REC` pad goes dark at the end of the take: a 4-step lane on a 16-step
+  pattern records 4 steps, and a 64-step lane on that same pattern records 64, four bars. Tap
   `REC` again to disarm early
 - **Turn a knob while the transport runs** and every lane of that channel whose `DEST` is that knob
   writes the value at the head step. The take is played **right here**: while the arm survives, the eight
@@ -184,10 +187,11 @@ recorded and replayed with the pattern. The knobs are set up on the lane page (h
   touch. A take stores **one value per step**: the turn starts a lane, and from then on every step of
   that same pass writes the knob's position as well, so the lane reads back as a step-by-step line
   rather than a few turns with a hold across the gaps
-- **Playback** sends one value per lane step, looping on the lane's own `LEN` **inside the pattern**
-  (`head % LEN`, with `LEN` capped at the pattern length, so a 16-step pattern replays a 16-step take
-  in 16 steps — a lane can be shorter than the pattern but never longer, or the take would end while
-  the lane was still on steps it never wrote); `SMOOTH` turns each change into a **ramp** — the CC
+- **Playback** sends one value per lane step, looping on the lane's own `LEN` **independently of the
+  note pattern**: the lane has a phase of its own, advanced one entry per step of its channel and
+  wrapped at `LEN`, so a 4-step lane repeats inside a 16-step pattern while a **64-step lane runs
+  four bars over it** (`LEN` is 1..64 on any track length, and changing the pattern length never
+  truncates a lane); `SMOOTH` turns each change into a **ramp** — the CC
   leaves the value on the wire and arrives at the step's own value over the lane's update interval in
   about eight sends, so a step boundary is a slope, not a jump — and `SPEED` sets how often a value goes
   out (1 = once per step = every 125 ms at 120 BPM, 1/64 = 64 times per step, floored at 4 ms per
@@ -199,8 +203,10 @@ recorded and replayed with the pattern. The knobs are set up on the lane page (h
   (`Lane Erased`, destination and timing stay set) and a **counter-clockwise** turn puts back what
   that lane's last erase took (`Lane Undone`, or `Nothing To Undo`) — **every lane keeps its own
   snapshot**, so erasing lane A and then lane B still leaves A undoable. `M3` is the page group here
-- **Hold `REC`** still erases the **complete** pattern (all 16 tracks) — the destructive action moved
-  behind the hold, so a tap can no longer wipe the set by accident
+- **`REC` on `SEQ 3`** still erases the **complete** pattern (all 16 tracks, every step and every lane)
+  on the **press** — the gesture the page has always had (a click would land on the release, after the
+  `SEQ` hold that makes the page had already ended). The take's arm lives on `SEQ 1/2` instead, so one
+  pad never means two things on the same page
 - Each of the eight cells draws its knob's lane as a **bar along the cell's bottom** while `SEQ` is
   held (SC01 panel), so the automation can be read without leaving the sequencer
 - Lanes follow the pattern: **erase** clears them, **rotate** (`PREV` held, `ENC1`) turns each lane
@@ -216,7 +222,7 @@ recorded and replayed with the pattern. The knobs are set up on the lane page (h
 - Each track has independent loop state and pattern length (polymeter)
 - **Hold a bar to shift it**: while a C-F pad is down the encoder row becomes
   **that bar's** playback shift - `ENC1` = `OCT` (-2..+2, the step `OCT`'s range),
-  `ENC2` = `TRANS` (-12..+12 st), the header echoing `Bar 3 Transpose +5`. The stored
+  `ENC2` = `TRANS` (-12..+12 st, 4 counts = 1 st like the other TRANS knobs), the header echoing `Bar 3 Transpose +5`. The stored
   chords are never rewritten: the shift folds into the track's own octave/`TRANS` at
   playback, so a `KLOCK` track snaps the transposed bar back into the scale, and a
   DRUM track refuses both (`Bar 2 Drum Track`) because its steps are drum-map ids,
@@ -253,9 +259,9 @@ recorded and replayed with the pattern. The knobs are set up on the lane page (h
 ## Shift / Transpose
 - **PREV (hold) = SHIFT/TRANS encoder row** — on **any** SEQMODE variant (BASS, ARP, LEAD, HARM, COMP and the plain track view alike; the previous BASS-only rotate row now lives here):
   - **ENC1 = SHIFT** — rotates the whole pattern **4 counts = 1 step** (CW = content delays one step, wrapping at the pattern length — notes, attributes, FX, strum timings, drum masks **and the per-step OCT/BRW/PROB/TRANS values** all move together). The header shows the rotation position (`Pattern Start N`); a continuous turn is one undo burst (M3 hold restores the pre-rotation pattern). **SHIFT is a real data move** (inherently destructive to the pattern) and works on every track type including DRUM.
-  - **ENC2 = TRANS** — the edit track's **semitone transpose** of its playback, **1 count = 1 st**, clamped **−12…+12**, no wrap; header `Transpose +k` / `Transpose −k`. TRANS is **non-destructive**: the stored steps never change, the playback offset is applied after the fold/octave shaping (the same property ENC1's octave shift has). **DRUM tracks ignore it** (the turn does nothing). Generators bake *raw* notes (the offset then moves the whole result), comp stabs / HARM live-follow / FOLLOW-resolved notes pick it up at send time, and it survives SEQMODE4+REC (per-track field of the extended SEQ EEPROM block, backward-tolerant like the rest).
+  - **ENC2 = TRANS** — the edit track's **semitone transpose** of its playback, **4 counts = 1 st** (about 24 st a turn on the detentless knobs, with the leftover counts carried between turns), clamped **−12…+12**, no wrap; header `Transpose +k` / `Transpose −k`. TRANS is **non-destructive**: the stored steps never change, the playback offset is applied after the fold/octave shaping (the same property ENC1's octave shift has). **DRUM tracks ignore it** (the turn does nothing). Generators bake *raw* notes (the offset then moves the whole result), comp stabs / HARM live-follow / FOLLOW-resolved notes pick it up at send time, and it survives SEQMODE4+REC (per-track field of the extended SEQ EEPROM block, backward-tolerant like the rest).
   - **ENC3 = KLOCK** — per-track **scale-lock** for the TRANS offset, a **two-state switch with no wrap** exactly like the KEYMODE3 `ENCOD`/`KBOARD` switches: **CW = `Scale Lock on`**, **CCW = `Scale Lock off`**, so a continuous turn saturates at the end instead of flipping back and forth on every count (the header/value column only repaint when the flag actually changes). When **ON** the transposed playback note is snapped back to the **nearest in-scale pitch** (down first, then up), so the −12…+12 semitone knob stays **diatonic** under the current KEY + SCALE. Non-destructive like TRANS (stored steps untouched; the snap is a playback-time transform), applied *after* the octave + TRANS offset on every playback path (POLY, MONO incl. STRUM, and FOLLOW-resolved notes). Chromatic (scale `Chrom`) is a no-op. **DRUM tracks never lock** (their "notes" are drum-map ids). Turning the scale recolors the transposed line live. Survives SEQMODE4+REC (per-track flag of the extended SEQ EEPROM block).
-- **Hold a step pad = per-step TRANS overlay** (non-DRUM tracks): the encoder row swaps to `TRANS` on **ENC1** and the header announces `Step N Transpose +k` — **1 count = 1 st**, same −12…+12 clamp. It is a **playback-only modifier like the step's OCT** (the stored chord stays a clean root-shape for the generators), **never probability-rolled**, moves with **SHIFT** (rotate), resets with generate/erase, and needs no undo (release just closes the overlay; the step keeps its offset until the next step refresh). Assign mode keeps working while the step is held; release closes the overlay (a PREV pressed mid-hold keeps its own row). Per-step values are **RAM only** like every other step field. The one exception: on a POLY **SKANK** track with its **M2 page open**, the hold arms the page's per-step **LOCK row** instead ([SKANK page](../generators/skank.md)) — with the page closed it is this plain TRANS row like everywhere else.
+- **Hold a step pad = per-step TRANS overlay** (non-DRUM tracks): the encoder row swaps to `TRANS` on **ENC1** and the header announces `Step N Transpose +k` — **4 counts = 1 st** (about 24 st on the panel's detentless knobs, so the whole range is one turn; the leftover counts carry between turns and a newly held step starts clean), same −12…+12 clamp. It is a **playback-only modifier like the step's OCT** (the stored chord stays a clean root-shape for the generators), **never probability-rolled**, moves with **SHIFT** (rotate), resets with generate/erase, and needs no undo (release just closes the overlay; the step keeps its offset until the next step refresh). Assign mode keeps working while the step is held; release closes the overlay (a PREV pressed mid-hold keeps its own row). Per-step values are **RAM only** like every other step field. The one exception: on a POLY **SKANK** track with its **M2 page open**, the hold arms the page's per-step **LOCK row** instead ([SKANK page](../generators/skank.md)) — with the page closed it is this plain TRANS row like everywhere else.
 - Saved/restored with SEQMODE4+REC: the per-track **TRANS** offset arrived with the 436-byte extension, **Klock** closed the 665-byte block and the per-track record options grew it to 1380 bytes; the per-track **PAD mode** (SEQMODE3 `ENC3` on DRUM) closed the current block at **1398 bytes**. A save of any earlier size (1380 · 1330 · 1296 · 1262 · 940 · 923 · 666 · 665 · 649 · 616 · 567 · 564 · 532 · 436 · 420 · 404 · 388 · 260 bytes) still loads — TRANS = 0, Klock = off, record options and PAD keep their defaults (PAD = `LIVE`), and speed indices written before the ladder grew to nine rungs are lifted two rungs so a saved **1/16** still boots as 1/16.
 
 ## Cross-Sequence Sync

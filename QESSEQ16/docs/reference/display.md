@@ -18,16 +18,22 @@ pads switch it.
 
 | Band | y | |
 |---|---|---|
-| header | 0–35 | the page's name at 16 px; the right slot at 12 px carries the temporary message while one is up and `TRACK 02 - STEP 08/16` when none is |
+| header | 0–35 | the page's name at 16 px; the right slot at 12 px carries the persistent note, and the temporary message no longer takes it |
 | step lane | 37–64 | sixteen chips, 25 × 22 with the pad's own number (1–16) inside, 3 px of air above and below: the encoder bank's channel edged in cyan, the edited track's channel filled in cyan, the keyboard's channel underlined, a white number where the step carries notes, the playhead marked inside its square |
 | cells | 66–195 | one rounded black card: 4 × 117 by two rows of 65, a 10 px caption over a 16 px value |
-| help row | 197–234 | pictogram, the page's name and one line saying what the page is for |
+| help row | 197–234 | pictogram, the page's name and one line saying what the page is for, with the temporary message on the right of the name line |
 | legend | 236–313 | three rows of chips, 3 + 3 + 4 columns |
 
 The panel keeps the pre-redesign theme: **white values on black**, dark grey cards and chips
 (`#1C1C1C`), crisp hairlines, light grey captions, and cyan reserved for what is live — the
 accented chip, the lane's channel marks, the playhead, the dial pointer, the curves and the temporary
-message in the header.
+message on the info stripe.
+
+A knob turn's announcement belongs to the **info stripe**, not the header: its right side carries
+the temporary message right-aligned on the page name's line, so the header's persistent note stays
+untouched. A message too wide for the box keeps its head and is cut at its last space; the
+description below it keeps its full width. There is no step counter in the header (`TRACK 02 - STEP
+08/16`): the lane's playhead and the pads already say which step is running.
 
 The step lane is the exception to the chip grey: a square is the page's black inside its outline, so
 the row reads as sixteen pads on the page. Each square carries its own pad number, and **all three
@@ -41,7 +47,6 @@ as its hairline outline only, so the pictogram and the page description sit on t
 than on a second grey card. The legend's chips follow it: an unarmed chip is black inside its
 `#4A4A4A` outline, so the grey `#1C1C1C` is left only to the level-bar tracks.
 
-A step costs two lane chips and the status slot, not the screen: `scrStepLane()` and `scrStatus()`
-compare against what is already drawn, and both are no-ops on the 128x64 strip. The lane re-reads
-the three channels on every pass, so an encoder or keyboard channel move repaints it as well, not
-only a sequencer one.
+A step costs two lane chips, not the screen: `scrStepLane()` compares against what is already
+drawn and is a no-op on the 128x64 strip. The lane re-reads the three channels on every pass, so an
+encoder or keyboard channel move repaints it as well, not only a sequencer one.

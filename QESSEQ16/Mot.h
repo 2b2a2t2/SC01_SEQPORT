@@ -7,6 +7,11 @@
 // channel carries MOT_LANES rows of 64 values (one value per step) that the
 // playback sends as CC, through the knob each lane is DESTINED to.
 //
+// A lane is independent of the note pattern: it keeps a phase of its own that
+// advances one entry per step of its channel and wraps at its own LEN (1..64),
+// so a 4-step lane repeats inside a 16-step pattern and a 64-step lane runs
+// four bars over it.
+//
 // Storage is RAM only, like every pattern field (no EEPROM change: the block
 // sizes are the de-facto version markers of the stored config).
 //
@@ -14,7 +19,8 @@
 //                          SPEED / DEST / OVDUB, ENC7 = ERASE (CW empties the
 //                          selected lane, CCW restores that lane's erase - each
 //                          lane keeps its own snapshot)
-//   SEQMODE3 (hold SEQ)  = REC taps the motion arm, the cells draw the lanes
+//   SEQMODE1/2           = REC taps the motion arm (its note pass with it)
+//   SEQMODE3 (hold SEQ)  = the cells draw the lanes; REC keeps its erase-all
 #define MOT_NONE    0xFF        // an empty lane entry (hold the previous value)
 #define MOT_LANES      4        // 2 = one constant, everything follows
 #define MOT_STEPS     64        // STEP_MAX
@@ -29,7 +35,7 @@ void        motPageAdjust(uint8_t ei, int16_t d);   // a knob turned
 void        motPageValue(uint8_t ei, char *out, size_t cap);  // cell text
 
 // --- SEQMODE3 arm / view (hold SEQ) ---------------------------------------
-bool        motArmToggle(uint8_t ch);   // REC tap: true = now armed
+bool        motArmToggle(uint8_t ch);   // REC tap (SEQ 1/2): true = now armed
 bool        motArmed(uint8_t ch);       // channel armed (1..16)
 int8_t      motBarValue(uint8_t ei);    // 0..127 for the cell bar, -1 = none
 

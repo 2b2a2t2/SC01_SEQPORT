@@ -30,21 +30,23 @@ Automation is a **fixed four CC lanes per channel** (channel = track in this fir
    is turned on is never written, so a pass that touches nothing leaves nothing behind. Once a take
    has written a lane, each following step of that pass stores the knob's value too, so the lane is
    **one value per step** rather than a handful of turns with a hold across the gaps between them.
-   The clock does bound the take: a take is **one pass over the pattern** — it counts the pattern's
-   own length from the step the playhead is on and then clears the arm, so the take can never run
-   longer than the pattern it plays.
-4. **The lane has its own loop, inside the pattern.** `LEN` indexes the row with `head % LEN`, so
-   automation can run a *shorter* cycle than the notes (a four-step fade inside a sixteen-step
-   pattern). It can never run a **longer** one: a take is one pass over the pattern, so a lane
-   reaching past the pattern would keep steps the take never wrote and only come round at its own,
-   later step — heard as automation that lasts far longer than the steps that were played. `LEN` is
-   therefore capped at the track's pattern length (the full 64 only on a silent `LEN 0` track), and
-   the take and the playback index with the same `head % LEN` window; `SPEED` (1/64 … 1 updates per
-   step) retimes the emission and `SMOOTH` ramps between values, both without adding storage.
+   The clock does bound the take: a take is **one pass over each lane's own `LEN`** — every lane
+   counts its own length from the step the playhead is on, and the arm clears when the longest lane
+   is done, so a take always ends where the last lane it writes ends.
+4. **The lane has its own loop, and its own clock.** Automation is independent of the note pattern:
+   each lane keeps a phase (`motPos`) that advances one entry per step of its channel and wraps at
+   the lane's own `LEN`. A four-step fade inside a sixteen-step pattern and a **sixty-four-step
+   sweep over a sixteen-step pattern** (four bars of automation, one value per note step) are the
+   same mechanism, so `LEN` runs 1..64 whatever the track's length is. Recording, playback and the
+   `BAR` cell all read that same phase, so what was played back is exactly what was stored. `SPEED`
+   (1/64 … 1 updates per step) retimes the emission and `SMOOTH` ramps between values, both without
+   adding storage.
 5. **Where the UI lives.** `ENCMODE3` (hold `ENC`) owns the six parameter knobs and stops sending
-   CCs; `SEQMODE` carries the arm as a `REC` tap — on **any** SEQ page, so arming never depends on
-   holding `SEQ` into `SEQMODE3` — and `SEQMODE3` adds the bar view; the erase lives on the lane page
-   itself (`ENC 7`: CW empties the selected lane, CCW puts back what that erase took). Erase-all moved from `REC` press to `REC` hold to free the tap. While a channel is
+   CCs; `SEQMODE 1/2` carries the arm as a `REC` tap (their note pass arms with it), while `SEQMODE3`
+   keeps `REC` for the erase-all it has always had — the arm belongs to the channel, so a take armed
+   on `SEQ 1/2` or an `ENC` page still records on the `SEQ 3` cells, which also draw the bar view.
+   The lane erase lives on the lane page itself (`ENC 7`: CW empties the selected lane, CCW puts back
+   what that erase took). While a channel is
    armed, the eight knobs of the SEQ page under the hand **borrow the CC sends on the edit channel**
    — the armed one — and stand in for their own sequence jobs, so a take is played on the page it
    was armed on and never lands on an unarmed channel; the `ENCMODE 1/2/4` sends record as before.
@@ -59,6 +61,9 @@ Automation is a **fixed four CC lanes per channel** (channel = track in this fir
   what is on the wire and reaches the step's own value over the lane's update interval in about eight
   sends (never faster than 4 ms), so a sweep is a slope instead of a staircase at 125 ms
   (1/16, 120 BPM). Sub-step **capture** is still explicitly out of scope.
+- A lane outlives the pattern: changing the note length never truncates a lane, and a bar loop
+  re-reads the notes while the automation keeps walking its own cycle, so a 64-step lane drifts
+  against the loop instead of restarting with it.
 - `ENC 7` on the lane page is the only erase, and it keeps **one undo per lane** — each of the 64
   lanes holds its own snapshot (4 KB), so erasing another lane does not lose it, and only a second
   erase of the same lane does. Its CCW turn is the undo; a punch-in take is the other recovery. The pattern clipboard and the undo snapshot do **not** carry

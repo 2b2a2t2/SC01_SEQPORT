@@ -8,16 +8,16 @@
 // header strip, eight knob cells (four per row), and nine control-legend
 // slots.  The drawing itself lives behind Screen.h, so the same content runs
 // on the Teensy's 128x64 SSD1306 and on the SC01 Plus 480x320 panel - the
-// latter with a header (name + a status slot the temporary message borrows),
-// a step lane, one card of 4x2 cells at 117x65, a help row and a 3 + 3 + 4
-// legend, plus CC dials.  The step lane and the status slot are panel-only:
-// scrStepLane() and scrStatus() are no-ops on the 128x64 strip.
+// latter with a header (name + the persistent note), a step lane, one card of 4x2
+// cells at 117x65, a help row whose right side carries the temporary message,
+// and a 3 + 3 + 4 legend, plus CC dials.  The step lane is panel-only:
+// scrStepLane() is a no-op on the 128x64 strip.
 
 #define HEADER_MS   2500
 
 void initDisplay();
 void headerSetLeft(const char* text);           // permanent, top-left (e.g. mode)
-void headerShow(const char* name);              // temporary, right side, HEADER_MS
+void headerShow(const char* name);              // temporary, info stripe's right side, HEADER_MS
 // "<Parameter> <value>" - the temporary strip names WHAT changed and its
 // value in full words, so no knob turn is silent and no message is a code
 // ("Pattern Length 16", not "LEN 16").  Too-wide text is pinned left, so the

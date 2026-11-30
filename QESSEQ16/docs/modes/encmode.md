@@ -14,7 +14,7 @@ _Docs home: [Teensy2048](../README.md) · [Cheat sheet](../cheatsheet.md) · [Gl
 - **PREV = `CC CONFIG` page**: a click turns the whole grid into the same eight CC numbers in text — caption `ENC1`–`ENC8`, value `CC17`–`CC4` — because the ring's bottom notch only leaves room for a 4×6 caption. The page prints whatever `encCcNum()` returns at that moment, so **F1–F4** and the **M3** page group move the numbers live, and the header names the encoder channel they are sent on. It is informational — every knob keeps sending while it is up — and a second click goes back to the dials. Like every page it dies with the screen it covers: a mode/variant change or the NEXT Live overlay closes it
 - **Step pads = channel picker (locked) — plain ENCMODE**: the 16 pads are the encoder's 16 MIDI channels (dim yellow, the selected one bright yellow, left header `CHANNEL SELECT`), and a press sets the encoder channel, shows `Channel N` and repaints the dials, so the CC bank can be addressed without holding ENC into ENCMODE3. The M1 (drum-voice mute) and M2 (channel mute) overlays still take the row while held and give it back on release
 - **ENCMODE4 leaves the pads on the sequencer** — playhead, step states and the M1/M2 overlays behave as on any other screen, so the knobs can be worked while the pattern runs and the steps stay visible. Channel changes there come from the momentary variant 3 (hold ENC)
-- **`REC` (every variant but 4)** taps the CC motion record for the **encoder channel** — the `REC` pad burns red, the header says `Mot Armed Knobs`, and a knob turned while the transport runs writes its lane (a parked transport sends the CC and reads `Mot: Play to rec`). The take is one pass over that channel's pattern: it records from the step the playhead is on for the pattern's length and the pad goes dark at its end (a 16-step pattern records 16 steps); tap `REC` again to disarm early. `ENCMODE4` keeps `REC` for the save below
+- **`REC` (every variant but 4)** taps the CC motion record for the **encoder channel** — the `REC` pad burns red, the header says `Mot Armed Knobs`, and a knob turned while the transport runs writes its lane (a parked transport sends the CC and reads `Mot: Play to rec`). The take is one pass over each lane's own `LEN` — it starts on the step the playhead is on, every lane records its own length, and the pad goes dark when the longest lane is done (a 64-step lane on a 16-step pattern records 64 steps, four bars); tap `REC` again to disarm early. `ENCMODE4` keeps `REC` for the save below
 - **ENCMODE4 + REC** saves all 36×16 knob values + channel to EEPROM (an older save is ignored, defaults stay)
 
 ## CC MOTION — the lane page (hold `ENC`)
@@ -26,7 +26,7 @@ CCs there (the sends own `ENCMODE 1/2/4`).
 | Knob | Job |
 |---|---|
 | `ENC1` | `LANE` — which of the four lanes (`A`–`D`) the other knobs edit |
-| `ENC2` | `LEN` — that lane's loop length, **1 up to the pattern length** (1–64 steps, boot 16): a lane can be shorter than the pattern, never longer |
+| `ENC2` | `LEN` — that lane's loop length, **1–64 steps (boot 16), independent of the note pattern**: a 4-step lane repeats inside the pattern, a 64-step lane runs four bars over a 16-step one |
 | `ENC3` | `SMOOTH` — ramp between stored values (a step jump becomes a slope, sent in ~8 steps of the lane's update interval), `OFF` / `ON` (per channel) |
 | `ENC4` | `SPEED` — `1/64 · 1/32 · 1/16 · 1/8 · 1/4 · 1/2 · 1` updates per sequencer step |
 | `ENC5` | `DEST` — the knob the lane rides, `ENC1`–`ENC8` (or `off`); taking a knob away from another lane clears that lane's destination |
@@ -38,10 +38,11 @@ The header reads `MOTION Ch n Lane c`. A lane **sends the CC that its destinatio
 on that lane's own channel with its remembered F bank and M3 page group, so switching banks moves the
 automation with the knob. Lanes are RAM only, like every pattern field (see
 [ADR 0010](../adr/0010-cc-motion-lanes.md)); recording and arming them live in `SEQMODE`, and the erase is `ENC7` right here
-(a `REC` tap on any `SEQ` page) — see [CC Motion Record](seqmode.md#cc-motion-record-seq-3). An
+(a `REC` tap on `SEQ 1/2`, where the page's note pass arms with it) — see
+[CC Motion Record](seqmode.md#cc-motion-record-seq-3). An
 **armed** take can be played on `ENC 1/2/4` (the knobs here keep sending their CC, now captured) or on
 any `SEQMODE` page, where that page's eight knobs borrow the sends while the arm is on (`SEQ 3` also
-draws the lane bars).
+draws the lane bars, and its own `REC` stays the erase-all).
 
 ## ENCABLETONMODE — the Live bridge (NEXT)
 - **NEXT** taps a latched overlay on top of ENCMODE: the pads become Ableton Live's **clip

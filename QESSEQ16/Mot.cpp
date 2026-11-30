@@ -1,5 +1,5 @@
 #include "Mot.h"
-#include "Keyboard.h"    // seqHeadStep / seqPatLenOf / seqIsMuted / seqSpeed*
+#include "Keyboard.h"    // seqHeadStep / seqHeadInRange / seqIsMuted / seqSpeed*
 #include "SeqClock.h"    // seqTempo / seqIsRunning / seqSpeedNumOf / DenOf
 #include "Events.h"      // encCcNumOfCh / encCcIncoming
 #include "Encoders.h"    // encChannel
@@ -23,13 +23,16 @@ static uint8_t motSmooth[16];          // retime ON/OFF, per channel
 static uint8_t motOvdub[16];           // OVERDUB ON/OFF, per channel
 static uint8_t motArm[16];             // motion record arm, per channel
 static uint8_t motRec[16];             // take state: 0 idle, 1 armed, 2 running a pass
-static uint8_t motRecLeft[16];         // steps left in the running pass
+static uint8_t motRecLeft[16];         // steps left in the running pass (longest lane)
+static uint8_t motRecLeftL[16][MOT_LANES]; // ...and that lane's own pass
 static uint8_t motRecHead[16];         // last head the running pass saw
 static uint8_t motLast[16][MOT_LANES]; // the knob's value, as last turned
 static uint8_t motGen[16];             // record-pass generation (punch-in)
 static uint8_t motPass[16][MOT_LANES]; // generation the lane was cleared for
 static uint8_t motSent[16][MOT_LANES]; // last value on the wire, MOT_NONE = ?
 static uint8_t motIdx[16][MOT_LANES];  // lane entry the playhead is on
+static uint8_t motPos[16][MOT_LANES];  // the lane's own phase, 0..LEN-1
+static uint8_t motHeadSeen[16];        // last note head, to count the channel's steps
 static uint8_t motFrom[16][MOT_LANES]; // ramp start (the value on the wire)
 static uint32_t motT0[16][MOT_LANES];  // when that entry started
 static uint32_t motNext[16][MOT_LANES]; // earliest next emit (ms)
@@ -49,6 +52,7 @@ static void motInit() {
   if (motReady) return;
   motReady = true;
   for (uint8_t c = 0; c < 16; c++) {
+    motHeadSeen[c] = 0xFF;
     for (uint8_t l = 0; l < MOT_LANES; l++) {
       // boot: lane A..D on ENC1..ENC4 (CC17..20), one bar, one update per step
       mot[c][l].dest = (uint8_t)(l + 1);
@@ -57,6 +61,7 @@ static void motInit() {
       memset(mot[c][l].val, MOT_NONE, sizeof(mot[c][l].val));
       motSent[c][l] = MOT_NONE;
       motIdx[c][l] = 0xFF;
+      motPos[c][l] = 0;
       motLast[c][l] = MOT_NONE;
     }
   }
@@ -68,23 +73,30 @@ static uint8_t motUpd(uint8_t rung) {
 }
 
 // ---------------------------------------------------------------------------
-// The window a lane plays over: its own LEN, capped to the channel's pattern.
-// A take is ONE pass of the pattern, so the pattern is the longest cycle a
-// lane can ever be recorded into - a lane reaching past it would keep playing
-// steps the take never wrote (holding the last value) and only come round at
-// its own, later step, which is heard as a take that lasts far longer than the
-// steps that were played.  So LEN divides the pattern; it never lengthens it.
-// A silent track (pattern 0) has nothing to cap against, so LEN stands there.
+// A lane's cycle is its OWN LEN - independent of the note pattern.  Automation
+// is not note content: a 4-step lane repeats inside a 16-step pattern, and a
+// 64-step lane sweeps over four bars of it.  So the lane does not index off the
+// playhead any more, it keeps a phase of its own (motPos) that advances one
+// entry per step of its channel and wraps at LEN; recording, playback and the
+// BAR cell all read that same phase, so a take and its playback always agree.
 // ---------------------------------------------------------------------------
-static uint8_t motWin(uint8_t c) {
-  uint8_t p = seqPatLenOf(c);
-  return p ? p : (uint8_t)MOT_STEPS;
+static uint8_t motLenOf(const MotLane &L) {
+  if (!L.len) return (uint8_t)MOT_LEN_DEF;
+  return (L.len > MOT_STEPS) ? (uint8_t)MOT_STEPS : L.len;
 }
 
-static uint8_t motSpan(uint8_t c, const MotLane &L) {
-  uint8_t n = L.len ? L.len : (uint8_t)MOT_LEN_DEF;
-  uint8_t w = motWin(c);
-  return (n > w) ? w : n;
+// One entry per step of the channel, wrapped at the lane's own LEN.  Called for
+// every channel whether or not the sends have budget left, so a lane never
+// skips a step because another channel used the pass up.
+static void motLaneClock(uint8_t c) {
+  uint8_t head = seqHeadStep(c);
+  if (head == motHeadSeen[c]) return;   // the playhead is parked on that step
+  motHeadSeen[c] = head;
+  for (uint8_t l = 0; l < MOT_LANES; l++) {
+    uint8_t n = motLenOf(mot[c][l]);
+    uint8_t p = (uint8_t)(motPos[c][l] + 1);
+    motPos[c][l] = (p >= n) ? 0 : p;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -145,7 +157,7 @@ void motPageValue(uint8_t ei, char *out, size_t cap) {
   const MotLane &L = mot[c][motSelLane];
   switch (ei) {
     case 0: snprintf(out, cap, "%c", (char)('A' + motSelLane)); break;
-    case 1: snprintf(out, cap, "%u", (unsigned)motSpan(c, L)); break;
+    case 1: snprintf(out, cap, "%u", (unsigned)motLenOf(L)); break;
     case 2: snprintf(out, cap, "%s", motSmooth[c] ? "on" : "off"); break;
     case 3: snprintf(out, cap, "%s", motSpeedName(L.speed)); break;
     case 4:
@@ -216,13 +228,14 @@ void motPageAdjust(uint8_t ei, int16_t d) {
       snprintf(hb, sizeof(hb), "Lane %c", (char)('A' + motSelLane));
       break;
     }
-    case 1: {   // LENGTH: a division of the pattern, never longer than it
-      uint8_t w = motWin(c);
-      if (L.len > w) L.len = w;      // a shortened pattern pulled the cap down
+    case 1: {   // LENGTH: the lane's own cycle, 1..64 on any pattern length
       int16_t v = (int16_t)L.len + n;
       if (v < 1) v = 1;
-      if (v > w) v = w;
+      if (v > MOT_STEPS) v = MOT_STEPS;
       L.len = (uint8_t)v;
+      // the phase restarts on the step the channel is on, so the new cycle
+      // stays aligned with the bar it was dialled on
+      motPos[c][motSelLane] = (uint8_t)(seqHeadStep(c) % motLenOf(L));
       snprintf(hb, sizeof(hb), "Lane Len %u", (unsigned)L.len);
       break;
     }
@@ -266,11 +279,13 @@ bool motArmToggle(uint8_t ch) {
     motArm[c] = 0;
     motRec[c] = 0;
     motRecLeft[c] = 0;
+    for (uint8_t l = 0; l < MOT_LANES; l++) motRecLeftL[c][l] = 0;
     return false;
   }
   motArm[c] = 1;
   motRec[c] = 1;               // armed: the take starts on the next step seen
   motRecLeft[c] = 0;
+  for (uint8_t l = 0; l < MOT_LANES; l++) motRecLeftL[c][l] = 0;
   motRecHead[c] = 0xFF;
   motGen[c]++;                 // a fresh pass punches in fresh lanes
   return true;
@@ -290,7 +305,7 @@ int8_t motBarValue(uint8_t ei) {
     const MotLane &L = mot[c][l];
     if (L.dest != (uint8_t)(ei + 1)) continue;
     if (motSent[c][l] != MOT_NONE) return (int8_t)motSent[c][l];
-    uint8_t v = L.val[seqHeadStep(c) % motSpan(c, L)];
+    uint8_t v = L.val[motPos[c][l]];
     return (v == MOT_NONE) ? -1 : (int8_t)v;
   }
   return -1;
@@ -300,13 +315,13 @@ int8_t motBarValue(uint8_t ei) {
 // Record: a knob move on the encoder channel lands in every lane of that
 // channel bound to the knob.  Nothing else ever writes a lane.
 // ---------------------------------------------------------------------------
-static void motRecStore(uint8_t c, uint8_t l, uint8_t head, uint8_t v) {
+static void motRecStore(uint8_t c, uint8_t l, uint8_t slot, uint8_t v) {
   MotLane &L = mot[c][l];
   if (!motOvdub[c] && motPass[c][l] != motGen[c]) {
     memset(L.val, MOT_NONE, sizeof(L.val));   // punch-in: fresh take
     motPass[c][l] = motGen[c];
   }
-  L.val[head % motSpan(c, L)] = v;             // the window playback reads
+  L.val[slot] = v;                             // the entry the lane is on
 }
 
 void motCapture(uint8_t ch, uint8_t ei, uint8_t v) {
@@ -316,12 +331,11 @@ void motCapture(uint8_t ch, uint8_t ei, uint8_t v) {
   // the knob's position is remembered even outside a take, so the per-step
   // sampler below knows where the knob sits
   bool rec = motArm[c] && motRec[c] == 2 && seqIsRunning();
-  uint8_t head = seqHeadStep(c);
   for (uint8_t l = 0; l < MOT_LANES; l++) {
     MotLane &L = mot[c][l];
     if (L.dest != (uint8_t)(ei + 1) || !L.len) continue;
     motLast[c][l] = v;
-    if (rec) motRecStore(c, l, head, v);
+    if (rec) motRecStore(c, l, motPos[c][l], v);
   }
 }
 
@@ -329,9 +343,14 @@ void motResetOutputs() {
   motInit();
   memset(motSent, MOT_NONE, sizeof(motSent));
   for (uint8_t c = 0; c < 16; c++) {
-    for (uint8_t l = 0; l < MOT_LANES; l++) motIdx[c][l] = 0xFF;
+    for (uint8_t l = 0; l < MOT_LANES; l++) {
+      motIdx[c][l] = 0xFF;
+      motPos[c][l] = 0;              // every lane restarts on its first entry
+      motRecLeftL[c][l] = 0;
+    }
+    motHeadSeen[c] = seqHeadStep(c);  // count from here: no step is invented
     // a stopped take starts over instead of finishing a half pass: the
-    // restart has to count a whole pattern length before the arm ends
+    // restart has to count a whole lane length before the arm ends
     if (motRec[c] == 2) motRec[c] = 1;
     motRecLeft[c] = 0;
     motRecHead[c] = 0xFF;
@@ -339,33 +358,43 @@ void motResetOutputs() {
 }
 
 // ---------------------------------------------------------------------------
-// Take length: ONE pass over the channel's pattern.  The take starts on the
-// step the playhead is on when the arm is set (step 1 when the transport is
-// started afterwards) and counts the pattern's own length - LEN, 0..64 - then
-// clears itself, so a 16-step pattern records exactly 16 steps and the REC pad
-// goes dark there instead of staying armed out to 64.  A pattern length of 0
-// (a silent track) has nothing to run over: that arm waits to be tapped off.
+// Take length: ONE pass over each lane's OWN length.  The lane is independent
+// of the note pattern, so a 64-step lane on a 16-step pattern records 64 steps
+// (four bars) while a 4-step lane on the same channel records 4.  The take
+// starts on the step the playhead is on when the arm is set (step 1 when the
+// transport is started afterwards); every lane counts down its own LEN and the
+// arm clears when the LONGEST lane is done, so the REC pad goes dark at the end
+// of the take instead of staying armed out to 64.
 // ---------------------------------------------------------------------------
 static void motRecAdvance(uint8_t c) {
-  uint8_t len = seqPatLenOf(c);
-  if (!len) return;
   uint8_t head = seqHeadStep(c);
   if (motRec[c] != 2) {                 // armed: the take starts with this step
     motRec[c] = 2;
-    motRecLeft[c] = len;
+    uint8_t longest = 1;
+    for (uint8_t l = 0; l < MOT_LANES; l++) {
+      const MotLane &L = mot[c][l];
+      uint8_t n = L.dest ? motLenOf(L) : 0;   // an unassigned lane records nothing
+      motRecLeftL[c][l] = n;
+      if (n > longest) longest = n;
+    }
+    motRecLeft[c] = longest;
     motRecHead[c] = head;
     return;
   }
   if (head == motRecHead[c]) return;    // the playhead is parked on that step
   motRecHead[c] = head;                 // it took a step
-  // ONE value per step: every step of a lane this take is writing holds the
-  // knob's value, so a lane reads back as a per-step line instead of a few
-  // turns and a hold across the rest (a lane the take has not touched yet is
-  // left alone, so OVERDUB keeps what the take does not write)
-  for (uint8_t l = 0; l < MOT_LANES; l++)
+  // ONE value per step, written at each lane's own phase: every entry of a
+  // lane this take covers holds the knob's value, so a lane reads back as a
+  // per-step line instead of a few turns and a hold across the rest (a lane
+  // the take has not touched yet is left alone, so OVERDUB keeps what the take
+  // does not write)
+  for (uint8_t l = 0; l < MOT_LANES; l++) {
+    if (!motRecLeftL[c][l]) continue;   // this lane's own pass is already full
     if (motLast[c][l] != MOT_NONE && motPass[c][l] == motGen[c])
-      motRecStore(c, l, head, motLast[c][l]);
-  if (--motRecLeft[c] == 0) {           // the pattern's length is up: done
+      motRecStore(c, l, motPos[c][l], motLast[c][l]);
+    motRecLeftL[c][l]--;
+  }
+  if (--motRecLeft[c] == 0) {           // the longest lane is up: done
     motRec[c] = 0;
     motArm[c] = 0;
   }
@@ -373,7 +402,7 @@ static void motRecAdvance(uint8_t c) {
 
 // ---------------------------------------------------------------------------
 // Playback: one value per lane step, retimed by SPEED and sloped by SMOOTH.
-// The lane loops on its own LEN, inside the pattern's length (motSpan).
+// The lane loops on its own LEN, which is independent of the note pattern.
 // ---------------------------------------------------------------------------
 void motPoll() {
   motInit();
@@ -385,10 +414,13 @@ void motPoll() {
   if (!masterMs) masterMs = 1;
   uint8_t budget = MOT_BUDGET;
 
-  // record passes advance for every armed channel, budget or not: an arm has
-  // to end on its own last step even when the sends are spent elsewhere
-  for (uint8_t c = 0; c < 16; c++)
+  // the lane clocks and the record passes run for every channel, budget or
+  // not: a lane must not skip a step because another channel spent the pass's
+  // sends, and an arm has to end on its own last step
+  for (uint8_t c = 0; c < 16; c++) {
+    motLaneClock(c);
     if (motArm[c]) motRecAdvance(c);
+  }
 
   for (uint8_t c = 0; c < 16 && budget; c++) {
     if (!seqHeadInRange(c) || seqIsMuted(c)) continue;   // motSent stays
@@ -396,12 +428,10 @@ void motPoll() {
     uint32_t sd = masterMs;
     if (num && den) sd = masterMs * den / num;
     if (!sd) sd = 1;
-    uint8_t head = seqHeadStep(c);
-
     for (uint8_t l = 0; l < MOT_LANES && budget; l++) {
       MotLane &L = mot[c][l];
       if (!L.dest || !L.len) continue;
-      uint8_t idx = (uint8_t)(head % motSpan(c, L));
+      uint8_t idx = motPos[c][l];       // the lane's own clock, not the notes
       if (idx != motIdx[c][l]) {
         motFrom[c][l] = (motSent[c][l] == MOT_NONE) ? L.val[idx]
                                                    : motSent[c][l];
@@ -514,7 +544,6 @@ void motChFrom(uint8_t ch0, const uint8_t *src) {
     L.speed = *src++;
     if (L.dest > 8) L.dest = 0;
     if (!L.len || L.len > MOT_STEPS) L.len = MOT_LEN_DEF;
-    if (L.len > motWin(ch0)) L.len = motWin(ch0);   // a clipped lane stays clipped
     if (L.speed > 6) L.speed = MOT_SPEED_DEF;
     memcpy(L.val, src, MOT_STEPS);
     src += MOT_STEPS;

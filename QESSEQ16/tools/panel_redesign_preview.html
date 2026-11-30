@@ -35,7 +35,7 @@
   <tr><td>header</td><td>0..35</td><td>title 16 px, status 12 px, accent rule at 34</td></tr>
   <tr><td>step lane</td><td>37..64</td><td>16 squares 25 &times; 22 on black, 3 px of air, pad numbers 1..16: encoder channel edged, sequence channel filled, keyboard channel underlined, playhead at the bottom</td></tr>
   <tr><td>cells</td><td>66..195</td><td>2 &times; 65, caption 10 px over value 16 px</td></tr>
-  <tr><td>help row</td><td>197..234</td><td>icon | name + one-line explanation | visual hint</td></tr>
+  <tr><td>help row</td><td>197..234</td><td>icon | name + one-line explanation | temporary message on the right of the name</td></tr>
   <tr><td>legend</td><td>236..313</td><td>3 + 3 + 4 columns, 6 px left under it</td></tr>
 </table>
 
@@ -86,7 +86,6 @@ g.fillStyle = BG;
 g.fillRect(0, 0, PANEL_W, PANEL_H);
 
 label("SEQUENCER", 16, 12, 8, VALUE);
-label("TRACK 02 - STEP 08/16", 12, PANEL_W - 12, 12, CAPTION, "right");
 g.fillStyle = ACCENT;
 g.fillRect(0, HDR_H - 2, PANEL_W, 1);
 
@@ -170,6 +169,9 @@ g.fillRect(0, HDR_H - 2, PANEL_W, 1);
   // the firmware's help row: the page's name and one line saying what it is for
   label("SEQUENCER", 12, 118, INFO_Y + 4, VALUE);
   label("Steps, page and track config", 10, 118, INFO_Y + 21, CAPTION);
+
+  // the temporary message: right-aligned on the name's line, in the live accent
+  label("Pattern Length 16", 12, 462, INFO_Y + 4, ACCENT, "right");
 }
 
 /* ---- legend: 3 + 3 + 4 columns ------------------------------------- */

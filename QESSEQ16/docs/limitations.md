@@ -65,6 +65,9 @@ These are documented because they surprise people, not because they are bugs.
   drifts — `SAME` / `WALK` keep the feeder's roots, so the knob is inert there.
 - **DRIFT page settings are RAM only** (like HARM's), and type value `6` reads as `STEP` on a
   firmware built before DRIFT existed.
+- **A lane is independent of the note pattern.** Its `LEN` is 1–64 on any track length: a 4-step
+  lane repeats inside a 16-step pattern, a 64-step lane sweeps across four repeats of it, and a bar
+  loop keeps re-reading the notes while the automation walks on.
 - **CC automation is RAM only, one value per step, with one undo per lane erase.** One value per step means
   a slow filter sweep is staircased at the step rate (125 ms at 1/16, 120 BPM) unless `SMOOTH` is on,
   which ramps each change over the lane's update interval (about eight sends per change). `ENC 7` on the lane page erases the selected lane (CW) and
@@ -75,8 +78,9 @@ These are documented because they surprise people, not because they are bugs.
   `CcConfig.h` makes the lane silent rather than sending something else.
 - **The lane page is momentary and takes the CC sends with it.** It lives on `ENC 3` (hold `ENC`), where
   the eight knobs edit the lane instead of sending CC — the sends are on `ENC 1/2/4`. A take armed with
-  a `REC` tap on **any `SEQMODE` page** borrows that page's eight knobs and sends on the edit channel,
-  so recording never needs the `ENC` screens; while the arm is on, the page's `OCT` / `LEN` / `SPEED` /
+  a `REC` tap on `SEQ 1/2` borrows that page's eight knobs and sends on the edit channel,
+  so recording never needs the `ENC` screens; `SEQ 3` records with the same arm but keeps its own `REC`
+  for the erase-all. While the arm is on, the page's `OCT` / `LEN` / `SPEED` /
   channel / `TRACK` / `TYPE` / `BPM` knobs wait, and each keeps its value. Their captions and value
   cells keep naming those jobs — the header (`Mot CC n = v`) is what the turn reports.
 

@@ -25,8 +25,8 @@ PanelSC01 tft;
    OLED 128x64                  SC01 Plus 480x320
    ------------------------------------------------------------------
    y  0..15  header strip   ->  y   0..35   header (36 px): the page's name
-                                            at 16 px, a 12 px status slot on
-                                            the right, accent rule under it
+                                            at 16 px and the persistent note
+                                            at 12 px, accent rule under it
    (no OLED counterpart)    ->  y  37..64   step lane: sixteen squares numbered
                                             1..16, the encoder channel outlined,
                                             the sequencer's lit, the keyboard's
@@ -41,7 +41,7 @@ PanelSC01 tft;
  Fonts: the panel draws in Nasalization, embedded as a compact bitmap font.
  Three roles and no shrinking to fit - 16 px for the header's name and every
  cell value, 12 px for the legend chips and the help row's name, 10 px for the
- captions, the status slot, the lane numbers, the readouts and the help line
+ captions, the lane numbers, the readouts and the help line
  (see the type block further down).  The OLED's own fonts are still the
  fallback if that load fails: font 4 (26 px) for the header, font 2 (16 px) for
  the rest, font 1 (8 px) for the small print.
@@ -109,8 +109,8 @@ static const uint16_t COL_ACCENT = 0x07FF;  // live:      cyan
 //
 //   16 px  the header's name and every cell value (useTitle)
 //   12 px  every legend chip and the help row's name (useGrid)
-//   10 px  cell captions, the header's status slot, the lane numbers, the
-//          ADSR / LFO readouts and the help line (useCaption)
+//   10 px  cell captions, the lane numbers, the ADSR / LFO readouts and the
+//          help line (useCaption)
 //
 // The caption face is the smaller one because the caption is read second: the
 // value is the number the hand is on.  A 12 px caption would also put INPUT
@@ -143,8 +143,8 @@ static void scrLoadFonts() {
 // Three faces, three jobs, each with its own fallback if the load failed:
 //   useTitle()   16 px  the header's name and every cell value
 //   useGrid()    12 px  legend chips and the help row's name
-//   useCaption() 10 px  cell captions, the header's status slot, the lane's
-//                       numbers, the ADSR / LFO readouts and the help line
+//   useCaption() 10 px  cell captions, the lane's numbers, the ADSR / LFO
+//                       readouts and the help line
 static void useTitle() {
   if (nasaUp) tft.setFont(&nasaHeader); else tft.setTextFont(FONT_BIG);
 }
@@ -163,9 +163,10 @@ static void useCaption() {
 #define PANEL_H       320
 #define PAD             1                       // air between the vertical bands
 // The header is ONE line: the family / page name at 16 px on the left and the
-// 10 px slot on the right.  The slot carries the temporary message while one
-// is up and the panel status (`TRACK 02 - STEP 08/16`) when none is, so the
-// announcement never disturbs the name and never needs a line of its own.
+// persistent KEY4 note at 12 px on the right.  The temporary message lives on
+// the info stripe's own right side, so an announcement never interrupts it,
+// and there is no step counter: the lane's playhead and the pads already say
+// which step is running.
 #define HEADER_H       36
 #define HEADER_TEXT_Y   8                       // the 16 px name's ink
 #define STATUS_TEXT_Y  12                       // the 12 px slot's ink
@@ -208,6 +209,15 @@ static void useCaption() {
 // what that page is for.
 #define INFO_Y        (GRID_Y + CELL_H * 2 + PAD)     // 197
 #define INFO_H         38
+
+// The info stripe's right side carries the temporary message: the announcement
+// the header used to take, on the row that already has the spare space, so the
+// header's persistent note stays untouched.  It sits on the page name's line,
+// right-aligned to the card's inside edge; a message wider than the box keeps
+// its head and is cut at its last space.
+#define INFO_MSG_X0   300                       // left edge of the message's box
+#define INFO_MSG_R    (GRID_X + GRID_W - 12)    // 462: its right edge
+#define INFO_MSG_Y    (INFO_Y + 4)              // the name's own line
 
 #define LEGEND_Y      (INFO_Y + INFO_H + PAD)         // 236
 #define LEGEND_ROWS     3
@@ -353,10 +363,10 @@ static bool legendSel[SCR_LEGENDS];   // the armed F1..F4 radio / open M menu
 static char headerLeft[24] = "";
 static char headerRight[40] = "";
 static bool headerTransient = false;
-// The header's right slot when nothing is being announced: the panel status
-// (scrStatus), `TRACK 02 - STEP 08/16`.  It has its own repaint box, because it
-// changes on every step while the name above it does not.
-static char statusText[32] = "";
+// The header's right slot: the persistent KEY4 note.  It has its own repaint
+// box, because the progression re-ranks live while the name beside it does
+// not.  A transient note (headerRight with headerTransient) is drawn on the
+// info stripe instead.
 
 // The names the help row falls back on when the header has no page name.
 static char modeLabel[3][10] = { "ENCODER", "SEQUENCER", "KEYBOARD" };
@@ -376,7 +386,6 @@ static uint8_t lanePlay = 0xFF;
 static uint8_t lanePlayDrawn = 0xFF;
 
 static bool headerDirty = true;
-static bool statusDirty = true;
 static bool laneDirty = true;
 static bool helpDirty = true;
 static bool mainDirty = true;
@@ -651,25 +660,24 @@ static void drawDial(int cellX, int cellY, uint8_t val) {
 // ---------------------------------------------------------------------------
 // Bands
 // ---------------------------------------------------------------------------
-// The status slot's own box: it starts well right of the longest page name
-// (`CHANNEL SELECT` is 150 px at 16 px) so a per-step redraw never touches it.
+// The note slot's own box: it starts well right of the longest page name
+// (`CHANNEL SELECT` is 150 px at 16 px) so a note repaint never touches it.
 #define STATUS_X0     240
 
 static void drawStatus() {
   tft.fillRect(STATUS_X0, STATUS_TEXT_Y - 5, PANEL_W - STATUS_X0, 20, COL_BG);
-  const char* r = headerRight[0] ? headerRight : statusText;
-  if (!r[0]) return;
+  // Announcements are on the info stripe now, so the slot never has to yield:
+  // it keeps the persistent note while one is up.
+  if (!headerRight[0] || headerTransient) return;
   tft.setTextDatum(lgfx::textdatum_t::top_right);
   useGrid();          // 12 px: the 10 px face was too small to read at a glance
-  tft.setTextColor((headerRight[0] && headerTransient) ? COL_ACCENT : COL_CAPTION,
-                   COL_BG);
-  tft.drawString(r, PANEL_W - 12, STATUS_TEXT_Y);
+  tft.setTextColor(COL_CAPTION, COL_BG);
+  tft.drawString(headerRight, PANEL_W - 12, STATUS_TEXT_Y);
 }
 
 // The header: the page's name at 16 px in the accent, the accent rule under it,
-// and the 10 px slot on the right.  The slot carries the temporary message
-// while one is up - so the announcement never disturbs the name and never needs
-// a line of its own - and the panel status when none is.
+// and the 12 px slot on the right.  The slot carries the persistent note; the
+// temporary message is on the info stripe.
 static void drawHeader() {
   tft.fillRect(0, 0, PANEL_W, HEADER_H, COL_BG);
   tft.fillRect(0, HEADER_H - 2, PANEL_W, 1, COL_ACCENT);
@@ -857,6 +865,27 @@ static void drawHelpIcon(uint8_t icon) {
   tft.endWrite();
 }
 
+// The temporary message, right-aligned on the info stripe's name line.  It is
+// the 12 px face and the live accent it had in the header; a message too wide
+// for the strip's right half is cut at its last space, so it never runs into
+// the page's name.
+static void drawInfoMessage() {
+  if (!headerTransient || !headerRight[0]) return;
+  char msg[sizeof(headerRight)];
+  copyText(msg, sizeof(msg), headerRight);
+  useGrid();
+  const int maxW = INFO_MSG_R - INFO_MSG_X0;
+  while (msg[0] && (int)tft.textWidth(msg) > maxW) {
+    char* sp = strrchr(msg, ' ');
+    if (sp) sp[0] = '\0';                 // keep the whole words before it
+    else msg[strlen(msg) - 1] = '\0';     // one long word: give up a letter
+  }
+  if (!msg[0]) return;
+  tft.setTextDatum(lgfx::textdatum_t::top_right);
+  tft.setTextColor(COL_ACCENT, COL_BG);
+  tft.drawString(msg, INFO_MSG_R, INFO_MSG_Y);
+}
+
 static void drawHelp() {
   const char* name = headerLeft[0] ? headerLeft
                                    : modeLabel[activeMode < 3 ? activeMode : 0];
@@ -878,6 +907,7 @@ static void drawHelp() {
     tft.setTextColor(COL_CAPTION, COL_BG);
     tft.drawString(h->line, GRID_X + 112, INFO_Y + 21);
   }
+  drawInfoMessage();
   useGrid();
 }
 
@@ -1386,7 +1416,6 @@ void scrBegin() {
   tft.setTextWrap(false);
   tft.fillScreen(COL_BG);
   headerDirty = true;
-  statusDirty = true;
   laneDirty = true;
   helpDirty = true;
   mainDirty = true;
@@ -1429,8 +1458,6 @@ void scrClear() {
     legendSel[i] = false;
   }
   legendDirty = false;
-  statusText[0] = '\0';
-  statusDirty = true;
   laneUsed = 0;
   lanePlay = 0xFF;
   lanePlayDrawn = 0xFF;
@@ -1452,15 +1479,19 @@ void scrHeader(const char* left, const char* right, bool transient) {
   char r[sizeof(headerRight)];
   copyText(l, sizeof(l), left);
   copyText(r, sizeof(r), right);
-  if (strcmp(l, headerLeft) == 0 && strcmp(r, headerRight) == 0 &&
-      transient == headerTransient)
-    return;
   const bool labelMoved = (strcmp(l, headerLeft) != 0);
+  const bool noteMoved = (strcmp(r, headerRight) != 0);
+  if (!labelMoved && !noteMoved && transient == headerTransient) return;
+  // The transient note is drawn on the info stripe, so it is that band that
+  // has to follow a new announcement; the persistent note stays in the header
+  // and repaints the header alone, because the KEY4 progression re-ranks live.
+  const bool messageMoved = (transient != headerTransient) ||
+                            (noteMoved && transient);
   memcpy(headerLeft, l, sizeof(l));
   memcpy(headerRight, r, sizeof(r));
   headerTransient = transient;
   headerDirty = true;
-  if (labelMoved) helpDirty = true;   // the help row describes the new page
+  if (labelMoved || messageMoved) helpDirty = true;  // the row describes both
 }
 
 // The family is named in the header now that the mode row is gone, so this only
@@ -1469,17 +1500,6 @@ void scrHeader(const char* left, const char* right, bool transient) {
 void scrModeRow(uint8_t active) {
   if (active >= 3) active = SCR_MODE_NONE;
   activeMode = active;
-}
-
-// SC01 only: the header's status slot, drawn when nothing is being announced
-// and no persistent note owns the slot.  It has its own repaint box, because it
-// changes on every step while the name beside it does not.
-void scrStatus(const char* text) {
-  char buf[sizeof(statusText)];
-  copyText(buf, sizeof(buf), text);
-  if (strcmp(buf, statusText) == 0) return;
-  memcpy(statusText, buf, sizeof(buf));
-  statusDirty = true;
 }
 
 // SC01 only: the step lane under the header.  `used` is a bit per slot for a
@@ -1724,14 +1744,9 @@ void scrUpdate() {
     helpDirty = false;
     seqStepBreath();
   }
-  if (statusDirty) {
-    drawStatus();
-    statusDirty = false;
-  }
   if (headerDirty) {
     drawHeader();
     headerDirty = false;
-    statusDirty = false;   // the header draw wrote the slot as well
   }
 }
 

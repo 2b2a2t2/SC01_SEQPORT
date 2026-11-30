@@ -270,7 +270,7 @@ static void writeLegends() {
 }
 
 // ---------------------------------------------------------------------------
-// SC01 panel chrome: the step lane and the header's status slot.
+// SC01 panel chrome: the step lane.
 //
 // The lane is the pads' own picture - one numbered square per pad of the edit
 // window, the playhead marked, a square filled for a step that carries notes -
@@ -293,31 +293,13 @@ static void panelLaneFromPattern() {
       laneUsed |= (uint16_t)(1u << i);
 }
 
-// Called every loop: both panel setters compare against what is already drawn,
-// so the common case is a handful of reads and nothing on the bus.
+// Called every loop: the panel setter compares against what is already drawn,
+// so the common case is a handful of reads and nothing on the bus.  There is
+// no step counter to feed any more: the lane's playhead and the pads already
+// say which step is running, so the header's right side is left to the
+// persistent note.
 static void panelChrome() {
   scrStepLane(laneUsed, seqStepPlayPad());
-
-  static uint8_t lastCh = 0xFF, lastLen = 0xFF, lastPad = 0xFF, lastBase = 0xFF;
-  const uint8_t ch = seqEditChannel();
-  const uint8_t len = (uint8_t)seqPatLen();
-  const uint8_t pad = seqStepPlayPad();
-  const uint8_t base = seqStepViewBase();
-  if (ch == lastCh && len == lastLen && pad == lastPad && base == lastBase) return;
-  lastCh = ch;
-  lastLen = len;
-  lastPad = pad;
-  lastBase = base;
-
-  char buf[32];
-  if (len == 0)
-    snprintf(buf, sizeof(buf), "TRACK %02u - SILENT", (unsigned)ch);
-  else if (pad < 16)
-    snprintf(buf, sizeof(buf), "TRACK %02u - STEP %02u/%u", (unsigned)ch,
-             (unsigned)(base + pad + 1), (unsigned)len);
-  else
-    snprintf(buf, sizeof(buf), "TRACK %02u - %u STEPS", (unsigned)ch, (unsigned)len);
-  scrStatus(buf);
 }
 
 void refreshMainScreen() {
@@ -909,14 +891,6 @@ void refreshMainScreen() {
     } else if (key4Ov && c == 3) {
       snprintf(val, sizeof(val), "%s",
                chordFScale() ? "ON" : "OFF");       // overlay ENC4 = FScale
-    } else if (key4Ov && c == 4) {
-      snprintf(val, sizeof(val), "%u", k4EmbSubProb());  // overlay EN5 = SUB
-    } else if (key4Ov && c == 5) {
-      snprintf(val, sizeof(val), "%u", k4EmbInvBias());  // overlay EN6 = INV
-    } else if (key4Ov && c == 6) {
-      snprintf(val, sizeof(val), "%u", k4EmbPassAmt());  // overlay EN7 = PAS
-    } else if (key4Ov && c == 7) {
-      snprintf(val, sizeof(val), "%u", k4EmbColorAmt()); // overlay EN8 = COL
     } else if (key4Emb && c == 0) {
       snprintf(val, sizeof(val), "%s", k4EmbModeName());  // ENC1 = EMB
     } else if (key4Emb && c == 1) {
@@ -1184,8 +1158,19 @@ void refreshMainScreen() {
       snprintf(val, sizeof(val), "%s", k4PhraseName());      // PHRASE
     } else if (key4 && 4 + c == 7) {
       snprintf(val, sizeof(val), "%u", k4Knob(6));          // SURP
-    } else if (key4Ov || key4Emb || key4Menu) {
-      snprintf(val, sizeof(val), "");          // overlay row 2 idle
+    } else if (key4Menu) {
+      // M2 TONALITY page: the open bank's value for ENC5..8, like the first
+      // row (a mirrored slot reads the control it forwards to)
+      snprintf(val, sizeof(val), "%s",
+               k4TonaLabel((uint8_t)(k4TonaBank() * 8 + 4 + c)));
+    } else if (key4Ov) {
+      // PREV overlay row ENC5..8 = the four embellishment amounts
+      if (c == 0) snprintf(val, sizeof(val), "%u", k4EmbSubProb());      // SUB
+      else if (c == 1) snprintf(val, sizeof(val), "%u", k4EmbInvBias()); // INV
+      else if (c == 2) snprintf(val, sizeof(val), "%u", k4EmbPassAmt()); // PAS
+      else snprintf(val, sizeof(val), "%u", k4EmbColorAmt());            // COL
+    } else if (key4Emb) {
+      snprintf(val, sizeof(val), "");          // EMB row 2 idle
     } else if (keyOv && 4 + c == 4) {
       snprintf(val, sizeof(val), "%s", chordKeyLock() ? "ON" : "OFF");
     } else if (keyOv && 4 + c == 5) {

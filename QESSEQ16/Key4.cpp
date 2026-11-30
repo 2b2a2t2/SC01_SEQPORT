@@ -1043,6 +1043,19 @@ void k4TonaAdjust(uint8_t i, int16_t counts) {
 const char* k4TonaLabel(uint8_t i) {
   static char buf[8];
   if (i >= 32) return "--";
+  // a mirrored slot never stores the knob's own value, so read the control it
+  // forwards to: the page must not show the neutral default under a knob that
+  // has been moving something else (KEY C#, FSCALE ON, PHRASE AABA ...)
+  switch (tonaMir[i]) {
+    case 1: return keyRootName();
+    case 2: return keyScaleName();
+    case 3: return chordFScale() ? "ON" : "OFF";
+    case 4: snprintf(buf, sizeof(buf), "%u", (unsigned)k4Knob(6));
+            return buf;
+    case 5: return k4Lead() ? "ON" : "OFF";
+    case 6: return k4PhraseName();
+    default: break;
+  }
   uint8_t v = sTona[i];
   switch (i) {
     case 3: { static const char* const n[4] = { "NONE", "REL", "PAR",
@@ -2221,7 +2234,8 @@ static int annAppend(char *buf, int off, size_t cap, const char *s) {
 // chord on entry / the stored step before the focus), then the proposals
 // the lit keys offer - "V vi > I IV".  The focused step itself needs no
 // header prefix: the sequencer pads already mark it.  It STAYS in the
-// header (persistent slot); only transient messages overlay it
+// header (persistent slot); the panel draws a transient message on the info
+// stripe instead, so the progression is never covered there
 void k4Announce() {
   char buf[24];
   int off = 0;

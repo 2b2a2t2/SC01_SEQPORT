@@ -6,17 +6,54 @@ de-facto version marker is the size of the saved-settings block (see
 
 ## Unreleased
 
+### KEYMODE 4's page rows show all eight knobs
+
+- **`ENC5`–`ENC8` have their values back on the M2 `TONALITY` banks and on the `PREV` overlay.** Both
+  rows were labelled and their knobs worked, but the value cells were left blank, so `SUB` / `INV` /
+  `PAS` / `COL` (the four embellishment amounts) and each bank's last four slots read as dead knobs.
+  The bank values follow `F1`–`F4` like the first row; the `PREV` row shows the four percentages.
+- **A mirrored slot reads the control it forwards to.** `KEY`, `SCALE`, `FSCALE`, `SURP`,
+  `VOICE-LEAD` and `PHRASE` showed the neutral default they never store instead of what the knob has
+  been moving (`KEY` now reads the root, `FSCALE` `ON`/`OFF`, `PHRASE` `AABA`) — on both rows of the
+  page and in the header announcement.
+
+### The transpose knobs are four times finer
+
+- **Holding a step and turning `TRANS` now moves one semitone per four encoder counts** instead of
+  one per count, on both the plain step row (`ENC1`) and the `SKANK` lock row (`ENC8`, which shares
+  the same value). A turn now sweeps the whole `-12…+12` range instead of a quarter turn crossing it;
+  the leftover counts carry between turns (a newly held step starts clean), and the clamp and the
+  `Step N Transpose +k` header are unchanged.
+- **The other two `TRANS` knobs move at the same rate**: the per-track `TRANS` on the `PREV` row
+  (`ENC2`) and the held-bar `TRANS` on `SEQ 3` (`ENC2`) also take **4 counts = 1 st** now, each with
+  its own leftover counts so neither knob spends the other's. Their clamps (`−12…+12`), headers
+  (`Transpose +k` / `Bar 3 Transpose +5`) and stored values are unchanged.
+
+### The temporary message moves to the info stripe
+
+- **Announcements no longer take over the header.** A knob turn's `Pattern Length 16` now appears
+  on the **right side of the info stripe** (the help row between the knob card and the legend),
+  right-aligned on the page name's line in the same 12 px face and cyan. A message too wide for its
+  half keeps its head and is cut at its last space, and the one-line page description below keeps
+  its full width.
+- **The header's step counter is gone.** `TRACK 02 - STEP 08/16` (and `TRACK 02 - SILENT`) no longer
+  sits in the header: the lane's playhead and the pads already say which step is running, so the
+  right slot is left to the persistent KEY4 progression. `scrStatus()` is removed with it.
+
 ### CC motion record — four automation lanes per channel
 
 - **Every track can record and replay knob motion.** A channel carries **four CC lanes**, one value
   per step, up to 64 steps each, and the playhead sends them with the pattern (pattern length, bar
-  loop, speed and swing included). A lane loops on its **own** length (`head % LEN`) inside the
-  pattern, so automation can run a **shorter** cycle than the notes (never a longer one, see below).
+  loop, speed and swing included). A lane loops on its **own** length, independent of the note
+  pattern: automation can run a 4-step cycle inside a 16-step pattern, or a 64-step sweep over four
+  bars of it (see below).
   RAM only, like every pattern field; ~5.3 KB for all
   sixteen channels (`Mot.h/cpp`, [ADR 0010](docs/adr/0010-cc-motion-lanes.md)).
-- **A `REC` tap in `SEQMODE` arms the motion record** for the edit channel, on **any SEQ page** — the
-  arm never depends on holding `SEQ` into `SEQ 3`: the `REC` pad lights like a note pass and the header
-  says `Mot Armed Knobs` (`SEQ 1/2` also arm their note pass, and the header reads `Rec+Mot Armed`).
+- **A `REC` tap on `SEQ 1/2` arms the motion record** for the edit channel: the `REC` pad lights like
+  a note pass and the header says `Mot Armed Knobs` (their own note pass arms with it, and the header
+  reads `Rec+Mot Armed`). The arm belongs to the **channel**, so a take armed here (or on an `ENC`
+  page) keeps recording on `SEQ 3`, whose knobs then borrow the sends - that page keeps `REC` for its
+  erase-all.
   Turning a knob while the transport runs then writes that knob's lane at the head step; a knob that
   never moves records nothing. **The take is played on the page you are on**: while the arm is on, its
   eight knobs send their CC on the edit channel instead of running `OCT` / `LEN` / `SPEED` / channel /
@@ -25,25 +62,26 @@ de-facto version marker is the size of the saved-settings block (see
   `ENC 4` save page) taps the same arm for the encoder channel** — the channel those knobs send and
   capture on — so an encoder-screen take needs no trip to a SEQ page. A turn with the transport parked sends the CC but stores
   nothing and reads `Mot: Play to rec`. DAW CC echoes and the Live automap (CC 64–71) are never
-  recorded. **`REC` hold** still erases the complete pattern — the destructive action moved behind the
-  hold to free the tap.
-- **A motion take is one pass over the pattern and ends by itself.** The take starts on the step the
-  playhead is on, records the pattern's own length (`LEN`, 0–64) and then clears itself, so the `REC`
-  pad goes dark at the end of the recorded steps: a 16-step pattern records **16** steps instead of
-  leaving the arm on to keep writing out to 64. Stopping the transport mid-take starts the take over on
-  the next run; a silent (`LEN 0`) track is the one case that stays armed until tapped
+  recorded. **`REC` on `SEQ 3`** still erases the complete pattern — all sixteen tracks, every step
+  and every lane — on the **press**, exactly as before the lanes arrived.
+- **A motion take is one pass over each lane's own length and ends by itself.** The take starts on the
+  step the playhead is on, every lane records its own `LEN` (1–64) and the arm clears when the longest
+  lane is done, so the `REC` pad goes dark at the end of the take: a 64-step lane on a 16-step
+  pattern records **64** steps, and a 4-step lane on that same pattern records 4 — never a tail on to
+  the end of the row. Stopping the transport mid-take starts the take over on the next run; a silent
+  (`LEN 0`) track has no steps to run over, so that arm stays on until tapped
 - **A take records one value per step, and playback moves at the sequencer's step.** The turn starts
   a lane; from then on every step of that pass stores the knob's position too, so a lane is a
   step-by-step line instead of three turns with a hold across the gaps. Playback also paced itself
   10× too slowly (the step duration was computed with `600000` instead of `60000`, so `SPEED = 1`
   sent once per **ten** steps, ~1.25 s at 120 BPM, and `SMOOTH` ramped 10× long): it now sends one
   value per step at 120 BPM ≈ 125 ms, which is what the ladder says it does.
-- **A lane never plays past the pattern.** `LEN` is capped at the track's pattern length and the take
-  and the playback index the row with the same `head % LEN` window, so a 16-step pattern replays a
-  16-step take in **16 steps**. A longer lane used to hold the steps the take never wrote and only
-  come round at its own, later step — heard as automation that ran on far longer than the steps that
-  were played. A lane can still be **shorter** than the pattern (a 4-step fade inside 16), and a
-  silent `LEN 0` track keeps the full 64-step range.
+- **A lane plays on its own cycle, whatever the note pattern does.** `LEN` is no longer capped at the
+  track's pattern length: each lane keeps a phase of its own, advanced one entry per step of its
+  channel and wrapped at its own `LEN` (1–64), so a 4-step fade repeats inside a 16-step pattern and
+  a 64-step sweep runs over four bars of it. Recording, playback and the `BAR` cell read that same
+  phase, so a take and its playback always agree, and changing the pattern length never truncates a
+  lane.
 - **The lane page is `ENC 3` (hold `ENC`)**: `ENC1` lane A–D, `ENC2` length 1–64, `ENC3` smoothing
   on/off, `ENC4` speed (1/64 … 1 updates per step), `ENC5` destination knob (`ENC1`–`ENC8`), `ENC6`
   overdub on/off. Those eight knobs **no longer send CC** there; the sends own `ENC 1/2/4`. A lane
