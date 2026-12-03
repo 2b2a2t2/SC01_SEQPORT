@@ -27,7 +27,7 @@ alive under its page or radio. Every code is expanded in the
 | **SEQ 1** | OCT | LISTEN | PLAY | OVERDUB | GATE | VEL | -- | PROB |
 | **SEQ 2** | OCT | LISTEN | PLAY | OVERDUB | GATE | VEL | -- | PROB |
 | **SEQ 3** | OCT | LEN | FOLLOW | SPEED | INCH | TRACK | TYPE | BPM |
-| **SEQ 4** | SWING | AMT | EXT IN | SRC | GATE | VEL | NUDGE | BPM |
+| **SEQ 4** | SWING | AMT | EXT IN | SRC | -- | NUDGE | BPM | DEC |
 | **ENC 1** | CC17 | CC18 | CC19 | CC20 | CC1 | CC2 | CC3 | CC4 |
 | **ENC 2** | CC17 | CC18 | CC19 | CC20 | CC1 | CC2 | CC3 | CC4 |
 | **ENC 3** | LANE | LEN | SMOOTH | SPEED | DEST | OVDUB | ERASE | -- |

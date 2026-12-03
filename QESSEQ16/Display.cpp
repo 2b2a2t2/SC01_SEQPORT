@@ -149,8 +149,9 @@ static const char* ctrlLegend(uint8_t i) {
   if (i == 1) return key2 ? "Sus" : (key4 ? "EMB" : "NEXT");
   if (i == 2) {
     // hold M1 = DRUM part-select (beats the KEYMODE2 quality, like Events);
-    // SEQMODE MONO/POLY = step-edit radio (a tap toggles the edit master on
-    // every non-DRUM track); ENCMODE hold M1 = drum-VOICE mute
+    // SEQMODE MONO/POLY = step-edit radio (a tap lands it on STEPS on every
+    // non-DRUM track and never turns the edit off); ENCMODE hold M1 =
+    // drum-VOICE mute
     if (modeBase == MODE_SEQ && modeVariant != 3 && seqTrack() == SEQ_TRACK_DRUM)
       return "PART";
     if (modeBase == MODE_SEQ && modeVariant != 3)
@@ -196,10 +197,11 @@ static const char* ctrlLegend(uint8_t i) {
     if (key4) return "APPLY";
     return key2 ? "Dim" : "M3";
   }
-  // ENCMODE: PREV is the CC CONFIG page key (the family's other keys are
-  // already named on the row: NEXT = Live, M1 = drum voices, M2 = mute,
+  // ENCMODE3: PREV is the CC CONFIG page key.  Only the motion page names it:
+  // on ENCMODE 1/2/4 the dials print their CC number anyway, so PREV stays the
+  // inherited KEYMODE2 overlay (NEXT = Live, M1 = drum voices, M2 = mute,
   // M3 = page group, F1..F4 = the CC banks)
-  if (modeBase == MODE_ENC && modeVariant != 3) return "CONFIG";
+  if (modeBase == MODE_ENC && modeVariant == 3 && !abltOn()) return "CONFIG";
   return "PREV";
 }
 
@@ -363,11 +365,11 @@ void refreshMainScreen() {
     return;
   }
 
-  // ENCMODE + PREV: the CC CONFIG page.  The dials fit the CC number only as a
-  // 4x6 caption in the ring's bottom notch; this page spends the whole grid on
-  // it - one cell per knob, the encoder above and the CC it sends below, in the
-  // same face as every other value.  The numbers come from encCcNum(), so the
-  // F1..F4 bank and the M3 page group move what the page prints
+  // ENCMODE3 + PREV: the CC CONFIG page.  The motion page's cells carry the
+  // lane parameters and no CC number at all; this page spends the whole grid on
+  // the map - one cell per knob, the encoder above and the CC it sends below, in
+  // the same face as every other value.  The numbers come from encCcNum(), so
+  // the F1..F4 bank and the M3 page group move what the page prints
   if (ccCfgActive()) {
     char ccTxt[8];
     char encTxt[8];
@@ -482,8 +484,10 @@ void refreshMainScreen() {
   char ccL2[8];              // ENCMODE row-2 CC labels (follow the F bank)
   // SEQMODE3 encoders show state, not the raw shared counter
   bool seq3 = (modeBase == MODE_SEQ && modeVariant == 3);
-  // SEQMODE + MONO + radio on: ENC5/6/8 shape the track (gate/vel/prob)
-  bool seqGe = (modeBase == MODE_SEQ && modeVariant != 3 &&
+  // SEQMODE + MONO + radio on: ENC5/6/8 shape the track (gate/vel/prob).
+  // SEQMODE4's timing row has no gate/velocity knobs (ENC6 = NUDGE, ENC7 =
+  // BPM, ENC8 = its decimals), so this row only reads on variants 1/2
+  bool seqGe = (modeBase == MODE_SEQ && modeVariant != 3 && modeVariant != 4 &&
                 seqTrack() == SEQ_TRACK_MONO && stepEditIsOn());
   // SEQMODE + M2 arp page: ENC2/3/4/7 take span/skip/mode/insert, the
   // other four keep their knobs (ENC1 octave, 5/6/8 gate/vel/prob)
@@ -544,10 +548,13 @@ void refreshMainScreen() {
   // chain anyway); the POLY step-edit exclusion lives in seqAccentEncCtx
   bool acc7 = seqAccentEncCtx() && !arpP && !genP && !leadP && !skankP &&
               !drumP && !seqOv;
-  // SEQMODE4's ENC7 is the NUDGE instead (same slot, same exclusions): the
-  // cell reads "<>" at rest and "<<" / ">>" while the knob bends the tempo
-  bool nud7 = seqNudgeEncCtx() && !arpP && !genP && !leadP && !skankP &&
-              !drumP && !seqOv;
+  // SEQMODE4 timing row: ENC5 is idle (gate and velocity left this variant),
+  // ENC6 = NUDGE (its cell reads "<>" at rest, "<<" / ">>" while the knob
+  // bends), ENC7 = BPM and ENC8 = the tempo's hundredths.  An open page keeps
+  // own slots, which is what this guard list mirrors
+  bool t4 = (modeBase == MODE_SEQ && modeVariant == 4 && !drumP && !genP &&
+             !leadP && !harmP && !compP && !skankP && !driftP && !arpP &&
+             !seqOv);
   // KEYMODE2 rows: the main chord row, or the PREV overlay row
   bool key2 = (modeBase == MODE_KEY && modeVariant == 2 && b.enc != ENC_KEY2_PREV);
   bool keyOv = (b.enc == ENC_KEY2_PREV);
@@ -981,7 +988,10 @@ void refreshMainScreen() {
       l2 = ccL2;
     }
     if (c == 2 && acc7) l2 = "ACC";         // ENC7 = accent velocity (v. 1/2)
-    if (c == 2 && nud7) l2 = "NUDGE";       // SEQMODE4: ENC7 = jog bend
+    if (t4) {                                // SEQMODE4 timing row: no
+      static const char *t4l[4] = { "--", "NUDGE", "BPM", "DEC" };
+      l2 = t4l[c];                           // gate/vel, so ENC5 idle, ENC6
+    }                                        // nudge, ENC7 tempo, ENC8 1/100s
     if (!drumP && modeBase == MODE_SEQ && modeVariant == 3 &&
         seqTrack() == SEQ_TRACK_DRUM && 4 + c == 6)
       l2 = "MAP";           // DRUM track, SEQMODE3 only: the kit mapping sits
@@ -1015,20 +1025,31 @@ void refreshMainScreen() {
       static const char *s2[4] = { "EXT", "SUB", "TES%", "NOT%" };
       l2 = s2[c];
     }
-    // variant 4 timing screen: ENC8 is the tempo, so the row-2 legend and
-    // the GATE/VEL/ACC rows above (which say PROB) give it up
-    if (!drumP && modeBase == MODE_SEQ && modeVariant == 4 && 4 + c == 7 &&
-        !genP && !leadP && !harmP && !compP && !skankP &&
-        !driftP && !arpP) {
-      l2 = "BPM";
-    }
     scrCellLabel((uint8_t)(4 + c), l2);
-    if (!drumP && modeBase == MODE_SEQ && modeVariant == 4 && 4 + c == 7 &&
-        !genP && !leadP && !harmP && !compP && !skankP &&
-        !driftP && !arpP) {
-      // variant 4 timing screen: ENC8 = the TEMPO, like SEQMODE3 (a page
-      // that owns the slot keeps it, so the guard mirrors the plain row)
-      snprintf(val, sizeof(val), "%u", seqTempo());         // ENC8 = BPM
+    if (t4) {
+      // SEQMODE4 timing row: ENC5 idle, ENC6 = NUDGE, ENC7 = BPM, ENC8 = the
+      // tempo's decimals.  The DRUM ratchet arm and the POLY FX/TYPE arm
+      // still own ENC6/ENC7 while engaged, so their values keep printing
+      if (4 + c == 4) {
+        snprintf(val, sizeof(val), "");                     // ENC5 = idle
+      } else if (4 + c == 5) {
+        if (seqDrumGe && stepEditSel() == 8)
+          snprintf(val, sizeof(val), "%u", stepRatArmSel()); // ratchet arm
+        else {
+          const char* bv = (seqBendDir() < 0) ? "<<"
+                           : (seqBendDir() > 0) ? ">>" : "<>";
+          snprintf(val, sizeof(val), "%s", bv);             // ENC6 = nudge
+        }
+      } else if (4 + c == 6) {
+        if (seqDrumGe && stepEditSel() == 5)
+          snprintf(val, sizeof(val), "%s", stepFxSelName());   // POLY FX arm
+        else if (seqDrumGe && stepEditSel() == 6)
+          snprintf(val, sizeof(val), "%s", stepTypeArmName()); // POLY TYPE arm
+        else
+          snprintf(val, sizeof(val), "%u", seqTempo());     // ENC7 = BPM
+      } else {
+        snprintf(val, sizeof(val), "%02u", seqTempoDec());  // ENC8 = hundredths
+      }
     } else if (!drumP && modeBase == MODE_SEQ && modeVariant == 3 &&
         seqTrack() == SEQ_TRACK_DRUM && 4 + c == 6) {
       snprintf(val, sizeof(val), "%s", drumMapName(drumMap())); // CUSTOM / GM
@@ -1062,11 +1083,6 @@ void refreshMainScreen() {
       } else snprintf(val, sizeof(val), "");
     } else if (gSub != 0xFF) {
       snprintf(val, sizeof(val), "");        // option sub-page: idle
-    } else if (nud7 && 4 + c == 6) {
-      // SEQMODE4 NUDGE: "<>" idle, "<<" bending down, ">>" bending up
-      const char* bv = (seqBendDir() < 0) ? "<<"
-                       : (seqBendDir() > 0) ? ">>" : "<>";
-      snprintf(val, sizeof(val), "%s", bv);
     } else if (acc7 && 4 + c == 6) {
       snprintf(val, sizeof(val), "%d", seqAccentVelocity()); // ENC7 = acc vel
     } else if (driftP && 4 + c == 4) {
@@ -1114,7 +1130,7 @@ void refreshMainScreen() {
     } else if (seq3 && 4 + c == 6 && seqTrack() == SEQ_TRACK_POLY) {
       snprintf(val, sizeof(val), "%s", seqPolyTypeName()); // ENC7 = TYPE
     } else if (seq3 && 4 + c == 7) {
-      snprintf(val, sizeof(val), "%u", seqTempo());         // ENC8 = BPM
+      tempoValueText(val, sizeof(val));   // ENC8 = BPM, with its hundredths
     } else if (seqGe && 4 + c == 4) {
       snprintf(val, sizeof(val), "%d%%", seqGatePct());     // ENC5 = gate
     } else if (seqGe && 4 + c == 5) {
@@ -1221,7 +1237,7 @@ void drawHeaderText() {
   if (settingsOpen()) {
     left = "DEVICE SETTINGS";    // the header tap opened the settings page
   } else if (ccCfgActive()) {
-    left = "CC CONFIG";          // PREV in ENCMODE: what each knob sends
+    left = "CC CONFIG";          // PREV in ENCMODE3: what each knob sends
   } else if (motPageCtx()) {
     snprintf(motLeft, sizeof(motLeft), "MOTION Ch %u Lane %c",
              (unsigned)encChannel(), (char)('A' + motPageLane()));
@@ -1262,6 +1278,10 @@ void drawHeaderText() {
     right = headerStick;
   }
   scrHeader(left, right, transient);
+  // the panel keeps the persistent note in its own slot: a temporary message
+  // has the info stripe, so the progression no longer disappears for 2.5 s
+  // on every knob turn in KEYMODE4
+  scrHeaderNote(headerStickOn && headerStick[0] ? headerStick : "");
 
   // the panel's mode row follows the active family (no-op on the OLED)
   scrModeRow(modeBase == MODE_NONE ? SCR_MODE_NONE : (uint8_t)(modeBase - 1));
@@ -1300,6 +1320,11 @@ void headerAnnounceInt(const char* name, int value, const char* suffix) {
   char buf[sizeof(headerText)];
   snprintf(buf, sizeof(buf), "%s %d%s", name, value, suffix ? suffix : "");
   headerShow(buf);
+}
+
+void tempoValueText(char* out, size_t n) {
+  if (!out || !n) return;
+  snprintf(out, n, "%u,%02u", seqTempo(), seqTempoDec());
 }
 
 void headerSetStick(const char* text) {

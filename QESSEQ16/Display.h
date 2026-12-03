@@ -24,6 +24,11 @@ void headerShow(const char* name);              // temporary, info stripe's righ
 // start of a message is always readable
 void headerAnnounce(const char* name, const char* value);
 void headerAnnounceInt(const char* name, int value, const char* suffix = "");
+// The tempo as every readout prints it: the whole BPM and its hundredths
+// ("120,87") in one run, so SEQMODE3's cell and header agree with the fraction
+// SEQMODE4's DEC knob sets - and with what the clock is actually running.
+// At a whole tempo it reads "120,00", never a bare 120 that hides the fraction
+void tempoValueText(char* out, size_t n);
 void headerSetStick(const char* text);          // persistent, right side (KEY4 progression)
 void headerStickClear();                        // erase the persistent right text
 void headerHide();                              // erase temporary right text now

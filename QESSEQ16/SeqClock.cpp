@@ -34,8 +34,13 @@ static volatile bool pendingStart = false;   // transport (re)start: reset heads
 // SEQMODE3 sync state: INT (default, master) or EXT (follow incoming clock)
 static bool syncInternal = true;
 static uint16_t tempoBpm = 120;
+// SEQMODE4 ENC8: the tempo's hundredths (0..99) - the clock is handed
+// tempoBpm + tempoDec / 100, and the knob carries across the whole BPM.
+// tempoDecRes is the knob's leftover counts (4 counts = 1 hundredth)
+static uint8_t  tempoDec = 0;
+static int16_t  tempoDecRes = 0;
 
-// SEQMODE4 NUDGE (ENC7) state - see seqBendAdjust(): the bend offset applied
+// SEQMODE4 NUDGE (ENC6) state - see seqBendAdjust(): the bend offset applied
 // on top of tempoBpm, its encoder residual (2 counts = 1 BPM) and the two
 // timestamps of the hold / spring-back
 static int16_t bendBpm = 0;
@@ -294,7 +299,7 @@ void pollSeqClock() {
   compPoll();                  // COMP stab re-strikes (POLY STEP, HITS 2..8)
   seqRatchetPoll();            // DRUM ratchet repeats (F2 target, per voice)
   motPoll();                   // CC motion lanes: step values + SMOOTH ramps
-  seqBendPoll();               // SEQMODE4 NUDGE spring-back (ENC7)
+  seqBendPoll();               // SEQMODE4 NUDGE spring-back (ENC6)
 
   // redraw when the displayed position moved or the mode changed.  The
   // trigger must include the DOT's own source (edit track head): playStep
@@ -332,7 +337,7 @@ void pollSeqClock() {
 uint8_t seqCurrentStep() { return playStep; }
 bool seqIsRunning() { return clockRun; }
 
-// ---- SEQMODE4 NUDGE (ENC7): a CDJ-style jog bend -------------------------
+// ---- SEQMODE4 NUDGE (ENC6): a CDJ-style jog bend -------------------------
 // The knob never moves the stored tempo: it bends the clock away from it
 // while it is turned and springs back when it stops, the way a jog wheel
 // pushes a CDJ and lets it settle.  Counts accumulate into an offset in BPM
@@ -346,12 +351,13 @@ bool seqIsRunning() { return clockRun; }
 #define SEQ_BEND_HOLD_MS 120   // keep the push this long after the last count
 #define SEQ_BEND_STEP_MS 12    // ...then one BPM back per this many ms
 
-// the tempo actually handed to uClock: the stored one plus any live bend
+// the tempo actually handed to uClock: the stored whole BPM plus its hundredths
+// (SEQMODE4 ENC8) and any live bend
 static void seqApplyTempo() {
-  long b = (long)tempoBpm + (long)bendBpm;
-  if (b < 40) b = 40;
-  if (b > 240) b = 240;
-  if (syncInternal) uClock.setTempo((float)b);
+  float b = (float)tempoBpm + (float)tempoDec / 100.0f + (float)bendBpm;
+  if (b < 40.0f) b = 40.0f;
+  if (b > 240.0f) b = 240.0f;
+  if (syncInternal) uClock.setTempo(b);
 }
 
 void seqBendAdjust(int16_t counts) {
@@ -403,11 +409,38 @@ bool seqIsSyncInternal() { return syncInternal; }
 void seqSetTempo(uint16_t bpm) {
   if (bpm < 40) bpm = 40;
   if (bpm > 240) bpm = 240;
+  if (bpm >= 240) tempoDec = 0;   // nothing is above the top of the range
   tempoBpm = bpm;
   seqApplyTempo();        // ...with any live nudge still on top
 }
 
 uint16_t seqTempo() { return tempoBpm; }
+
+// SEQMODE4 ENC8 = the tempo's DECIMALS: 4 counts = one HUNDREDTH of a BPM
+// (the leftover counts carry in tempoDecRes, so a slow nudge still lands), and
+// the fraction WRAPS into the whole (99 + 1 = the next BPM at .00, 00 - 1 =
+// the previous BPM at .99), so the knob is one continuous tempo dial at a
+// hundredth's resolution.  The pair stops at the same 40 / 240 the whole BPM
+// clamps to.  Nothing is saved.
+void seqTempoDecAdjust(int16_t counts) {
+  int32_t acc = (int32_t)tempoDecRes + (int32_t)counts;
+  int16_t step = (int16_t)(acc / 4);
+  tempoDecRes = (int16_t)(acc - (int32_t)step * 4);
+  if (!step) return;
+  int32_t v = (int32_t)tempoBpm * 100 + (int32_t)tempoDec + (int32_t)step;
+  const int32_t lo = 40L * 100;
+  const int32_t hi = 240L * 100;
+  if (v < lo) v = lo;
+  if (v > hi) v = hi;
+  const uint16_t bpm = (uint16_t)(v / 100);
+  const uint8_t  dec = (uint8_t)(v % 100);
+  if (bpm == tempoBpm && dec == tempoDec) return;
+  tempoBpm = bpm;
+  tempoDec = dec;
+  seqApplyTempo();
+}
+
+uint8_t seqTempoDec() { return tempoDec; }
 
 // SEQMODE3 TRACK knob: per-sequence track type (clamped, no wrap).
 // channel 1 = DRUM by default, channels 2..16 = POLY

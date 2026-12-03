@@ -30,7 +30,7 @@ alive under its page or radio).
 | **SEQ 1** | OCT | LISTEN | PLAY | OVERDUB | GATE | VEL | ACC | PROB |
 | **SEQ 2** | OCT | LISTEN | PLAY | OVERDUB | GATE | VEL | ACC | PROB |
 | **SEQ 3** | OCT | LEN | FOLLOW | SPEED | INCH | TRACK | TYPE | BPM |
-| **SEQ 4** | SWING | AMT | EXT IN | SRC | GATE | VEL | NUDGE | BPM |
+| **SEQ 4** | SWING | AMT | EXT IN | SRC | -- | NUDGE | BPM | DEC |
 | **ENC 1–4** | CC17 | CC18 | CC19 | CC20 | CC1… | CC2… | CC3… | CC4… |
 | **KEY 1** | OCT | SCALE | KEY | FSCALE | -- | -- | -- | -- |
 | **KEY 2** | OCT | SCALE | KEY | FSCALE | BASS | SPRD | DENS | LATCH |
@@ -41,10 +41,11 @@ alive under its page or radio).
 and `ENC6` reads `RATCH` (`2` / `3` / `4`) while the DRUM ratchet target is armed — a tap
 stamps that count on the step's **selected drum part**; only that part re-triggers.
 
-`GATE` / `VEL` (ENC5 / ENC6) turn on **every** SEQ track with the edit radio armed: they
+`GATE` / `VEL` (ENC5 / ENC6) turn on **SEQ 1/2/3** with the edit radio armed: they
 shape DRUM and POLY playback as well as MONO (gate % and note velocity of the edit channel),
 and give the slot back to `RATCH` (DRUM) or `SUB` / `INV` (POLY `EMB`) while those targets
-are up.
+are up. **`SEQ 4` has neither knob**: `ENC6` is the `NUDGE` jog bend, `ENC7` the tempo, and
+`ENC8` its `DEC` — hundredths of a BPM, wrapping into the whole tempo — while `ENC5` stays idle.
 
 `ENC 5–8` in ENCMODE print the live CC number of the armed bank: `CC1–CC4` in page group 1,
 `CC21–CC24` in group 2.
@@ -78,14 +79,14 @@ number must stay in CC 1–36 (the size of the per-CC-per-channel value store).
 | Hold a step | Arm a span start (TIE chain on a bass track) or open the held-step row |
 | Tap an **F** | Arm that sub-page; the whole encoder row becomes its knobs |
 | Tap the armed F again | Release, back to the plain row |
-| Tap **M1** | Step-edit radio (targets TIE / GLIDE / ACCENT / PROB — DRUM adds RATCHET on **F2**, POLY adds FX / TYPE — and lets ENC2–4 turn `LISTEN` / `PLAY` / `OVERDUB`) |
+| Tap **M1** | Land the step-edit radio on `STEPS` — it never turns the edit off; the F row picks the target (TIE / GLIDE / ACCENT / PROB — DRUM adds RATCHET on **F2**, POLY adds FX / TYPE) and ENC2–4 turn `LISTEN` / `PLAY` / `OVERDUB` |
 | Tap **M2** | The track-type page (BASS, LEAD, ARP, COMP, HARM, SKANK, DRIFT, DRUM styles, strum ADDS) |
 | Hold **M2** | Overdub-layer panel on the keyboard row: C D E F = layers 1–4, C# = mute (always armed) / D# = erase (white key confirms), F# / G# / A# = undo / redo / reset layers |
 | Tap **M3** | Generate (page open) / re-roll (drum page) / page group (ENCMODE) |
 | Hold **M3** | Undo one level (generators, drum page) |
 | Hold **PREV** | Swap the encoder row to SHIFT / TRANS |
-| Hold **F1–F4** in ENCMODE4 | That bank's row `FLAVOR` on **ENC1**: DIALS / BARS / ENVELOPE / LFO — each F bank keeps its own **per track type** (DRUM / MONO / POLY each remember their own set), the LPF24 filter in a framed rectangle the size of the ENC1 cell, ADSR on the right, or, split like the envelope row (filter left, waveform right), a still LFO waveform with its values on one line under it as `label: value` (ENC5 depth, ENC6 rate, ENC7 shape, ENC8 sync — TRIG's one shot is as wide as one cycle of the rate); the flavor knob steps at the shared list-knob rate (`encStep`: 8 states a turn on the panel's detentless knobs); the **F1–F4 buttons carry each bank's flavor** as their label (`DIAL` / `LEVEL` / `ENV` / `LFO`), the armed one filled (drawing only; the flavors are **stored** when you release the F pad and on ENCMODE4 + REC, and restored at boot; the armed bank's flavor is drawn on ENCMODE 1/2/4 too, not just 4) |
-| Tap **PREV** in ENCMODE | `CC CONFIG` page: the eight knobs' CC numbers, live with the F bank and M3 group |
+| Hold **F1–F4** in ENCMODE4 | That bank's row `FLAVOR` on **ENC1**: DIALS / BARS / ENVELOPE / LFO — each F bank keeps its own **per track type and per CC page group** (DRUM / MONO / POLY each remember their own set, and the M3 pages' F1–F4 do not inherit the default group's), the LPF24 filter in a framed rectangle the size of the ENC1 cell, ADSR on the right, or, split like the envelope row (filter left, waveform right), a still LFO waveform with its values on one line under it as `label: value` (ENC5 depth, ENC6 rate, ENC7 shape, ENC8 sync — TRIG's one shot is as wide as one cycle of the rate); the flavor knob steps at the shared list-knob rate (`encStep`: 8 states a turn on the panel's detentless knobs); the **F1–F4 buttons carry each bank's flavor** as their label (`DIAL` / `LEVEL` / `ENV` / `LFO`), the armed one filled (drawing only; the flavors are **stored** when you release the F pad and on ENCMODE4 + REC, and restored at boot; the armed bank's flavor is drawn on ENCMODE 1/2/4 too, not just 4) |
+| Tap **PREV** while **ENC** is held (ENCMODE3) | `CC CONFIG` page: the eight knobs' CC numbers, live with the F bank and M3 group; a latched toggle — once on it stays on (releasing `ENC` keeps the page), tap again to close |
 | Hold **M1** on a DRUM track | Orange part-select overlay |
 | **REC** in SEQ 4 / ENC 4 | Save per-channel memory / all CC values to EEPROM |
 

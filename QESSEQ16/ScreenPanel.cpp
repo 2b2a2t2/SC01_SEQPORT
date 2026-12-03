@@ -361,12 +361,14 @@ static char legendText[SCR_LEGENDS][18];
 static bool legendSel[SCR_LEGENDS];   // the armed F1..F4 radio / open M menu
 
 static char headerLeft[24] = "";
-static char headerRight[40] = "";
+static char headerRight[40] = "";      // the temporary message (info stripe)
+static char headerStick[40] = "";      // the persistent note (header slot)
 static bool headerTransient = false;
-// The header's right slot: the persistent KEY4 note.  It has its own repaint
-// box, because the progression re-ranks live while the name beside it does
-// not.  A transient note (headerRight with headerTransient) is drawn on the
-// info stripe instead.
+// The header's right slot: the persistent KEY4 note.  It has its own buffer and
+// repaint box, because the progression re-ranks live while the name beside it
+// does not - and it must survive a temporary message, which is drawn on the
+// info stripe instead.  Keeping the two apart is why a knob turn in KEYMODE4 no
+// longer blanks the progression for HEADER_MS.
 
 // The names the help row falls back on when the header has no page name.
 static char modeLabel[3][10] = { "ENCODER", "SEQUENCER", "KEYBOARD" };
@@ -443,6 +445,7 @@ static const FullName kFullNames[] = {
   { "VEL",    "VELOCITY" },
   { "PROB",   "PROBABILITY" },
   { "BPM",    "TEMPO" },
+  { "DEC",    "DECIMALS" },
   { "TRANS",  "TRANSPOSE" },
   { "KLOCK",  "KEY LOCK" },
   // KEYMODE 2 / 3 / 4
@@ -549,15 +552,24 @@ static const char* fullName(const char* s) {
   return s;
 }
 
+// One drawn run at x - or centred on x when the cell centres its text, which
+// is how every label/value cell is drawn (the font is already selected by
+// drawText before this runs)
+static void drawRun(const char* s, int x, int y, bool center) {
+  if (center) x -= (int)tft.textWidth(s) / 2;
+  tft.drawString(s, x, y);
+}
+
 // One text run in one of the cell's two faces: `big` picks the value's 16 px
 // cut over the caption's 10 px one.  Nothing shrinks to fit - a run wider than
 // the cell is cut at its last space and carried onto the next line of the same
 // face, up to maxLines of them, which is what lets a value read as "Harmonic
 // Minor" over two lines instead of "HarmMin" on one.  A word longer than the
 // cell is broken where it runs out, and anything past the last line is dropped
-// rather than drawn over the cell's edge.
+// rather than drawn over the cell's edge.  `center` centres every line on x
+// instead of starting it there.
 static void drawText(const char* s, int x, int y, uint8_t maxLines,
-                     uint16_t color, uint16_t bg, bool big) {
+                     uint16_t color, uint16_t bg, bool big, bool center) {
   if (!s || !s[0]) return;
   tft.setTextDatum(lgfx::textdatum_t::top_left);
   if (big) useTitle(); else useCaption();
@@ -575,7 +587,7 @@ static void drawText(const char* s, int x, int y, uint8_t maxLines,
   for (;;) {
     const char c = *p;
     if (c == '\0') {                       // the tail fits: draw it and stop
-      if (n) { line[n] = '\0'; tft.drawString(line, x, y + row * lh); }
+      if (n) { line[n] = '\0'; drawRun(line, x, y + row * lh, center); }
       return;
     }
     if (c == ' ' && n == 0) { p++; continue; }  // never open a line on a space
@@ -595,7 +607,7 @@ static void drawText(const char* s, int x, int y, uint8_t maxLines,
     // on with what is left of it, and of the text, one line below.
     const int cut = (brk >= 0) ? brk : n;
     line[cut] = '\0';
-    tft.drawString(line, x, y + row * lh);
+    drawRun(line, x, y + row * lh, center);
     if (row + 1 >= maxLines) return;       // no line under this one: stop here
     row++;
     if (brk >= 0) {                        // keep the part after the space
@@ -666,13 +678,13 @@ static void drawDial(int cellX, int cellY, uint8_t val) {
 
 static void drawStatus() {
   tft.fillRect(STATUS_X0, STATUS_TEXT_Y - 5, PANEL_W - STATUS_X0, 20, COL_BG);
-  // Announcements are on the info stripe now, so the slot never has to yield:
-  // it keeps the persistent note while one is up.
-  if (!headerRight[0] || headerTransient) return;
+  // Announcements are on the info stripe, so the slot never yields: it keeps
+  // the persistent note while a message is up, and only a cleared note blanks it
+  if (!headerStick[0]) return;
   tft.setTextDatum(lgfx::textdatum_t::top_right);
   useGrid();          // 12 px: the 10 px face was too small to read at a glance
   tft.setTextColor(COL_CAPTION, COL_BG);
-  tft.drawString(headerRight, PANEL_W - 12, STATUS_TEXT_Y);
+  tft.drawString(headerStick, PANEL_W - 12, STATUS_TEXT_Y);
 }
 
 // The header: the page's name at 16 px in the accent, the accent rule under it,
@@ -800,7 +812,9 @@ static const HelpLine kHelp[] = {
   { "CC CONFIG", "What each knob sends",             HICON_KNOB },
   { "ARP",       "Arpeggiator order and options",    HICON_SPARK },
   { "ERASE",     "Hold to clear this track",         HICON_NONE },
-  // the three families, which is what the header says the rest of the time
+  // ...and the one family variant with a page editing gesture of its own
+  // (before its family, which is a prefix of this label)
+  { "ENCODER 4", "Hold F1-F4 to flavor each CC page", HICON_KNOB },
   { "ENCODER",   "Knobs send CCs, F picks the bank", HICON_KNOB },
   { "SEQUENCER", "Steps, page and track config",     HICON_STEP },
   { "KEYBOARD",  "Play, chord or genre page",        HICON_KEY },
@@ -963,8 +977,11 @@ static void drawCell(uint8_t i) {
   } else if (cells[i].mode == CELL_LFO) {
     drawLfoSlice(i);
   } else {
-    drawText(cells[i].label, x + PAD_X, y + LABEL_Y, 1, COL_CAPTION, COL_GRIDBG, false);
-    drawText(cells[i].value, x + PAD_X, y + VALUE_Y, 2, COL_TEXT, COL_GRIDBG, true);
+    // both runs centred on the cell's own axis
+    drawText(cells[i].label, x + CELL_W / 2, y + LABEL_Y, 1, COL_CAPTION,
+             COL_GRIDBG, false, true);
+    drawText(cells[i].value, x + CELL_W / 2, y + VALUE_Y, 2, COL_TEXT,
+             COL_GRIDBG, true, true);
   }
   // SEQMODE3 (hold SEQ): the CC motion lane riding this knob, as a bar along
   // the cell's bottom - a peek at what the automation is sending right now.
@@ -991,7 +1008,8 @@ static void drawBarCell(uint8_t i) {
   tft.setTextDatum(lgfx::textdatum_t::top_left);
   useCaption();
   tft.setTextColor(COL_CAPTION, COL_GRIDBG);
-  tft.drawString(cells[i].label, x + PAD_X, y + LABEL_Y);
+  tft.drawString(cells[i].label, x + (CELL_W - (int)tft.textWidth(cells[i].label)) / 2,
+                 y + LABEL_Y);
 
   tft.fillRoundRect(x + PAD_X, y + BAR_Y, TEXT_W, BAR_H, 3, COL_BTN);
   const int w = (int)((uint32_t)cells[i].dialValue * (TEXT_W - 2) / 127);
@@ -1492,6 +1510,18 @@ void scrHeader(const char* left, const char* right, bool transient) {
   headerTransient = transient;
   headerDirty = true;
   if (labelMoved || messageMoved) helpDirty = true;  // the row describes both
+}
+
+// The persistent note, kept in the slot while a temporary message takes the
+// info stripe.  Its own setter means a re-rank (or a cleared note) repaints the
+// header alone, and it arrives even while a message is up - the note is always
+// current instead of waiting for the message to expire.
+void scrHeaderNote(const char* text) {
+  char n[sizeof(headerStick)];
+  copyText(n, sizeof(n), text);
+  if (strcmp(n, headerStick) == 0) return;
+  memcpy(headerStick, n, sizeof(n));
+  headerDirty = true;
 }
 
 // The family is named in the header now that the mode row is gone, so this only

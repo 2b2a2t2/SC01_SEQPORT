@@ -7,7 +7,7 @@
 
  Nothing else has to change: encCcNum() in Events.cpp only looks the numbers up
  here, and it is the one place the MIDI send, the dial captions, the CC CONFIG
- page (PREV in ENCMODE) and the DAW-feedback mapping read.
+ page (PREV while ENC is held, ENCMODE3) and the DAW-feedback mapping read.
 
  The map is the panel's own shape:
 

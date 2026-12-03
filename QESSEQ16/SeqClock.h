@@ -23,8 +23,14 @@ void seqSetSyncInternal(bool on);
 bool seqIsSyncInternal();
 void seqSetTempo(uint16_t bpm);     // clamped 40..240
 uint16_t seqTempo();
+// SEQMODE4 ENC8: the tempo's decimals, 0..99 hundredths of a BPM, so the
+// clock can sit between two whole values (120,87).  4 counts = one hundredth
+// and the fraction WRAPS into the whole (99 + 1 = next BPM at 00, 00 - 1 =
+// previous BPM at 99); RAM only, like the tempo itself
+void    seqTempoDecAdjust(int16_t counts);
+uint8_t seqTempoDec();
 
-// SEQMODE4 NUDGE (ENC7): a CDJ-style jog bend.  The knob never moves the
+// SEQMODE4 NUDGE (ENC6): a CDJ-style jog bend.  The knob never moves the
 // stored tempo - it bends the running clock away from it while it is turned
 // and springs back when it stops, like pushing a jog wheel.  2 counts =
 // 1 BPM, clamped to +/-12 BPM around the stored tempo, heard with SYNC = INT.

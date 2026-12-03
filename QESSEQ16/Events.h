@@ -44,7 +44,7 @@ void    encM3MemSet(uint8_t ch, bool on);
 bool encM3Page();
 void encM3PageSet(bool on);
 
-// ENCMODE CC CONFIG page (a PREV click in the family): the eight knobs with
+// ENCMODE3 CC CONFIG page (a PREV click while ENC is held): the eight knobs with
 // their whole CC numbers, one cell per encoder, instead of the 4x6 caption the
 // dial ring has room for.  The numbers are read from encCcNum() LIVE, so the
 // page follows the F1..F4 bank and the M3 page group by itself.  Informational:
@@ -53,7 +53,7 @@ void encM3PageSet(bool on);
 void ccCfgToggle();
 void ccCfgDismiss();
 bool ccCfgOpen();      // the latch PREV set
-bool ccCfgActive();    // ...and drawable now: ENCMODE 1/2/4, no Live overlay
+bool ccCfgActive();    // ...and drawable now: ENCMODE3, no Live overlay
 
 // ENCMODE4 FLAVOR: how the ENC5..8 row is DRAWN - dials (as everywhere), level
 // bars for volume / expression CCs, or one ADSR curve across the row (ENC5 =
@@ -77,8 +77,10 @@ bool ccCfgActive();    // ...and drawable now: ENCMODE 1/2/4, no Live overlay
 #define ENC_FLAVOR_LFO    3
 #define ENC_FLAVOR_COUNT  4
 
-// the edit track's own set: DRUM / MONO / POLY keep separate flavors, so the
-// same F bank can be BARS on a drum track and ENVELOPE on a poly one
+// the edit track's own set: DRUM / MONO / POLY keep separate flavors, and so do
+// the two CC page groups (default CC1..16 and the M3 page CC21..36), so the same
+// F bank can be BARS on a drum track and ENVELOPE on a poly one, and F2 on the
+// M3 page keeps its own drawing instead of inheriting the default F2's
 uint8_t encFlavorOf(uint8_t bank);                 // 0..3, bank 0..3 = F1..F4
 const char* encFlavorName(uint8_t flavor);         // DIALS / BARS / ENVELOPE / LFO
 // the same four, short enough for a legend slot - the F1..F4 buttons print it:
@@ -92,8 +94,10 @@ void encFlavorStep(uint8_t bank, int16_t counts);  // one state per turn, no wra
 void encFlavorHold(bool on, uint8_t bank);
 uint8_t encFlavorHeld();
 
-// The flavors are persisted in their own EEPROM block (magic + 3 x 4 bytes +
-// checksum, 2184..2197, after the CC block and before the device settings).
+// The flavors are persisted in their own EEPROM block (magic + 24 flavors at
+// two bits each (6 bytes) + checksum = 8 bytes, 2184..2191, after the CC block
+// and before the device settings; a 0xD0 record from before the M3 pages had
+// their own flavors is migrated on load).
 // encFlavorSave() runs when the F pad is released or with ENCMODE4 + REC - not
 // on every detent, so a knob turn never waits on NVS - and encFlavorLoad() runs
 // at boot next to encCcLoad().  encFlavorFlush() is the loop-time safety net
@@ -130,9 +134,10 @@ void cfgStoreCommit();
 // 5=FX on F1 and 6=TYPE on F2, 8=RATCHET on F2 for DRUM), and whether an
 // attribute target is engaged
 // for the current track (MONO = 1..4, POLY = 3/4/5/6/7, DRUM = ACCENT/PROB
-// /RATCHET only).  A second click on the armed target leaves it on every track type:
-// the radio goes off and the pads are steps again (MONO included, which used
-// to offer TIE/GLIDE/ACCENT/PROB with no way back but the M1 EDIT key).
+// /RATCHET only).  A second click on the armed target leaves the radio ON,
+// on STEPS, on every track type (pads are steps again); M1 itself only ever
+// lands on STEPS - no click turns the edit off (the MONO off state left the
+// pads inert, and the same key was the only way back).
 // The probability % itself is per track (ENC8 -> seqProbAdjust /
 // seqProbPct in Keyboard.h)
 bool    stepEditIsOn();
@@ -160,12 +165,14 @@ uint8_t stepRatArmSel();
 // ACCENT velocity of the edit track in SEQMODE (variants 1 and 2): ENC7 owns
 // it for every track type, as long as nothing else claims that slot - the
 // POLY step-edit FX / TYPE / EMB targets and the M2 pages binding ENC7.
-// SEQMODE4's ENC7 is the NUDGE instead (seqNudgeEncCtx below).
+// SEQMODE4 has no gate/velocity knobs: its ENC6 is the NUDGE instead
+// (seqNudgeEncCtx below).
 bool    seqAccentEncCtx();
 
-// SEQMODE4 ENC7 = NUDGE: the CDJ-style tempo bend
-// (SeqClock seqBendAdjust).  Same slot and same exclusions as the accent
-// velocity it displaces, which stays on variants 1/2
+// SEQMODE4 ENC6 = NUDGE: the CDJ-style tempo bend
+// (SeqClock seqBendAdjust).  The variant's row carries no gate/velocity, so
+// the slot the default velocity holds on variants 1/2 is free; the POLY EMB
+// arm and the DRUM ratchet arm still own it while engaged
 bool    seqNudgeEncCtx();
 
 // SEQMODE M2 (variants 1/2/4) on a MONO+ARP edit track: a click toggles

@@ -43,7 +43,8 @@ static void logSets() {
 static bool prevOvActive = false;
 
 // --- SEQMODE step-edit radio (all track types) -----------------------------
-// M1 toggles the edit on/off, F1-F4 pick the target (0=STEPS, 1=TIE,
+// M1 lands the edit on STEPS and never turns it off (pressing EDIT must not
+// leave the pads with no edit mode); F1-F4 pick the target (0=STEPS, 1=TIE,
 // 2=GLIDE, 3=ACCENT, 4=PROB; POLY adds 5=FX).  The state persists across
 // mode switches; while ON, the step pads edit attributes instead of
 // recording (STEPS target = normal recording) and ENC5/6/8 shape
@@ -590,15 +591,18 @@ bool seqAccentEncCtx() {
   return true;
 }
 
-// SEQMODE4 ENC7 = NUDGE: the CDJ-style jog bend (SeqClock seqBendAdjust).
-// It takes exactly the slot the accent velocity holds on variants 1/2, with
-// the same exclusions - the POLY step-edit FX / TYPE / EMB arms keep ENC7
-// while they are engaged, and the M2 pages binding ENC7 sit earlier in the
-// encoder chain, so a page's own knob always wins
+// SEQMODE4 ENC6 = NUDGE: the CDJ-style jog bend (SeqClock seqBendAdjust).
+// SEQMODE4's timing row has no gate/velocity knobs, so the slot the default
+// velocity holds on variants 1/2 is free here.  Two step-edit targets still
+// dial it (the POLY EMB arm labels ENC5/6 SUB/INV, the DRUM ratchet arm owns
+// ENC6), and the M2 pages binding ENC6 sit earlier in the encoder chain, so
+// a page's own knob always wins
 bool seqNudgeEncCtx() {
   if (modeBase != MODE_SEQ || modeVariant != 4) return false;
-  if (stepEditOn && seqTrack() == SEQ_TRACK_POLY &&
-      stepEditTarget >= 5 && stepEditTarget <= 7) return false;
+  if (stepEditOn && seqTrack() == SEQ_TRACK_POLY && stepEditTarget == 7)
+    return false;
+  if (stepEditOn && seqTrack() == SEQ_TRACK_DRUM && stepEditTarget == 8)
+    return false;
   return true;
 }
 
@@ -697,7 +701,8 @@ void handleButtonEvents() {
       // on ACTIVE steps (empty steps stay inert)
       bool attrMode = stepEditActive();
       // edit off: the step pads are inert on a MONO track (no accidental
-      // recording; release still runs for defensive cleanup)
+      // recording; release still runs for defensive cleanup).  Only a page
+      // that takes the row parks the radio here - M1 lands it back on STEPS
       bool editLocked = stepEditCtx() && !stepEditOn;
       // pads address the edit WINDOW (one bar of 16): map pad -> absolute
       // step of the sequence (overlays above keep using the raw pad index)
@@ -1107,66 +1112,43 @@ void handleButtonEvents() {
         drumMuteHold(false);
         refreshAllLeds();
       } else if (ev == EV_CLICKED && stepEditCtx()) {
-        // SEQMODE + MONO: CLICK on M1 cycles the edit radio - OFF -> ON
-        // (STEPS target), ON+STEPS -> OFF, ON+attribute -> back to STEPS.
-        // Any open M2 page leaves FIRST, whatever the radio's state - the
-        // keys are one radio (each page's own toggle does the reverse,
-        // ADR 0004), so a page can never sit under an armed radio
+        // SEQMODE + MONO: CLICK on M1 lands the edit radio on STEPS - it
+        // never turns the edit OFF.  The pads record at boot (radio on,
+        // STEPS), so a click from there only re-announces the row; from an
+        // armed attribute it hands the pads back to the steps themselves.
+        // OFF left the MONO pads inert with nothing but this same key to
+        // bring them back, so the click that turned it off was the click
+        // that stranded the row (same reason a second F click lands on
+        // STEPS instead of off).  Any open M2 page leaves FIRST, whatever
+        // the radio's state - the keys are one radio (each page's own
+        // toggle does the reverse, ADR 0004), so a page can never sit under
+        // an armed radio
         stepEditDropPage();
-        if (!stepEditOn) {
+        if (!stepEditOn || stepEditTarget != 0) {
           stepEditSet(true, 0);
-          headerShow("Step Edit on");
           if (logRoom(48)) Serial.println("  step edit on (steps)");
-        } else if (stepEditTarget != 0) {
-          stepEditSet(true, 0);
-          headerShow("Step Recording");
-          if (logRoom(48)) Serial.println("  edit target steps");
-        } else {
-          stepEditSet(false, 0);
-          headerShow("Step Edit off");
-          if (logRoom(48)) Serial.println("  step edit off");
         }
+        headerShow("Step Recording");
         refreshAllLeds();
         // The band marks the armed radio, so it has to follow the click itself
         // and not only a dismissed page - a page also rewrites the encoder row,
-        // but the radio moving STEPS -> OFF -> STEPS is a legend change alone
+        // but an attribute -> STEPS move is a legend change alone
         refreshMainScreen();
       } else if (ev == EV_CLICKED && stepEditAccCtx()) {
-        // SEQMODE + DRUM/POLY: a QUICK tap of M1 toggles the edit master only
-        // (a HOLD still opens the part select - hold suppresses the click).
-        // Any open M2 page (DRUM PATTERN / HARM / COMP / SKANK) leaves FIRST
-        // - same one-radio rule as the MONO branch above (ADR 0004): M1 from
-        // the page closes it, so the page never survives an edit click
+        // SEQMODE + DRUM/POLY: a QUICK tap of M1 lands the radio on STEPS
+        // too - like the MONO key it never turns the edit OFF (a tap from an
+        // armed ACCENT / PROB / FX / TYPE / RATCHET hands the pads back to
+        // the steps; re-arm the attribute with F3/F4/F2).  A HOLD still
+        // opens the part select - hold suppresses the click.  Any open M2
+        // page (DRUM PATTERN / HARM / COMP / SKANK) leaves FIRST - same
+        // one-radio rule as the MONO branch above (ADR 0004): M1 from the
+        // page closes it, so the page never survives an edit click
         bool droppedPage = stepEditDropPage();
-        if (stepEditOn) {
-          stepEditSet(false, 0);
-          headerShow("Step Edit off");
-          if (logRoom(48)) Serial.println("  step edit off");
-        } else {
-          // master on: reuse the last attribute, default to ACCENT
-          uint8_t t = (stepEditTarget >= 3) ? stepEditTarget : 3;
-          if (t == 5 && seqTrack() != SEQ_TRACK_POLY) t = 3; // FX is POLY-only
-          if (t == 6 && seqTrack() != SEQ_TRACK_POLY) t = 3; // TYPE is POLY-only
-          if (t == 8 && seqTrack() != SEQ_TRACK_DRUM) t = 3; // RATCHET is DRUM-only
-          stepEditSet(true, t);
-          if (t == 3) headerShow("Accent");
-          else if (t == 4) headerShow("Probability");
-          else if (t == 8) {
-            char hb[24];
-            snprintf(hb, sizeof(hb), "Ratchet %u", stepRatArmSel());
-            headerShow(hb);
-          } else {
-            char hb[24];
-            snprintf(hb, sizeof(hb), "%s %s", t == 6 ? "Step Type" : "Step FX",
-                     t == 6 ? stepTypeArmName() : stepFxName(stepFxType));
-            headerShow(hb);
-          }
-          if (logRoom(80)) {
-            Serial.print("  step edit on (");
-            Serial.println(t == 3 ? "accent)" : t == 4 ? "prob)"
-                           : t == 6 ? "type)" : t == 8 ? "ratchet)" : "fx)");
-          }
+        if (!stepEditOn || stepEditTarget != 0) {
+          stepEditSet(true, 0);
+          if (logRoom(48)) Serial.println("  step edit on (steps)");
         }
+        headerShow("Step Recording");
         refreshAllLeds();
         // a dropped page owned the encoder row - it has to repaint (the
         // MONO branch redraws unconditionally; here only the drop needs it)
@@ -2190,14 +2172,15 @@ void handleButtonEvents() {
           abltPrevHold(false);
           refreshAllLeds();
         }
-      } else if (ev == EV_CLICKED && modeBase == MODE_ENC && modeVariant != 3 &&
+      } else if (ev == EV_CLICKED && modeBase == MODE_ENC && modeVariant == 3 &&
                  !abltOn()) {
-        // ENCMODE: a PREV click is the CC CONFIG page - the eight knobs' whole
-        // CC numbers, which the dials only fit as a 4x6 caption in the ring's
-        // bottom notch.  Guarded like the dials it replaces: variant 3 is the
-        // channel picker and the Live overlay owns PREV itself (tracks), so
-        // neither leaves the click with a page to toggle.  A hold still falls
-        // through to the inherited KEYMODE2 overlay below - a hold never
+        // ENCMODE3 (hold ENC): a PREV click is the CC CONFIG page - the eight
+        // knobs' whole CC numbers, which this page's cells have no room for
+        // (they carry the lane parameters).  Only variant 3 gets it: ENCMODE
+        // 1/2/4 print the CC number under every dial already, so there PREV
+        // stays the momentary KEYMODE2 overlay it inherits.  The Live overlay
+        // owns PREV itself (tracks), so it leaves no page to toggle.  A hold
+        // still falls through to the inherited overlay below - a hold never
         // emits CLICKED
         ccCfgToggle();
         char cb[24];
@@ -2549,16 +2532,17 @@ uint8_t encCcNumOfCh(uint8_t ch, uint8_t ei) {
   return ccMapChecked(CC_ENC_BANK[g][b][ei - 4]);
 }
 
-// ENCMODE CC CONFIG page (PREV click).  The page state lives here, next to the
+// ENCMODE3 CC CONFIG page (PREV click).  The page state lives here, next to the
 // numbers it prints, because it is only a second view of encCcNum() - no value
 // of its own to save, nothing to restore
 static bool ccCfgOn = false;
 
-// Only the screens that carry the dials can show it: ENCMODE 1/2/4 (variant 3
-// is the channel picker) and never under the NEXT Live overlay, whose knobs
-// send CC64..71 and would make this map a lie
+// Only ENCMODE3 (hold ENC) has it: that page's cells carry the lane parameters
+// instead of a CC number, so the map has nowhere else to sit - ENCMODE 1/2/4
+// print their CC under every dial already.  Never under the NEXT Live overlay,
+// whose knobs send CC64..71 and would make this map a lie
 static bool ccCfgCtx() {
-  return modeBase == MODE_ENC && modeVariant != 3 && !abltOn();
+  return modeBase == MODE_ENC && modeVariant == 3 && !abltOn();
 }
 
 void ccCfgToggle() { ccCfgOn = ccCfgCtx() ? !ccCfgOn : false; }
@@ -2574,9 +2558,11 @@ bool ccCfgActive() { return ccCfgOn && ccCfgCtx(); }
 // an NVS commit inside a knob event would stall the loop long enough to nudge
 // the clock, so it happens once, when the F pad being edited is released.
 //
-// One flavor PER TRACK TYPE PER F BANK: a DRUM track's four CCs are not a
-// MONO track's (and its hits are not an ADSR), so what reads best on one track
-// type is not what reads best on another.  The set that applies is the EDIT
+// One flavor PER TRACK TYPE PER CC PAGE GROUP PER F BANK: a DRUM track's four
+// CCs are not a MONO track's (and its hits are not an ADSR), so what reads best
+// on one track type is not what reads best on another - and the M3 page group
+// (CC21..36) is a different set of numbers from the default group (CC1..16),
+// so its F2 is not the default group's F2 either.  The set that applies is the EDIT
 // channel's track (`seqTrack()`), the same track whose CCs the row shows, so
 // switching TRACK on a channel brings back that type's own choices instead of
 // overwriting them.  Within a set the flavor belongs to the F BANK, and the
@@ -2585,7 +2571,8 @@ bool ccCfgActive() { return ccCfgOn && ccCfgCtx(); }
 // that bank was given.  Which is why the bank being edited is armed as soon as
 // the FLAVOR menu opens (see the F hold handler and encFlavorStep): otherwise
 // the flavor lands on one bank and the row keeps drawing another bank's DIALS
-static uint8_t encFlavorMem[3][4] = {};   // [track type][bank], all DIALS
+static uint8_t encFlavorMem[3][2][4] = {};  // [track type][page group][bank]
+                                            // all DIALS
 static uint8_t flavorHeldBank = 0xFF;     // 0..3 while an F pad is held
 static bool flavorDirty = false;          // changed under the hold, not stored
 
@@ -2595,8 +2582,18 @@ static uint8_t flType() {
   return t < 3 ? t : 0;
 }
 
+
+// ...and WHICH CC PAGE it is on.  The M3 page group (CC21..36) sends different
+// numbers from the default group (CC1..16), so its F1..F4 are different pages
+// and keep their own flavors: switching to M3 shows the M3 pages' drawings and
+// changing TRACK back brings that group's choices back untouched.  Read from
+// encM3Sel, the same switch encCcNum() indexes, so the row, the F button labels
+// and the stored record all name the page that is on screen
+static uint8_t flGroup() { return encM3Sel ? 1 : 0; }
+
 uint8_t encFlavorOf(uint8_t bank) {
-  return bank < 4 ? encFlavorMem[flType()][bank] : ENC_FLAVOR_DIALS;
+  return bank < 4 ? encFlavorMem[flType()][flGroup()][bank]
+                  : ENC_FLAVOR_DIALS;
 }
 
 const char* encFlavorName(uint8_t flavor) {
@@ -2624,16 +2621,18 @@ const char* encFlavorShort(uint8_t flavor) {
 // scale / phrase knobs with no board check of its own.  The residue is per
 // bank, so switching F pads cannot spend the turn you had in progress
 void encFlavorStep(uint8_t bank, int16_t counts) {
-  static int16_t flavorRes[3][4] = {};   // residue per track type, per bank
+  // residue per track type, per page group, per bank
+  static int16_t flavorRes[3][2][4] = {};
   if (bank >= 4 || counts == 0) return;
   const uint8_t t = flType();
-  const int16_t step = encStep(counts, &flavorRes[t][bank]);
+  const uint8_t g = flGroup();
+  const int16_t step = encStep(counts, &flavorRes[t][g][bank]);
   if (step == 0) return;
-  int v = (int)encFlavorMem[t][bank] + step;
+  int v = (int)encFlavorMem[t][g][bank] + step;
   if (v < 0) v = 0;
   if (v >= ENC_FLAVOR_COUNT) v = ENC_FLAVOR_COUNT - 1;
-  if ((uint8_t)v != encFlavorMem[t][bank]) flavorDirty = true;
-  encFlavorMem[t][bank] = (uint8_t)v;
+  if ((uint8_t)v != encFlavorMem[t][g][bank]) flavorDirty = true;
+  encFlavorMem[t][g][bank] = (uint8_t)v;
   // the bank being edited is the bank the row draws, now and after a mode
   // round trip (encBankSet also stores the per-channel page it recalls from)
   encBankSet(bank);
@@ -2751,8 +2750,9 @@ void encCcLoad() {
 }
 
 // The per-track FLAVORS in their own little block after the CC values (1600 +
-// 579 = 2179, so 2184 is the next free byte): magic | 3 x 4 flavors |
-// checksum, 14 bytes at 2184..2197.  A blank block reads as garbage and leaves
+// 579 = 2179, so 2184 is the next free byte): magic | 24 flavors at two bits
+// each | checksum, 8 bytes - see the packing note below.  A blank block reads
+// as garbage and leaves
 // the dials, so a board that never stored one boots exactly as it always did.
 // This is separate from the CC block on purpose - the flavors are saved when
 // the F pad is released (and with ENCMODE4 + REC), while the CC values need
@@ -2762,18 +2762,36 @@ void encCcLoad() {
 // record (Settings.cpp) used to sit at 2184 as well, four bytes at the same
 // place, so the first LED / screen brightness change overwrote the flavor
 // magic and every boot fell back to dials.  Settings moved to 2200; the magic
-// is new (0xD0) so the old 6-byte layout, which has a different length, cannot
-// be mistaken for this one.
-static const uint8_t FL_EE_MAGIC = 0xD0;
+// is new (0xD1) so the old 14-byte layout cannot be mistaken for this one.
+//
+// The flavors are now per track type PER PAGE GROUP (M3 keeps its own), so the
+// record packs all 24 of them at 2 bits each: magic | 6 bytes | checksum = 8
+// bytes, 2184..2191, still clear of the device settings at 2200.  A 0xD0 record
+// (one byte per flavor, default group only) is migrated on boot: its twelve
+// values land in group 0, the M3 group starts as DIALS, and the block is
+// rewritten in the packed form.
+static const uint8_t FL_EE_MAGIC = 0xD1;
+static const uint8_t FL_EE_MAGIC_OLD = 0xD0;
 static const uint16_t FL_EE_ADDR = 2184;
 static const uint8_t FL_EE_TRACKS = 3;                        // DRUM/MONO/POLY
-static const uint8_t FL_EE_LEN = 1 + FL_EE_TRACKS * 4 + 1;    // 14
+static const uint8_t FL_EE_GROUPS = 2;                        // CC1..16 / M3
+static const uint8_t FL_EE_BANKS = 4;                         // F1..F4
+static const uint8_t FL_EE_N = FL_EE_TRACKS * FL_EE_GROUPS * FL_EE_BANKS;
+static const uint8_t FL_EE_DATA = (FL_EE_N * 2 + 7) / 8;      // 6
+static const uint8_t FL_EE_LEN = 1 + FL_EE_DATA + 1;          // 8
+static const uint8_t FL_EE_LEN_OLD = 1 + FL_EE_TRACKS * 4 + 1;  // 14
 
 void encFlavorSave() {
   uint8_t b[FL_EE_LEN];
+  for (uint8_t i = 0; i < FL_EE_LEN; i++) b[i] = 0;
   b[0] = FL_EE_MAGIC;
-  for (uint8_t t = 0; t < FL_EE_TRACKS; t++)
-    for (uint8_t k = 0; k < 4; k++) b[1 + t * 4 + k] = encFlavorMem[t][k];
+  // value i = track * 8 + group * 4 + bank, two bits at 2 * i
+  for (uint8_t i = 0; i < FL_EE_N; i++) {
+    const uint8_t t = i / (FL_EE_GROUPS * FL_EE_BANKS);
+    const uint8_t g = (i / FL_EE_BANKS) % FL_EE_GROUPS;
+    const uint8_t k = i % FL_EE_BANKS;
+    b[1 + (i >> 2)] |= (uint8_t)((encFlavorMem[t][g][k] & 3) << ((i & 3) * 2));
+  }
   uint8_t sum = 0;
   for (uint8_t i = 0; i < FL_EE_LEN - 1; i++) sum += b[i];
   b[FL_EE_LEN - 1] = sum;
@@ -2786,12 +2804,29 @@ void encFlavorLoad() {
   EEPROM.get(FL_EE_ADDR, b);
   uint8_t sum = 0;
   for (uint8_t i = 0; i < FL_EE_LEN - 1; i++) sum += b[i];
-  if (b[0] != FL_EE_MAGIC || sum != b[FL_EE_LEN - 1]) return;
-  for (uint8_t t = 0; t < FL_EE_TRACKS; t++)
-    for (uint8_t k = 0; k < 4; k++) {
-      const uint8_t v = b[1 + t * 4 + k];
-      encFlavorMem[t][k] = (v < ENC_FLAVOR_COUNT) ? v : ENC_FLAVOR_DIALS;
+  if (b[0] == FL_EE_MAGIC && sum == b[FL_EE_LEN - 1]) {
+    for (uint8_t i = 0; i < FL_EE_N; i++) {
+      const uint8_t v = (uint8_t)((b[1 + (i >> 2)] >> ((i & 3) * 2)) & 3);
+      encFlavorMem[i / (FL_EE_GROUPS * FL_EE_BANKS)]
+                   [(i / FL_EE_BANKS) % FL_EE_GROUPS][i % FL_EE_BANKS] = v;
     }
+    return;
+  }
+  // a 0xD0 record: one byte per flavor, the default CC1..16 group only.  Its
+  // twelve choices are worth keeping, so take them and rewrite the block in
+  // the packed form; the M3 pages start as DIALS
+  uint8_t o[FL_EE_LEN_OLD];
+  EEPROM.get(FL_EE_ADDR, o);
+  if (o[0] != FL_EE_MAGIC_OLD) return;
+  uint8_t osum = 0;
+  for (uint8_t i = 0; i < FL_EE_LEN_OLD - 1; i++) osum += o[i];
+  if (osum != o[FL_EE_LEN_OLD - 1]) return;
+  for (uint8_t t = 0; t < FL_EE_TRACKS; t++)
+    for (uint8_t k = 0; k < FL_EE_BANKS; k++) {
+      const uint8_t v = o[1 + t * 4 + k];
+      encFlavorMem[t][0][k] = (v < ENC_FLAVOR_COUNT) ? v : ENC_FLAVOR_DIALS;
+    }
+  encFlavorSave();   // one write: the new record, no second boot needed
 }
 
 // KEYMODE4: the M2 TONALITY menu borrows the four tonality knobs that
@@ -3607,33 +3642,61 @@ void handleEncoderEvents() {
           }
         }
         any = true;
-      } else if (modeVariant == 4 && ei == 7 && ed != 0 &&
+      } else if (modeVariant == 4 && ei == 6 && ed != 0 &&
+                 !(stepEditOn && seqTrack() == SEQ_TRACK_POLY &&
+                   stepEditTarget >= 5 && stepEditTarget <= 7) &&
                  !genPageActive() && !leadPageActive() && !harmPageActive() &&
                  !compPageActive() && !skankPageActive() && !drumPageActive() &&
                  !driftPageActive() && !arpPageActive()) {
         // SEQMODE 4 is the timing screen, so it carries the tempo too:
-        // ENC8 = BPM 40..240, clamped like SEQMODE3's (its probability moves
-        // off this slot - variants 1/2 keep theirs, and a page that owns
-        // ENC8 keeps it, which is what the guard list above mirrors).
-        // Rate: 4 counts = 1 BPM.  The panel's detentless knobs hand out 96
+        // ENC7 = BPM 40..240, clamped like SEQMODE3's (a page that owns
+        // ENC7 keeps it, which is what the guard list above mirrors, and a
+        // POLY step-edit FX/TYPE/EMB arm keeps the slot it edits).
+        // Rate: 8 counts = 1 BPM.  The panel's detentless knobs hand out 96
         // counts a turn, so one count per BPM put the whole 40..240 range
-        // inside two turns and the knob read as twitchy; at a quarter of
-        // that it is about eight turns, and the leftover counts carry in the
-        // residual so a slow nudge still lands.  (SEQMODE3 keeps its 1:1
-        // rate, from before the panel knobs.)
+        // inside two turns and the knob read as twitchy; at an eighth of that
+        // it is about twelve BPM a turn, and the leftover counts carry in the
+        // residual so a slow nudge still lands.  (SEQMODE3 keeps its 1:1 rate,
+        // from before the panel knobs.)
         static int16_t tempoRes = 0;
         int32_t tempoAcc = (int32_t)tempoRes + (int32_t)ed;
-        long bpmStep = tempoAcc / 4;
-        tempoRes = (int16_t)(tempoAcc - bpmStep * 4);
+        long bpmStep = tempoAcc / 8;
+        tempoRes = (int16_t)(tempoAcc - bpmStep * 8);
         if (bpmStep != 0) {
           long bpm = (long)seqTempo() + bpmStep;
           if (bpm < 40) bpm = 40;
           if (bpm > 240) bpm = 240;
           seqSetTempo((uint16_t)bpm);
-          headerAnnounceInt("Tempo", seqTempo());
+          {
+            char tv[12];
+            tempoValueText(tv, sizeof(tv));   // the fraction the clock runs
+            headerAnnounce("Tempo", tv);
+          }
           if (logRoom(48)) {
             Serial.print("  tempo ");
             Serial.println(seqTempo());
+          }
+        }
+        any = true;
+      } else if (modeVariant == 4 && ei == 7 && ed != 0 &&
+                 !genPageActive() && !leadPageActive() && !harmPageActive() &&
+                 !compPageActive() && !skankPageActive() && !drumPageActive() &&
+                 !driftPageActive() && !arpPageActive()) {
+        // SEQMODE 4 ENC8 = the tempo's DECIMALS: the whole BPM sits on ENC7,
+        // so this knob lands the clock between two of them (120,87).  4 counts
+        // = one hundredth (its own residual) and the fraction wraps into the
+        // whole (00 - 1 = the previous BPM at 99); a page that owns ENC8
+        // keeps it
+        seqTempoDecAdjust(ed);
+        {
+          char tb[24];
+          char tv[12];
+          tempoValueText(tv, sizeof(tv));
+          snprintf(tb, sizeof(tb), "Tempo %s", tv);
+          headerShow(tb);
+          if (logRoom(48)) {
+            Serial.print("  tempo dec ");
+            Serial.println(seqTempoDec());
           }
         }
         any = true;
@@ -4102,23 +4165,22 @@ void handleEncoderEvents() {
             headerShow(sb);
             if (logRoom(48)) { Serial.print("  "); Serial.println(sb); }
           }
-        // ENC7 first: SEQMODE4's NUDGE bend (every track type, pages and the
-        // POLY step-edit arms excluded), then the ACCENT velocity of the edit
-        // track on variants 1/2 (same slot, same exclusions).  The M2 pages
-        // that own ENC7 were dispatched above.
+        // ENC6 first: SEQMODE4's NUDGE bend (the variant's own slot, pages
+        // and the step-edit arms excluded), then the ACCENT velocity of the
+        // edit track on variants 1/2 (ENC7).  The M2 pages that own either
+        // slot were dispatched above.
         // Otherwise the step-edit value encoders: ENC5 = gate %,
         // ENC6 = default velocity (MONO only) or the armed ratchet count
         // (DRUM, target 8), ENC7 = the FX type or the armed step TYPE while
         // those targets are engaged (POLY),
         // ENC8 = the probability of the edit track itself - live, so every
         // PROB step of that track re-rolls at the new rate
-        } else if (ei == 6 && ed != 0 && seqNudgeEncCtx()) {
-          // SEQMODE4 ENC7 = NUDGE: a CDJ-style jog bend - the knob bends the
+        } else if (ei == 5 && ed != 0 && seqNudgeEncCtx()) {
+          // SEQMODE4 ENC6 = NUDGE: a CDJ-style jog bend - the knob bends the
           // running tempo while it moves and springs back when it stops, so
-          // the stored tempo (ENC8) never changes and nothing is saved.  The
-          // pages and the POLY step-edit arms that own ENC7 were dispatched
-          // above / are excluded by seqNudgeEncCtx(), like the accent
-          // velocity this slot carries on variants 1/2
+          // the stored tempo (ENC7) never changes and nothing is saved.  The
+          // pages and the step-edit arms that own ENC6 were dispatched
+          // above / are excluded by seqNudgeEncCtx()
           seqBendAdjust(ed);
           headerAnnounceInt("Nudge", seqBendBpm(), " BPM");
           if (logRoom(48)) {
@@ -4170,12 +4232,13 @@ void handleEncoderEvents() {
                 Serial.println(seqRecOverdubName(seqRecOverdub()));
               }
             }
-          // ENC5/6 = GATE / VEL of the edit channel on every track type
-          // (the MONO row's two knobs, labelled the same everywhere; DRUM
-          // and POLY hear the values too).  A target that owns the encoder
-          // still wins: POLY EMB (7) labels ENC5/6 SUB/INV, the DRUM
-          // RATCHET target (8) takes ENC6
-          } else if (ei == 4 && stepEditKnobCtx() &&
+          // ENC5/6 = GATE / VEL of the edit channel on variants 1/2/3 (the
+          // MONO row's two knobs, labelled the same everywhere; DRUM and POLY
+          // hear the values too).  SEQMODE4 dropped both knobs from its row -
+          // ENC6 there is the NUDGE, ENC7 the tempo - so the variant is out.
+          // A target that owns the encoder still wins: POLY EMB (7) labels
+          // ENC5/6 SUB/INV, the DRUM RATCHET target (8) takes ENC6
+          } else if (ei == 4 && stepEditKnobCtx() && modeVariant != 4 &&
                      !(seqTrack() == SEQ_TRACK_POLY && stepEditTarget == 7)) {
             seqGateAdjust(ed);
             headerAnnounceInt("Gate", seqGatePct(), "%");
@@ -4184,7 +4247,7 @@ void handleEncoderEvents() {
               Serial.print(seqGatePct());
               Serial.println("%");
             }
-          } else if (ei == 5 && stepEditKnobCtx() &&
+          } else if (ei == 5 && stepEditKnobCtx() && modeVariant != 4 &&
                      !(seqTrack() == SEQ_TRACK_POLY && stepEditTarget == 7) &&
                      !(seqTrack() == SEQ_TRACK_DRUM && stepEditTarget == 8)) {
             seqVelocityAdjust(ed);
@@ -4292,7 +4355,11 @@ void handleEncoderEvents() {
         if (bpm < 40) bpm = 40;
         if (bpm > 240) bpm = 240;
         seqSetTempo((uint16_t)bpm);
-        headerAnnounceInt("Tempo", seqTempo());
+        {
+          char tv[12];
+          tempoValueText(tv, sizeof(tv));   // whole BPM *and* its hundredths:
+          headerAnnounce("Tempo", tv);      // the knob keeps the fraction, so a
+        }                                   // bare 120 would hide what plays
         if (logRoom(48)) {
           Serial.print("  tempo ");
           Serial.println(seqTempo());

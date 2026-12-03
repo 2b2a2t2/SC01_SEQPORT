@@ -23,6 +23,19 @@ FastLED/Encoder), builds into `${TMPDIR:-/tmp}/t2048build`, and flashes via the
 **Teensy port** reported by `arduino-cli board list`. Overrides: `ARDUINO_CLI`,
 `T2048_LIBS` (colon-separated roots), `T2048_BUILD`, `T2048_PORT`.
 
+`tools/fw.sh` builds the **Teensy 4.1** target, so it only works with `use_Teensy`
+selected in `Config.h`. The shipped configuration is the SC01 panel (`use_SC01Plus`,
+ESP32-S3), which has no script wrapper — compile it with:
+
+```sh
+arduino-cli compile --fqbn "esp32:esp32:esp32s3:USBMode=default,CDCOnBoot=cdc" \
+  --libraries "$HOME/Documents/Arduino/libraries,$HOME/Documents/Arduino/Arduino maison/libraries" \
+  --build-path /tmp/sc01build .
+```
+
+Last SC01 build (2026-12-03): 744283 B flash (56 %), 234052 B RAM (71 %), 93628 B free
+for locals.
+
 Because USB Type is MIDI the board has no serial tty: it appears only under
 "Teensy Ports" (`usb:…`), and a `/dev/cu.usbmodem*` port left over from an older
 non-MIDI build disappears after flashing — that is success, not a disconnect.

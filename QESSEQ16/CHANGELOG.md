@@ -6,6 +6,87 @@ de-facto version marker is the size of the saved-settings block (see
 
 ## Unreleased
 
+### `M3`'s `F1`-`F4` pages keep flavors of their own
+
+- **The M3 page group's four CC pages no longer inherit the default group's `FLAVOR`s.** A
+  flavor now belongs to the track type **and** the CC page group **and** the F bank — 3 x 2 x 4
+  = 24 of them — so `F2` can draw `DIAL` on `CC1..16` and `ENV` on the M3 page (`CC21..36`).
+  The two groups send different numbers, so they are different pages and read best differently;
+  `M3`'s choices come back when you switch to it and the default group's are left untouched.
+  The stored record is repacked to fit: the 24 flavors go two bits each into **8 bytes at
+  `2184..2191`** (magic `0xD1`), where the old record was 14 bytes at `2184..2197`. A board
+  carrying the old `0xD0` record keeps the twelve flavors it had — they are migrated into the
+  default group on the first boot after the update — and the M3 pages start as `DIALS`.
+
+### The `CC CONFIG` page is a real (latched) toggle
+
+- **`CC CONFIG` now stays on after releasing `ENC`.** Tapping `PREV` in `ENCMODE3` flips the page
+  on or off, and once it is on it is latched: releasing `ENC` keeps `ENCMODE3` (and the page)
+  visible instead of dropping back to the previous mode, so the eight CC numbers stay on screen
+  until `PREV` is tapped again or `ENC` is clicked to leave `ENCMODE3`. Releasing with it off
+  exits normally. The page is no longer dismissed by a mode/variant change or by releasing `ENC`
+
+### `ENCMODE4` says how to reach the flavor menu
+
+- **The information strip names the gesture on the `ENCODER 4` page**: *Hold F1-F4 to flavor
+  each CC page*. The header showed only the family (`ENCODER 4`), and the generic family line
+  ("Knobs send CCs, F picks the bank") never mentioned that an F pad held on this variant opens
+  its own `FLAVOR` row.
+
+### SEQMODE3's tempo reads the fraction too
+
+- **`SEQMODE 3`'s `BPM` cell and the tempo header print the hundredths** (`120,87`), not just the
+  whole BPM: the `DEC` knob on `SEQMODE 4` moves the clock between two whole values, and this readout
+  used to keep saying `120` while the sequencer ran at `120,87`. A whole tempo reads `120,00`. One
+  formatter (`tempoValueText()`) now feeds the SEQMODE3 cell, both tempos' headers and the `DEC`
+  announcement, so the readouts cannot drift apart again.
+
+### Every grid label and value is centred
+
+- **The eight knob cells centre their text on the cell's own axis**, on both the 128×64 strip and
+  the SC01 panel: the caption and the value of a cell now share one centre line instead of starting
+  at the cell's left edge, so short (`87`, `9%`) and long (`PROBABILITY`, `Harmonic Minor`)
+  readings sit the same way. Multi-line values are centred per line; a run too wide for the cell is
+  still wrapped or cut exactly as before.
+
+### SEQMODE4 drops gate/velocity and gives the tempo its decimals
+
+- **`SEQMODE 4` no longer carries `GATE` / `VEL`.** The row is now **SWING · AMT · EXT IN ·
+  SRC · -- · NUDGE · BPM · DEC**: the two track knobs stay on `SEQMODE 1/2/3`, and `ENC5` is idle.
+- **`ENC6` is the `NUDGE` jog bend** (it was on `ENC7`): the cell reads `<>` at rest and `<<` /
+  `>>` while the knob bends the running tempo, which springs back to the stored one when it stops.
+  `2 counts = 1 BPM`, clamped to ±12 BPM, heard with `SYNC = INT` only, nothing saved.
+- **`ENC7` is the tempo** (moved from `ENC8`): 40–240 BPM clamped, header `Tempo k`, and a page
+  that owns the slot keeps it. It is now **half as fast** as it was — **8 counts = 1 BPM**, about
+  twelve BPM a turn.
+- **`ENC8 = DEC` sets the tempo's decimals** — **00–99 hundredths of a BPM**, **4 counts = 1
+  hundredth**, so the clock can sit between two whole values. The fraction **wraps into the whole**
+  (up from `99` = next BPM at `00`, down from `00` = previous BPM at `99`), so the pair behaves as
+  one continuous tempo dial and stops at the same 40 / 240 limits. `ENC7` prints the whole BPM
+  (`120`), `ENC8` the fraction (`87`). The fraction is RAM only, like the tempo itself.
+- The DRUM `RATCHET` arm and the POLY `FX` / `TYPE` arms still take `ENC6` / `ENC7` while they are
+  engaged, so step editing behaves as before.
+
+### `M1` never turns the edit off
+
+- **A click on the SEQMODE `M1` (`EDIT`) key now lands the step-edit radio on `STEPS`** instead of
+  toggling it: from an armed `TIE` / `GLIDE` / `ACCENT` / `PROB` (or the POLY `FX` / `TYPE` / the
+  DRUM `RATCHET` target) it hands the pads back to the steps, and from `STEPS` it only re-announces
+  `Step Recording`. The off state left the MONO pads inert — recording nothing and editing nothing —
+  with the same key as the only way back, so a press could leave the sequencer in "no edit mode".
+  Leaving an armed target already landed on `STEPS` for that reason; `M1` now follows the same rule
+  on every track type. `F1`–`F4` still arm the attributes, and their own second click lands on
+  `STEPS` as before.
+
+### `CC CONFIG` lives on `ENCMODE3` only
+
+- **The `CC CONFIG` page now opens from `PREV` only while `ENC` is held** (`ENCMODE3`) — the page
+  whose cells carry the lane parameters and no CC number, so the map is the only thing to read
+  there. On `ENCMODE 1/2/4` the dials already print their CC number under the ring, so a `PREV`
+  tap there no longer swaps the grid: it keeps the momentary KEYMODE2 chord overlay. The control
+  row names the key `CONFIG` where the page exists, and nothing else about the tap changed (a
+  second tap closes the page, releasing `ENC` or the NEXT Live overlay closes it too).
+
 ### KEYMODE 4's page rows show all eight knobs
 
 - **`ENC5`–`ENC8` have their values back on the M2 `TONALITY` banks and on the `PREV` overlay.** Both
@@ -39,6 +120,11 @@ de-facto version marker is the size of the saved-settings block (see
 - **The header's step counter is gone.** `TRACK 02 - STEP 08/16` (and `TRACK 02 - SILENT`) no longer
   sits in the header: the lane's playhead and the pads already say which step is running, so the
   right slot is left to the persistent KEY4 progression. `scrStatus()` is removed with it.
+- **A knob turn no longer hides the KEY4 progression.** On the SC01 panel the right slot used to
+  blank itself for the 2.5 s the announcement ran, so turning any `KEYMODE 4` knob made the
+  progression vanish and reappear. The slot now keeps its own copy of the persistent note
+  (`scrHeaderNote()`), so the temporary message stays on the info stripe and the progression above
+  it keeps reading. The 128×64 strip is unchanged: its one line still gives way to the message.
 
 ### CC motion record — four automation lanes per channel
 

@@ -3,7 +3,9 @@
 This folder is a copy of `~/Desktop/Teensy2048` (sources, `docs/`, README,
 CHANGELOG, LICENSE — verbatim, minus `.git`, `tools/`, `Remote Scripts/`,
 `AGENTS.md`, `TODO.md`) plus a hardware-selection switch and an SC01 hardware
-layer. The original checkout was not modified.
+layer. The original checkout was not modified. (`TODO.md`, `AGENTS.md` and `tools/` were
+recovered on 2026-12-03; `Remote Scripts/` still did not come back — see the *Hygiene*
+section of `docs/TODO.md`.)
 
 ## Selecting the hardware
 
@@ -148,7 +150,10 @@ update that fixes the backend itself has to be checked against this shim.
   flash (56 %) and 229580 bytes of RAM (70 %), i.e. ~98 KB of dynamic memory
   left once the static block is reserved. Measured 2026-11-28, with the CC
   motion lanes: a clean `HEAD` build of the same day measured 224172 bytes, so
-  the lanes cost **5408 bytes**. The figures this file carried before that date were a
+  the lanes cost **5408 bytes**. A **2026-12-03** build of the tree plus the unreleased
+  display/flavour batch measured **744283 bytes** of flash and **234052 bytes** of RAM
+  (93628 free for locals), so that batch costs ~2.4 KB of flash and ~4.5 KB of RAM.
+  The figures this file carried before that date were a
   snapshot from the port and had drifted ~26 KB behind the tree — treat any
   number here older than the build in front of you as history. Before the shim it stopped on
   31 `'usbMIDI' was not declared in this scope` errors in exactly the five

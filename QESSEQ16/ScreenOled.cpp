@@ -91,6 +91,10 @@ void scrHeader(const char* left, const char* right, bool transient) {
   mark();
 }
 
+// 128x64: scrHeader already draws the persistent note (or the message that
+// takes its place), so this has nothing of its own to add
+void scrHeaderNote(const char*) {}
+
 void scrModeRow(uint8_t) {}   // 128x64: the family is named in the header
 // The panel's step lane has no counterpart here: the strip is 128 px wide and
 // the pads are already the step picture.
@@ -100,24 +104,30 @@ static int cellX(uint8_t i) { return (i & 3) * SCR_COL_W + 1; }
 static int cellLabelY(uint8_t i) { return (i >> 2) ? 38 : 22; }
 static int cellValueY(uint8_t i) { return (i >> 2) ? 46 : 30; }
 
+// Cell text is centred in its cell: the label over its value reads as one
+// column, whatever the string's length
+static int cellTextX(uint8_t i, const char* text) {
+  return cellX(i) + (SCR_COL_W - (int)u8g2.getStrWidth(text)) / 2;
+}
+
 void scrCellLabel(uint8_t i, const char* text) {
   if (i >= SCR_CELLS || !text) return;
   u8g2.setFont(u8g2_font_4x6_tr);
-  u8g2.drawStr(cellX(i), cellLabelY(i), text);
+  u8g2.drawStr(cellTextX(i, text), cellLabelY(i), text);
   mark();
 }
 
 void scrCellLabelSmall(uint8_t i, const char* text) {
   if (i >= SCR_CELLS || !text) return;
   u8g2.setFont(u8g2_font_micro_tr);   // ENCABLETONMODE's device short names
-  u8g2.drawStr(cellX(i), cellLabelY(i), text);
+  u8g2.drawStr(cellTextX(i, text), cellLabelY(i), text);
   mark();
 }
 
 void scrCellValue(uint8_t i, const char* text) {
   if (i >= SCR_CELLS || !text) return;
   u8g2.setFont(u8g2_font_4x6_tr);
-  u8g2.drawStr(cellX(i), cellValueY(i), text);
+  u8g2.drawStr(cellTextX(i, text), cellValueY(i), text);
   mark();
 }
 

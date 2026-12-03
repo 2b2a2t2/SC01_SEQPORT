@@ -43,6 +43,11 @@ void scrFrameBegin();
 // 128x64 strip takes the whole band if long); otherwise the note is the
 // persistent one and the left label shares the strip with it.
 void scrHeader(const char* left, const char* right, bool transient);
+// The persistent note alone (the KEY4 progression).  It keeps the header's
+// right slot while a temporary message is up - that message has the info
+// stripe - so a knob turn no longer blanks the note for HEADER_MS.  No-op on
+// the 128x64 strip, where scrHeader shares its one line.
+void scrHeaderNote(const char* text);
 // Active family: 0 ENC, 1 SEQ, 2 KEY.  Neither panel draws a mode row any more
 // - the family is named in the header - but the panel keeps it, because the
 // help row falls back on it when the header carries a page name instead.
@@ -58,6 +63,8 @@ void scrModeRow(uint8_t active);
 // too.  No-op on the 128x64 strip: there the pads themselves are the picture.
 void scrStepLane(uint16_t used, uint8_t play);
 
+// Every cell's text is centred in its cell (label over value), on both
+// panels: a two-digit and a four-letter caption sit on the same axis
 void scrCellLabel(uint8_t i, const char* text);       // caption over the value
 void scrCellLabelSmall(uint8_t i, const char* text);  // ENCABLETONMODE names
 void scrCellValue(uint8_t i, const char* text);

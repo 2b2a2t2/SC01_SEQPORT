@@ -1298,26 +1298,38 @@ void modeOnEvent(uint8_t pad, uint8_t ev) {
     if (heldActive && pad == heldPad) {
       heldActive = false;
       if (modeBase == b && modeVariant == 3) {
-        if (b == MODE_ENC || b == MODE_SEQ) {
-          modeBase = b;
-          modeVariant = (heldPrevBase == b) ? heldPrevVariant : 1;
+        // CC CONFIG is a real (latched) toggle: when it is on, releasing
+        // ENC keeps it visible instead of exiting ENCMODE3, so the page
+        // survives the hold.  When it is off, the hold exits normally
+        if (b == MODE_ENC && ccCfgOpen()) {
+          modeBase = MODE_ENC;
+          modeVariant = 3;
+          applyModeLeds();
+          headerHide();
+          headerSetLeft(modeHeaderLabel());
+          refreshMainScreen();
         } else {
-          modeBase = heldPrevBase;         // KEY3: back to the previous
-          modeVariant = heldPrevVariant;   // family - but on the channel
-          if (modeBase == MODE_KEY) {      // the overlay left us on, that
-            modeVariant = keyModeMemOf(keyChannel());  // channel's own
-            familyMem[MODE_KEY] = modeVariant;         // variant wins
+          if (b == MODE_ENC || b == MODE_SEQ) {
+            modeBase = b;
+            modeVariant = (heldPrevBase == b) ? heldPrevVariant : 1;
+          } else {
+            modeBase = heldPrevBase;         // KEY3: back to the previous
+            modeVariant = heldPrevVariant;   // family - but on the channel
+            if (modeBase == MODE_KEY) {      // the overlay left us on, that
+              modeVariant = keyModeMemOf(keyChannel());  // channel's own
+              familyMem[MODE_KEY] = modeVariant;         // variant wins
+            }
           }
+          applyModeLeds();
+          // the channel picker is gone the instant the key comes up: drop its
+          // message too, or the strip would keep claiming "Channel Select"
+          // over a pad row that is already the sequencer / keyboard again
+          headerHide();
+          headerSetLeft(modeHeaderLabel());
+          if (modeBase == MODE_KEY && modeVariant == 4)
+            k4Enter();         // back into KEYMODE4: re-seed walk + header
+          refreshMainScreen();   // labels/values belong to the restored binding
         }
-        applyModeLeds();
-        // the channel picker is gone the instant the key comes up: drop its
-        // message too, or the strip would keep claiming "Channel Select"
-        // over a pad row that is already the sequencer / keyboard again
-        headerHide();
-        headerSetLeft(modeHeaderLabel());
-        if (modeBase == MODE_KEY && modeVariant == 4)
-          k4Enter();         // back into KEYMODE4: re-seed walk + header
-        refreshMainScreen();   // labels/values belong to the restored binding
       }
     }
     return;
@@ -1382,7 +1394,8 @@ void modeOnEvent(uint8_t pad, uint8_t ev) {
   abltSet(false);           // ...and neither does the NEXT Ableton overlay
   encMuteHold(false);       // the M2 mute overlay never outlives the ENC mode
   drumMuteHold(false);      // nor the M1 drum-voice mute overlay
-  ccCfgDismiss();           // nor the PREV CC CONFIG page
+  // CC CONFIG is a latched toggle: it survives mode/variant changes and
+  // is dismissed only by its own PREV tap, so do not clear it here
   encFlavorHold(false, 0);  // nor a held ENCMODE4 FLAVOR menu
   arpPageDismiss();         // nor the M2 arp encoder page
   strumFRowDismiss();       // nor the M2 strum ADDS row
