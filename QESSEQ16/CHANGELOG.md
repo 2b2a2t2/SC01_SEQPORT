@@ -6,6 +6,193 @@ de-facto version marker is the size of the saved-settings block (see
 
 ## Unreleased
 
+### DRUM: four-bar phrases, 64 steps by default
+
+- **BREAKS, JUNGLE, FUNK, JAZZ, LATIN, DNB, GARAGE and REGGAE are authored as
+  four-bar (64-step) phrases** with per-bar variation and a turnaround bar; the other ten
+  styles stay one bar and repeat inside the phrase.
+- **A factory-default 16-step DRUM track grows to 64 steps on its first bake**, so a
+  preset plays its whole phrase. A length you set yourself is left as it is — the phrase
+  then plays as far as it fits and a one-bar line repeats inside it. The undo snapshot
+  carries the old length, so M3 hold restores the length and the content together.
+- **The bar-end VAR fill now lands on the track's last beat / half bar** instead of the
+  old 16-step cell, and the bake writes up to 64 steps.
+
+### DRUM: REGGAE is a steppers groove, not a one-drop
+
+- **The REGGAE preset is re-authored as steppers**, after Online Sequencer's
+  *Reggae Beat* (`onlinesequencer.net/1730623`): kick on every beat, snare on 2 and 4,
+  closed hats pushed on the 16th before each beat with the open hat + cowbell on the
+  4& lifting into the next bar, claves on the ONE, a conga tumbao on line B and a
+  shaker 8th line on the hat B. The old one-drop (kick + snare only on 3) is gone.
+- **REGGAE joins the four-to-the-floor accent rule**: its beat kick is accented every
+  time, whatever `MOT` rolled, like HOUSE / TECHNO / DISCO.
+
+### DRUM: the four-to-the-floor kick is always accented
+
+- **HOUSE, TECHNO, DISCO and REGGAE accent every kick on the beat** (steps 0/4/8/12)
+  in the preset drum patterns, whatever `MOT` rolled. The pulse of a four-on-the-floor beat is
+  the style's identity, so it no longer depends on the per-hit accent chance (~20 % by
+  default); `MOT` still shapes the snare, the hats and the perc lane, and any off-beat
+  kick a line B adds. A kick lane set to `OFF` stays silent — nothing is ghosted in.
+
+### KEYMODE4: `Operads` is Giraudo's operad of multi-patterns
+
+- **The `Operads` tool is now the operad itself** (Giraudo, *Generation of musical
+  patterns through operads*, arXiv:2104.12432). A phrase is a **multi-pattern**: `V`
+  voices (rows) over one rhythm word, built by composing short rules into the unit —
+  `m := m ∘ᵢ r` adds the grafted beat's degree to every degree of the rule (the degree
+  operad `DP`) and puts the rule's whole word where that beat was (the rhythm operad
+  `RP`), so `|x ∘ᵢ y| = |x| + |y| − 1` beats and `ℓ(x) − 1 + ℓ(y)` cells. Each beat's `V`
+  degrees are read in the current scale and written as that step's chord, so the harmony
+  is what the composition says it is rather than a chord symbol picked afterwards.
+  `MIRROR` is `mir`, `STRETCH`/`DEGMULT` are φ(α,β), `COLOUR` is the coloured gate that
+  forbids a graft whose chord would hold a 2nd or a tritone, and `ALGO` runs the paper's
+  partial or synchronous generation algorithm.
+- **The pad-per-bar engine is gone**, so its `SPREAD`/`SIZE`/`SHAPE`/`INV`/`BARS` row and
+  its `PAD`/`MOTION`/`HARMONY` banks went with it: `M2` now opens
+  `VOICES · DEPTH · ARITY · RHYTHM · SET · STEP · SPAN · DIR` and `F1`–`F4` open
+  `PATTERN`, `CELLS`, `COMPOSE` and `FORM`. `GENRE`/`MOOD`/`SURP` no longer reach this
+  tool — the harmony comes from the composition — while `KEY`/`SCALE`/`FSCALE` moved onto
+  the `COMPOSE` bank, because a degree only means something in a key and a scale.
+- **The phrase covers the pattern instead of being stretched over it**: the word is
+  grown by composing rules until it is as long as the pattern in steps (one cell per
+  step), so a 64-step pattern carries about four times the chords a 16-step one does —
+  before, a five-beat phrase was laid proportionally over the whole pattern, which is
+  what made 64 steps sound like two chords and no movement. `RHYTHM` now sets how many
+  steps a chord lasts (`EVEN` 1, `DOT` 2, `SWING` 3, `SPARSE` 4) and `DEPTH` grafts
+  extra rules into the finished phrase instead of setting its length. Each rule also
+  varies its own walk, so a phrase is not periodic. The rhythm words are one beat plus
+  rests — `SWING`'s old `■□□■□` word carried two beats while its rule claimed one, which
+  let the reader index past the filled degrees.
+- **The phrase ends on a beat the pattern can hear**: a rule is only grafted while its
+  whole word still fits inside the pattern, and the finished phrase is then fitted to it,
+  dropping whole beats from its end and the rests the last one no longer reaches. Before,
+  the growth overshot (71 cells on a 64-step pattern) and the pattern's end simply stopped
+  reading the word, so the phrase's last chords never played and its ending was silently
+  chopped in half. Now 16 steps come out at 16 cells / 6 beats and 64 steps at 64 cells /
+  22 beats, each with its final beat starting inside the pattern.
+- **The algebra is checked on the host**: `tools/operad_test.cpp` runs the paper's own
+  example (`01234 ∘₂ 1̄10 = 0021234`), the unit laws, associativity (eq. 12), locality
+  (eq. 13), `mir` and φ, plus the phrase builder: the word covers 16 and 64 steps without
+  running past either, the phrase's last beat always starts inside the pattern and the
+  pattern's last step sounds it (and `fit()` keeps only whole beats), the word's beats
+  always equal   the arity, and 64 steps change chord 20 times against 4 for 16 — 74 checks,
+  0 failures. Compiled on the SC01 target; not yet auditioned on hardware (no board
+  attached).
+- **The `Operads` banks hold only knobs that do something.** `ORDER` is folded into
+  `ALGO`, which now clamps through three states — `PART`, `FULL DN` (the paper's
+  descending synchronous composition) and `FULL UP` — so no knob exists for an order that
+  only matters in one mode. `MOTION` and `TENS` are gone from the `CELLS` bank: they steer
+  the Viterbi chain and this engine never asks it, so turning them changed nothing; the
+  two slots read `--` and ignore their knobs. `ARITY` clamps 2–4 beats, because its old
+  one-beat position built exactly the phrase the two-beat one did, and every idle slot now
+  reads `--` in the value column instead of a stale number. The three knobs that still
+  only bite in one mode are documented as such in
+  [docs/modes/keymode.md](docs/modes/keymode.md): `ALGO` shapes `DEPTH`'s rounds,
+  `MELODY`/`COLOUR` need `VOICES` 2 or more, `STRETCH` needs rests (`RHYTHM` ≠ `EVEN`),
+  `REPEAT`/`CELL` need two bars, and `TAIL` needs steps left after the last chord.
+
+### KEYMODE4: `M1` ENC8 is a `STEP` latch, and `Operads` is now `Operads`
+
+- **`M1` ENC8 is a three-state `STEP` latch, not a two-state `WRITE`
+  toggle**: it cycles `MANUAL` / `AUDITION` / `WRITE` and still boots in
+  `AUDITION`. `MANUAL` lands a pad's chord silently, `AUDITION` hears the
+  chord and writes nothing, `WRITE` both writes and hears it; the title bar,
+  the value column and the M1 pad (white / dim red / bright red / amber in
+  `MANUAL`) follow the latch.
+- **`Operads` is now `Operads`**: the name came from a misspelling in the
+  `KEYMODE4` commit (`Xenekis` for Xenakis too, corrected here only). The
+  engine behind the tool was then *one spread pad chord per bar, held across
+  it*; the operad of multi-patterns above replaced it.
+
+### KEYMODE4: `M1` is an edit menu, and `TOOL` picks the engine
+
+- **Markov is now a real MSM — a Markov-switching multifractal — instead of a bit cascade.**
+  The engine follows Calvet–Fisher, the econometric model Fenophone's instrument is built
+  on: `k` multipliers (`LEVELS`, 1–6) each renew with `γᵢ = 1 − (1 − γ₁)^(bⁱ)`, where
+  `GAMMA` is the renewal rate of the fastest level and `BARRIER` (`1.5`/`2`/`2.5`/`3`/`4`)
+  is how much slower every level above it is; their unit-mean product is each step's
+  **intensity**. Intensity is now what plays the pattern: `DENS` gates which steps sound
+  (`p = DENS · (0.2 + 1.6 · I)`, with `I` normalised in the log domain so a typical step
+  sits at 0.5), `INTENS` spreads the register over it (0–3 octaves),
+  `QUAL` `FLIP` takes major/minor from it, and `FILL`/`MOTIF` act on its contour (the last
+  bar replays or inverts bar 1's). `MULTIPLIERS` picks the pair the values come from
+  (`BINOM` 1.5/0.5, `WIDE` 1.8/0.2, `NARROW` 1.2/0.8) and `CLOCK` counts renewal per
+  `STEP`/`BEAT`/`BAR`. Every draw hashes from the pattern seed, so the same seed replays
+  the same score. The `CASCADE` bank and its labels changed (`DEPTH · DENS · REG · RULE ·
+  OFFSET · BIAS · REST · PHASE` → `LEVELS · DENS · GAMMA · BARRIER · MULTIPLIERS · CLOCK ·
+  GHOST · REST`, and `OCT` became `INTENS` in `REGISTER`); the base row is now `LEVELS ·
+  DENS · GAMMA · RATE · GENRE · MOOD · TENS · SURP`.
+- **`M1` now opens a sticky edit row, and a fresh `KEY 4` lands on it.** The eight knobs
+  are **OCT · SCALE · KEY · FSCALE · GENRE · MOOD · TOOL · WRITE** — the four tonal
+  controls the `PREV` row borrows, the two generator biases, the `TOOL` selector and, on
+  `ENC8`, the `WRITE ⇄ AUDITION` latch that used to be `M1` itself (the `M1` pad still
+  reads dim red in `AUDITION`, bright red in `WRITE`, and white while the menu is open).
+  Opening it closes the `EMB` menu and the M2 page, and the row comes back after a held
+  step or `PREV` is released.
+- **`M2` is the composition menu: one base row plus four F banks.** It opens on the eight
+  generator encoders the old main screen carried — **GENRE · MOOD · TENS · MOTION · CAD ·
+  CPX · PHRASE · SURP** — and `F1`–`F4` open the four banks of eight on top of it (the
+  header reads `COMPOSITION` while no bank is open). The open bank's own pad again hands
+  the row back to the composition row, so `CAD`, `CPX`, `PHRASE` and `SURP` keep their
+  knobs now that the old row is no longer the entry screen.
+- **`TOOL` names the engine and no longer wraps.** The readout is **Viterbi · Xenakis ·
+  Operads · Markov** — the genre chain, the modulo-sieve roots, the spread pad per bar,
+  and the binomial cascade that sets density and register — and the knob clamps at both
+  ends instead of cycling. Locks, `M3`-hold undo, `F1` variation and the M2 pages apply
+  to every tool.
+- **Every tool owns its own `M2` base row, with `F1`–`F4` as proper encoder sets on top.**
+  The composition page now re-labels itself to the engine picked in `M1`, so its knobs
+  shape that engine instead of only `MOTION`: **Xenakis** `SIEVE · PHASE · OCT · QUAL ·
+  GENRE · MOOD · TENS · SURP` (residue family, phase length, octave rule, quality source),
+  **Operads** `SPREAD · SIZE · SHAPE · INV · GENRE · MOOD · BARS · SURP` (the pad's
+  voicing and how many bars it is held), **Markov** `DEPTH · DENS · REG · MOTION · GENRE ·
+  MOOD · TENS · SURP` (cascade depth, density floor, register rule). Viterbi keeps the
+  generator row. The slots a tool does not use forward to the shared generator knobs, so
+  `GENRE` / `MOOD` / `TENS` / `MOTION` / `SURP` stay on every page; every knob clamps at
+  its own ends and the header's left slot names the engine. The four `F` banks are
+  unchanged eight-knob sets and open above whichever row the tool owns, their pad handing
+  the row back to it. Each row's defaults are the values that engine wrote before it had
+  one, so nothing sounds different until a knob moves.
+- **Xenakis now has its own four `F1`–`F4` sets instead of the shared banks.** The
+  sieve engine never scores through `pickPc`, so `TONAL`/`CHROMA`/`VOICE`/`ARC` were
+  almost dead for it; its `M2` page now opens **`SIEVE` · `REGISTER` · `HARMONY` · `FORM`**
+  — `SIEVE` (*SIEVE · PHASE · STEP · CLASS · MODUL · SHIFT · COMPL · RESET*) turns the one
+  hard-coded residue rule into a real sieve (phase advance, condition count, third modulus,
+  its own transposition, complement, and where the phase clock restarts), `REGISTER`
+  (*OCT · OFFS · LEAP · SPREAD · SHAPE · SIZE · INV · CEIL*) places and voices what the
+  sieve picks, `HARMONY` (*QUAL · GENRE · CPX · ERA · SURP · KEY · SCALE · FSCALE*) holds
+  the live quality controls, and `FORM` (*RATE · REPEAT · CELL · REST · ARC · CLIMAX ·
+  LAST · END*) shapes the pattern — a chord every 1–4 steps, bar restatement at 1–4-bar
+  cells, silence, a register arc with its climax quarter, a tonic landing and a held final
+  bar. The Xenakis base row is now eight shortcuts into the same 32 bytes
+  (`SIEVE · PHASE · STEP · CLASS · GENRE · CPX · ERA · SURP`), so it can never disagree
+  with the banks; the four dead knobs (`OCT`/`QUAL` are in `REGISTER`/`HARMONY`, and the
+  dialect-only `MOOD`/`TENS` are gone) left the row.
+- **Operads and Markov got the same four `F1`–`F4` sets, so every alternate tool now owns
+  its banks.** The pilot's shape became one shared bank structure — a 32-byte table per
+  engine (`sOrp`, `sMrk` beside `sXen`), a base row that reads eight of the same bytes
+  through a base map, and one set of `k4Set*` accessors (mirrors, clamps, set and bank
+  names) for all three, so a tool's base row can never disagree with its banks. Viterbi
+  alone keeps the shared `TONAL`/`CHROMA`/`VOICE`/`ARC`. **Operads** opens **`PAD` ·
+  `MOTION` · `HARMONY` · `FORM`** — `PAD` (*SPREAD · SIZE · SHAPE · INV · BARS · TOP ·
+  BASS · STACK*) adds a top-voice shift, a fifth or octave under the bass and a stacked
+  octave, `MOTION` (*LEAD · WALK · OCT · ROTATE · COMMON · PEDAL · MOTION · TENS*) adds
+  voice-led inversions, a root-walk limit that repeats a pad instead of leaping, a
+  pad-by-pad octave offset, a rotating inversion cycle, the old top voice kept as a common
+  tone and a pedal bass, and `FORM` (*RATE · REPEAT · CELL · REST · ARC · LAST · TAIL ·
+  FILL*) adds a pad rate, restatement, silent pads, a register arc, a tonic landing and a
+  tail — its base row is `SPREAD · SIZE · SHAPE · INV · BARS · GENRE · MOOD · SURP`.
+  **Markov** opens **`CASCADE` · `REGISTER` · `HARMONY` · `FORM`** — `CASCADE` (*DEPTH ·
+  DENS · REG · RULE · OFFSET · BIAS · REST · PHASE*) makes the bit rule itself editable
+  (`BIN`/`GRAY`/`REV`/`MIRR`), rotates the cascade inside the bar, adds ghost steps below
+  the density floor and a `PAT`/`BAR`/`BEAT` clock, `REGISTER`/`HARMONY` place and voice
+  what the cascade picks, and `FORM` (*RATE · REPEAT · CELL · ARC · LAST · END · FILL ·
+  MOTIF*) adds restatement, a register arc, a tonic landing, a held final bar and a last
+  bar that replays or inverts bar 1 — its base row is `DEPTH · DENS · REG · RATE · GENRE ·
+  MOOD · TENS · SURP`.
+
 ### `M3`'s `F1`-`F4` pages keep flavors of their own
 
 - **The M3 page group's four CC pages no longer inherit the default group's `FLAVOR`s.** A

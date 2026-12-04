@@ -7,7 +7,9 @@
 #include "bjorklund.h"    // Euclidean placement (same as the generators)
 #include "Display.h"      // headerShow: the progression announcement
 #include "Encoders.h"     // encStep - one genre / phrase per detent
+#include "Operads.h"      // the operad of multi-patterns (the OPERADS tool)
 #include <stdio.h>
+#include <math.h>          // powf: the MSM renewal hierarchy
 #include <string.h>
 
 // the keyboard only offers this many proposals at a time - rank 0 is the
@@ -39,6 +41,9 @@ static uint8_t  sKnob[7] = {50, 50, 50, 50, 50, 50, 50}; // MOOD..SURP
 // FSCALE / SURP / VOICE-LEAD / PHRASE): they store nothing, the turn is
 // forwarded, so the page and the PREV overlay can never disagree.
 static uint8_t sTonaBank = 0;                 // 0..3
+// the page's base row: the composition row (GENRE..SURP) every time M2 opens,
+// the banks only while F1..F4 hold one open.  No bank = the plain row
+static bool    sTonaBase = true;
 // set while the borrow budget is spent: scorePc refuses every chromatic
 // candidate so the re-pick below can only land inside the scale
 static bool    sNoBorrow = false;
@@ -96,11 +101,42 @@ static uint8_t  sHarmSize  = 0;   // F2 ENC2: 0 triad, 1 7th, 2 9th
 static uint8_t  sHarmSprd  = 0;   // F2 ENC3: 0..3 octaves above the bass
 static uint8_t  sHarmInv   = 0;   // F2 ENC4: 0 as-shaped, 1..3 = 3rd/5th/7th
 static int16_t  sHarmRes[4];      // leftover counts for the four F2 knobs
-static bool     sWrite = false;  // M1: boots in AUDITION, land = opt-in
+static uint8_t   sStepMode = 1;  // M1 ENC8: 1 AUDITION (boot), 2 WRITE,
+                                 // 0 MANUAL (a pad lands silently)
 static bool     sAuto = false;   // F4: boots with auto-advance off
 static bool     sLead = false;   // F3: minimal-bass-movement inversions
 static bool     sHold = false;   // F4 held: audition only
 static bool     sTonality = false; // M2: the tonality menu row is open
+static bool     sEditMenu = false; // M1: the edit menu row is open
+static uint8_t  sTool = 0;         // M1 ENC7: which engine applies (0..3)
+static int16_t  sToolRes = 0;      // leftover counts for the tool selector
+// --- M2 tool rows: the current engine's own composition row ---------------
+// Neutral defaults: every value below is what the engine did before it had a
+// row of its own, so opening the page and touching nothing writes the same
+// pattern it wrote before the row existed.
+// Xenakis' own composition sets: four banks of eight, the base row reading
+// eight of them.  Defaults reproduce the engine's pre-bank behaviour.
+static uint8_t  sXen[32] = {
+  /* 1 SIEVE    */ 0, 3, 0, 1, 0, 0, 0, 0,
+  /* 2 REGISTER */ 0, 2, 0, 0, 0, 0, 0, 4,
+  /* 3 HARMONY  */ 0, 0, 0, 0, 0, 0, 0, 0,
+  /* 4 FORM     */ 0, 0, 0, 0, 0, 0, 0, 0,
+};
+// Operads' and Markov's own composition sets: four banks of eight each, the
+// base row reading eight of them (same shape as Xenakis').  Defaults are the
+// engines' pre-bank behaviour.
+static uint8_t  sOrp[32] = {
+  /* 1 PATTERN */ 2, 3, 0, 1, 0, 1, 0, 0,   // ARITY 0 = two beats
+  /* 2 CELLS   */ 0, 1, 6, 2, 1, 0, 0, 0,
+  /* 3 COMPOSE */ 0, 0, 0, 0, 0, 0, 0, 0,
+  /* 4 FORM    */ 0, 0, 1, 0, 0, 0, 1, 0,
+};
+static uint8_t  sMrk[32] = {
+  /* 1 CASCADE  */ 3, 50, 9, 1, 0, 0, 0, 0,
+  /* 2 REGISTER */ 2, 0, 0, 0, 0, 0, 4, 1,
+  /* 3 HARMONY  */ 0, 0, 0, 0, 0, 0, 0, 0,
+  /* 4 FORM     */ 0, 0, 0, 0, 0, 0, 0, 0,
+};
 static uint8_t  sFocus = 0;      // write target, inside the pattern
 static uint64_t sLock = 0;       // step lock bits (apply skips them)
 static uint32_t sSeed = 0x9E3779B9u;
@@ -1047,7 +1083,10 @@ const char* k4TonaName(uint8_t i) {
 void k4TonaBankSet(uint8_t b) {
   if (b > 3) b = 3;
   sTonaBank = b;
+  sTonaBase = false;                 // a bank is open
 }
+void k4TonaBaseSet(bool on) { sTonaBase = on; }
+bool k4TonaBase() { return sTonaBase; }
 uint8_t k4TonaBank() { return sTonaBank; }
 const char* k4TonaBankName() { return tonaBankNames[sTonaBank]; }
 const char* k4TonaBankLong() { return tonaBankLong[sTonaBank]; }
@@ -1277,13 +1316,432 @@ uint8_t k4EmbColorAmt() { return sEmbColorAmt; }
 // ---------------------------------------------------------------------------
 // control buttons
 // ---------------------------------------------------------------------------
-bool k4WriteToggle() { sWrite = !sWrite; return sWrite; }
-bool k4Write()       { return sWrite; }
+uint8_t k4StepMode() { return sStepMode; }
+uint8_t k4StepModeNext() {
+  sStepMode = (uint8_t)((sStepMode + 1) % 3);
+  return sStepMode;
+}
+const char* k4StepModeName() {
+  static const char* const n[3] = { "MANUAL", "AUDITION", "WRITE" };
+  return n[sStepMode % 3];
+}
+bool k4StepAudition() { return sStepMode == 1; }
+bool k4StepSounds()   { return sStepMode != 0; }
+bool k4Write()        { return sStepMode != 1; }   // MANUAL and WRITE land
 bool k4AutoToggle()  { sAuto = !sAuto; return sAuto; }
 bool k4Auto()        { return sAuto; }
-bool k4TonalityToggle() { sTonality = !sTonality; return sTonality; }
+bool k4TonalityToggle() {
+  sTonality = !sTonality;
+  if (sTonality) sTonaBase = true;    // open on the composition row
+  return sTonality;
+}
 bool k4Tonality()       { return sTonality; }
-void k4TonalityDismiss() { sTonality = false; sTonaBank = 0; }
+void k4TonalityDismiss() { sTonality = false; sTonaBank = 0; sTonaBase = true; }
+
+// M1: one menu owns the encoder row, so opening this one closes the other two
+bool k4EditMenuToggle() {
+  k4EditMenuSet(!sEditMenu);
+  return sEditMenu;
+}
+void k4EditMenuSet(bool on) {
+  sEditMenu = on;
+  if (on) {                      // one menu owns the row
+    sTonality = false;
+    sTonaBank = 0;
+    sTonaBase = true;
+    sEmbMenu = false;
+  }
+}
+bool k4EditMenu()    { return sEditMenu; }
+void k4EditDismiss() { sEditMenu = false; }
+
+// TOOL: a selector wraps (never a dead end at either end), and every change
+// re-ranks the proposals; Events calls k4Regenerate so the written pattern
+// follows the new engine the way the plain row's knobs do
+void k4ToolAdjust(int16_t counts) {
+  int16_t step = encStep(counts, &sToolRes);
+  if (!step) return;
+  int v = (int)sTool + (int)step;
+  if (v < 0) v = 0;                     // clamp: the tool does not wrap
+  if (v > 3) v = 3;
+  if ((uint8_t)v != sTool) {
+    sTool = (uint8_t)v;
+    k4Refresh();
+  }
+}
+
+uint8_t k4Tool() { return sTool; }
+
+const char* k4ToolName() {
+  static const char* const n[4] = { "Viterbi", "Xenakis", "Operads",
+                                    "Markov" };
+  return n[sTool & 3];
+}
+
+const char* k4ComposeName() {
+  static const char* const n[4] = { "COMPOSITION", "XENAKIS", "OPERADS",
+                                    "MARKOV" };
+  return n[sTool & 3];
+}
+
+
+// ---------------------------------------------------------------------------
+// Xenakis' own composition sets (SIEVE / REGISTER / HARMONY / FORM)
+// ---------------------------------------------------------------------------
+// One 32-byte table, four banks of eight.  The base row reads eight of these
+// slots (xenBaseMap), so the two rows are the same parameters seen twice and
+// can never disagree.  DEFAULTS are the engine's pre-bank behaviour.
+static const uint8_t xenMax[32] = {
+  3, 15, 2, 2, 3, 11, 1, 2,
+  3, 4, 6, 3, 2, 2, 3, 4,
+  2, 0, 0, 0, 0, 0, 0, 0,
+  3, 4, 3, 100, 3, 3, 1, 1
+};
+// mirror id: 0 stored, 1 KEY, 2 SCALE, 3 FSCALE, 5 GENRE, 6 CPX, 7 ERA,
+// 8 SURP (the turn is forwarded, nothing is stored here)
+static const uint8_t xenMir[32] = {
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 5, 6, 7, 8, 1, 2, 3,
+  0, 0, 0, 0, 0, 0, 0, 0
+};
+static const char* const xenNames[32] = {
+  "Sieve Family", "Phase Length", "Phase Step", "Residue Classes",
+  "Third Modulus", "Sieve Shift", "Complement", "Phase Reset",
+  "Octave Rule", "Octave Offset", "Leap Limit", "Register Spread",
+  "Voicing Shape", "Voicing Size", "Inversion", "Octave Ceiling",
+  "Quality Source", "Genre", "Complexity", "Era", "Surprise", "Key",
+  "Scale", "Force To Scale",
+  "Harmonic Rate", "Bar Restatement", "Cell Length", "Rest Amount",
+  "Register Arc", "Arc Climax", "Land On Tonic", "Hold Last Chord"
+};
+static const char* const xenBankNames[4] = { "SIEVE", "REGISTER", "HARMONY",
+                                             "FORM" };
+static const char* const xenBankLong[4] = { "Sieve", "Register", "Harmony",
+                                            "Form" };
+// the base row: four SIEVE shortcuts, then the four live HARMONY ones
+static const uint8_t xenBaseMap[8] = { 0, 1, 2, 3, 17, 18, 19, 20 };
+
+static const char* xenLabel(uint8_t i) {
+  static char b[8];
+  if (i >= 32) return "--";
+  switch (xenMir[i]) {                 // a mirror reads the live control
+    case 1: return keyRootName();
+    case 2: return keyScaleName();
+    case 3: return chordFScale() ? "ON" : "OFF";
+    case 5: return k4GenreName();
+    case 6: snprintf(b, sizeof(b), "%u", (unsigned)k4Knob(4)); return b;
+    case 7: snprintf(b, sizeof(b), "%u", (unsigned)k4Knob(5)); return b;
+    case 8: snprintf(b, sizeof(b), "%u", (unsigned)k4Knob(6)); return b;
+    default: break;
+  }
+  uint8_t v = sXen[i];
+  switch (i) {
+    case 0: { static const char* const n[4] = { "4&3", "4&5", "3&5", "4" };
+              return n[v & 3]; }
+    case 1: snprintf(b, sizeof(b), "%u", (unsigned)(v + 1)); return b;
+    case 2: { static const char* const n[3] = { "x1", "x2", "x3" };
+              return n[v % 3]; }
+    case 3: snprintf(b, sizeof(b), "%u", (unsigned)(v + 1)); return b;
+    case 4: { static const char* const n[4] = { "3", "5", "7", "11" };
+              return n[v & 3]; }
+    case 5: snprintf(b, sizeof(b), "%u", (unsigned)v); return b;
+    case 6: return v ? "ON" : "OFF";
+    case 7: { static const char* const n[3] = { "PAT", "BAR", "BEAT" };
+              return n[v % 3]; }
+    case 8: { static const char* const n[4] = { "ALT", "UP", "DOWN", "OFF" };
+              return n[v & 3]; }
+    case 9: snprintf(b, sizeof(b), "%+d", (int)v - 2); return b;
+    case 10: if (v == 0) return "FREE";
+             snprintf(b, sizeof(b), "%u", (unsigned)v); return b;
+    case 11: snprintf(b, sizeof(b), "%uoct", (unsigned)v); return b;
+    case 12: { static const char* const n[3] = { "CLOSE", "OPEN", "DROP" };
+               return n[v % 3]; }
+    case 13: { static const char* const n[3] = { "TRIAD", "7TH", "9TH" };
+               return n[v % 3]; }
+    case 14: { static const char* const n[4] = { "NAT", "1ST", "2ND", "3RD" };
+               return n[v & 3]; }
+    case 15: snprintf(b, sizeof(b), "%uoct", (unsigned)(4 + (v % 5))); return b;
+    case 16: { static const char* const n[3] = { "GENRE", "DIAT", "FLIP" };
+               return n[v % 3]; }
+    case 24: snprintf(b, sizeof(b), "%u", (unsigned)(v + 1)); return b;
+    case 25: { static const char* const n[5] = { "FREE", "AABB", "ABAB",
+                                                 "ABAC", "AABA" };
+               return n[v % 5]; }
+    case 26: snprintf(b, sizeof(b), "%uB", (unsigned)(v + 1)); return b;
+    case 27: snprintf(b, sizeof(b), "%u%%", (unsigned)v); return b;
+    case 28: { static const char* const n[4] = { "FLAT", "CLIMB", "FALL",
+                                                 "ARCH" };
+               return n[v & 3]; }
+    case 29: { static const char* const n[4] = { "Q1", "Q2", "Q3", "Q4" };
+               return n[v & 3]; }
+    case 30: return v ? "TONIC" : "OFF";
+    case 31: return v ? "HOLD" : "OFF";
+    default: return "";
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Operads' and Markov's own composition sets
+// ---------------------------------------------------------------------------
+// ARITY has three positions (2..4 beats): a one-beat rule was the same phrase
+// as a two-beat one, so that position is gone.  ALGO has three (PART / FULL
+// down / FULL up) - it no longer needs a second knob for the order.  CELLS' last
+// two slots are idle: MOTION and TENS steer the Viterbi chain and this engine
+// never asks it, so they were knobs that changed nothing.
+static const uint8_t orpMax[32] = {
+  3, 5, 2, 3, 1, 3, 2, 2,             // PATTERN
+  3, 6, 11, 3, 3, 2, 0, 0,            // CELLS (last two idle)
+  0, 0, 0, 1, 0, 1, 2, 1,             // COMPOSE (KEY/SCALE/FSCALE mirror)
+  1, 4, 3, 100, 3, 1, 4, 1            // FORM
+};
+static const uint8_t orpMir[32] = {
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  1, 2, 3, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0
+};
+static const char* const orpNames[32] = {
+  "Voices", "Graft Depth", "Rule Beats", "Rhythm Word", "Mirror Phrase",
+  "Rest Stretch", "Degree Multiple", "Algorithm",
+  "Cell Set", "Step Limit", "Degree Span", "Direction", "Colour Gate",
+  "Voice Stack", "--", "--",
+  "Key", "Scale", "Force To Scale", "Mirror Rules", "--",
+  "Melody Voice", "Graft Beats", "Double Bass",
+  "Harmonic Rate", "Bar Restatement", "Cell Length", "Rest Amount",
+  "Register Arc", "Land On Tonic", "Final Tail", "Final Lift"
+};
+static const char* const orpBankNames[4] = { "PATTERN", "CELLS", "COMPOSE",
+                                             "FORM" };
+static const char* const orpBankLong[4] = { "Pattern", "Cells", "Compose",
+                                            "Form" };
+// the base row: four PATTERN shortcuts, then four CELLS ones - the operad has
+// no style knobs of its own, so GENRE/MOOD/SURP stay on the chain engines
+static const uint8_t orpBaseMap[8] = { 0, 1, 2, 3, 8, 9, 10, 11 };
+
+static const uint8_t mrkMax[32] = {
+  5, 100, 50, 4, 2, 2, 100, 100,      // CASCADE: levels, density, gamma,
+                                      // barrier, multipliers, clock, ghost,
+                                      // rest
+  4, 6, 3, 2, 2, 3, 4, 3,             // REGISTER
+  2, 0, 0, 0, 0, 0, 0, 0,             // HARMONY (QUAL + mirrors)
+  3, 4, 3, 3, 1, 1, 1, 2              // FORM
+};
+static const uint8_t mrkMir[32] = {
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 5, 9, 10, 6, 7, 8, 1,
+  0, 0, 0, 0, 0, 0, 0, 0
+};
+static const char* const mrkNames[32] = {
+  "MSM Levels", "Density", "Renewal", "Barrier",
+  "Multipliers", "MSM Clock", "Ghost Bias", "Rest Amount",
+  "Octave Offset", "Leap Limit", "Register Spread", "Voicing Shape",
+  "Voicing Size", "Inversion", "Octave Ceiling", "Intensity Spread",
+  "Quality Source", "Genre", "Mood", "Tension", "Complexity", "Era",
+  "Surprise", "Key",
+  "Harmonic Rate", "Bar Restatement", "Cell Length", "Register Arc",
+  "Land On Tonic", "Hold Last Chord", "Final Fill", "Final Motif"
+};
+static const char* const mrkBankNames[4] = { "CASCADE", "REGISTER", "HARMONY",
+                                             "FORM" };
+static const char* const mrkBankLong[4] = { "Cascade", "Register", "Harmony",
+                                            "Form" };
+static const uint8_t mrkBaseMap[8] = { 0, 1, 2, 24, 17, 18, 19, 22 };
+
+// mirrors: 1 KEY, 2 SCALE, 3 FSCALE, 4 MOTION, 5 GENRE, 6 CPX, 7 ERA,
+// 8 SURP, 9 MOOD, 10 TENS
+bool k4ToolBanks(uint8_t tool) { return tool >= 1 && tool <= 3; }
+
+uint8_t k4Set(uint8_t tool, uint8_t i) {
+  if (!k4ToolBanks(tool) || i >= K4_SET_SLOTS) return 0;
+  if (tool == 1) return sXen[i];
+  if (tool == 2) return sOrp[i];
+  return sMrk[i];
+}
+
+uint8_t k4SetMirror(uint8_t tool, uint8_t i) {
+  if (!k4ToolBanks(tool) || i >= K4_SET_SLOTS) return 0;
+  if (tool == 1) return xenMir[i];
+  if (tool == 2) return orpMir[i];
+  return mrkMir[i];
+}
+
+void k4SetAdjust(uint8_t tool, uint8_t i, int16_t counts) {
+  if (!k4ToolBanks(tool) || i >= K4_SET_SLOTS || counts == 0) return;
+  if (k4SetMirror(tool, i)) return;
+  uint8_t mx = (tool == 1) ? xenMax[i] : (tool == 2 ? orpMax[i] : mrkMax[i]);
+  if (mx == 0) return;
+  uint8_t *mem = (tool == 1) ? sXen : (tool == 2 ? sOrp : sMrk);
+  int v = (int)mem[i] + (counts > 0 ? 1 : -1);
+  if (mx >= 100) {
+    if (v < 0) v = 0;
+    if (v > (int)mx) v = (int)mx;
+  } else {
+    if (v < 0) v = (int)mx;
+    if (v > (int)mx) v = 0;
+  }
+  mem[i] = (uint8_t)v;
+}
+
+const char* k4SetName(uint8_t tool, uint8_t i) {
+  if (!k4ToolBanks(tool) || i >= K4_SET_SLOTS) return "--";
+  if (tool == 1) return xenNames[i];
+  if (tool == 2) return orpNames[i];
+  return mrkNames[i];
+}
+
+uint8_t k4SetBaseSlot(uint8_t tool, uint8_t i) {
+  if (!k4ToolBanks(tool) || i >= 8) return 0;
+  if (tool == 1) return xenBaseMap[i];
+  if (tool == 2) return orpBaseMap[i];
+  return mrkBaseMap[i];
+}
+
+const char* k4SetBankNameAt(uint8_t tool, uint8_t b) {
+  if (!k4ToolBanks(tool)) return k4TonaBankNameAt(b);
+  b &= 3;
+  if (tool == 1) return xenBankNames[b];
+  if (tool == 2) return orpBankNames[b];
+  return mrkBankNames[b];
+}
+
+const char* k4SetBankLongAt(uint8_t tool, uint8_t b) {
+  if (!k4ToolBanks(tool)) return tonaBankLong[b & 3];
+  b &= 3;
+  if (tool == 1) return xenBankLong[b];
+  if (tool == 2) return orpBankLong[b];
+  return mrkBankLong[b];
+}
+
+const char* k4SetBankName(uint8_t tool) {
+  return k4SetBankNameAt(tool, sTonaBank);
+}
+const char* k4SetBankLong(uint8_t tool) {
+  return k4SetBankLongAt(tool, sTonaBank);
+}
+
+// --- per-tool value columns ------------------------------------------------
+static const char* orpLabel(uint8_t i) {
+  static char b[8];
+  uint8_t v = sOrp[i];
+  switch (i) {
+    case 0:
+    case 1:
+    case 9:
+    case 10:
+    case 30: snprintf(b, sizeof(b), "%u", (unsigned)v); return b;
+    case 2: snprintf(b, sizeof(b), "%u", (unsigned)(v + 2)); return b;  // 2..4
+    case 3: { static const char* const n[4] = { "EVEN", "DOT", "SWING",
+                                                 "SPARSE" };
+              return n[v & 3]; }
+    case 4:
+    case 19:
+    case 23: return v ? "ON" : "OFF";
+    case 5: { static const char* const n[4] = { "NONE", "AS-IS", "x2",
+                                                 "x3" };
+              return n[v & 3]; }
+    case 6: { static const char* const n[3] = { "x1", "x2", "x3" };
+              return n[v % 3]; }
+    case 7: { static const char* const n[3] = { "PART", "FULL DN",
+                                                 "FULL UP" };
+              return n[v % 3]; }
+    case 8: { static const char* const n[4] = { "TURN", "WALK", "LEAP",
+                                                 "PEDAL" };
+              return n[v & 3]; }
+    case 11: { static const char* const n[4] = { "UP", "DOWN", "ZIG",
+                                                 "ARCH" };
+               return n[v & 3]; }
+    case 12: { static const char* const n[4] = { "OFF", "2ND", "TRIT",
+                                                 "BOTH" };
+               return n[v & 3]; }
+    case 13: { static const char* const n[3] = { "CLOSE", "OPEN", "WIDE" };
+               return n[v % 3]; }
+    case 21: return v ? "TOP" : "ALL";
+    case 22: { static const char* const n[3] = { "ALL", "ODD", "EVEN" };
+               return n[v % 3]; }
+    case 24: snprintf(b, sizeof(b), "%u", (unsigned)(v + 1)); return b;
+    case 25: { static const char* const n[5] = { "FREE", "AABB", "ABAB",
+                                                 "ABAC", "AABA" };
+               return n[v % 5]; }
+    case 26: snprintf(b, sizeof(b), "%uB", (unsigned)(v + 1)); return b;
+    case 27: snprintf(b, sizeof(b), "%u%%", (unsigned)v); return b;
+    case 28: { static const char* const n[4] = { "FLAT", "CLIMB", "FALL",
+                                                 "ARCH" };
+               return n[v & 3]; }
+    case 29: return v ? "TONIC" : "OFF";
+    case 31: return v ? "LIFT" : "OFF";
+    default: return "--";             // an idle slot reads as idle
+  }
+}
+
+static const char* mrkLabel(uint8_t i) {
+  static char b[8];
+  uint8_t v = sMrk[i];
+  switch (i) {
+    case 0: snprintf(b, sizeof(b), "%u", (unsigned)(v + 1)); return b;
+    case 1:
+    case 6:
+    case 7: snprintf(b, sizeof(b), "%u%%", (unsigned)v); return b;
+    case 2: snprintf(b, sizeof(b), "%u%%", (unsigned)(v + 1)); return b;
+    case 3: { static const char* const n[5] = { "1.5", "2", "2.5", "3", "4" };
+              return n[v % 5]; }
+    case 4: { static const char* const n[3] = { "BINOM", "WIDE", "NARROW" };
+              return n[v % 3]; }
+    case 5: { static const char* const n[3] = { "STEP", "BEAT", "BAR" };
+              return n[v % 3]; }
+    case 8: snprintf(b, sizeof(b), "%+d", (int)v - 2); return b;
+    case 9: if (v == 0) return "FREE";
+            snprintf(b, sizeof(b), "%u", (unsigned)v); return b;
+    case 10: snprintf(b, sizeof(b), "%uoct", (unsigned)v); return b;
+    case 11: { static const char* const n[3] = { "CLOSE", "OPEN", "DROP" };
+               return n[v % 3]; }
+    case 12: { static const char* const n[3] = { "TRIAD", "7TH", "9TH" };
+               return n[v % 3]; }
+    case 13: { static const char* const n[4] = { "NAT", "1ST", "2ND", "3RD" };
+               return n[v & 3]; }
+    case 14: snprintf(b, sizeof(b), "%uoct", (unsigned)(4 + (v % 5))); return b;
+    case 15: snprintf(b, sizeof(b), "%uoct", (unsigned)(v & 3)); return b;
+    case 16: { static const char* const n[3] = { "GENRE", "DIAT", "FLIP" };
+               return n[v % 3]; }
+    case 24: snprintf(b, sizeof(b), "%u", (unsigned)(v + 1)); return b;
+    case 25: { static const char* const n[5] = { "FREE", "AABB", "ABAB",
+                                                 "ABAC", "AABA" };
+               return n[v % 5]; }
+    case 26: snprintf(b, sizeof(b), "%uB", (unsigned)(v + 1)); return b;
+    case 27: { static const char* const n[4] = { "FLAT", "CLIMB", "FALL",
+                                                 "ARCH" };
+               return n[v & 3]; }
+    case 28: return v ? "TONIC" : "OFF";
+    case 29: return v ? "HOLD" : "OFF";
+    case 30: return v ? "ON" : "OFF";
+    case 31: { static const char* const n[3] = { "OFF", "REPLAY", "INVERT" };
+               return n[v % 3]; }
+    default: return "";
+  }
+}
+
+const char* k4SetLabel(uint8_t tool, uint8_t i) {
+  static char b[8];
+  if (!k4ToolBanks(tool) || i >= K4_SET_SLOTS) return "--";
+  switch (k4SetMirror(tool, i)) {        // a mirror reads the live control
+    case 1: return keyRootName();
+    case 2: return keyScaleName();
+    case 3: return chordFScale() ? "ON" : "OFF";
+    case 4: snprintf(b, sizeof(b), "%u", (unsigned)k4Knob(2)); return b;
+    case 5: return k4GenreName();
+    case 6: snprintf(b, sizeof(b), "%u", (unsigned)k4Knob(4)); return b;
+    case 7: snprintf(b, sizeof(b), "%u", (unsigned)k4Knob(5)); return b;
+    case 8: snprintf(b, sizeof(b), "%u", (unsigned)k4Knob(6)); return b;
+    case 9: return k4MoodName();
+    case 10: snprintf(b, sizeof(b), "%u", (unsigned)k4Knob(1)); return b;
+    default: break;
+  }
+  if (tool == 1) return xenLabel(i);
+  if (tool == 2) return orpLabel(i);
+  return mrkLabel(i);
+}
+
 bool k4LeadToggle()  { sLead = !sLead; k4Refresh(); return sLead; }
 bool k4Lead()        { return sLead; }
 void k4HoldSet(bool on) { sHold = on; }
@@ -1378,7 +1836,7 @@ static void focusAdvance() {
 }
 
 int k4KeyCommitted() {
-  if (!sWrite || sHold) return 1;           // audition only
+  if (k4StepAudition() || sHold) return 1;  // AUDITION only, never lands
   if (k4Locked(sFocus)) return -1;          // locked: nothing lands
   const uint8_t *nt = chordNotes();
   uint8_t n = chordCount();
@@ -1481,12 +1939,638 @@ static void applyModulation(int L) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// TOOL (M1 menu ENC7): who writes the pattern
+// ---------------------------------------------------------------------------
+// PROGRESSION (0) is the genre chain in k4ApplyBody below.  The other three
+// are alternate engines over the SAME framework (current KEY + SCALE) and the
+// same write path, so locks, the undo slot, F1 and the M2 pages behave exactly
+// as they do for the chain.  Each one owns the M2 composition row (its own
+// eight knobs, ENC_KEY4_XEN/_ORP/_MRK) and keeps the four banks on F1..F4:
+//   XENAKIS      pitch classes come from a modulo sieve (two residue classes
+//                over the twelve) whose family, phase length, octave rule and
+//                quality source sit on its row; the register jumps with the
+//                sieve's phase, so the sieve shapes more than the roots
+//   OPERADS      the operad of multi-patterns (Giraudo, arXiv:2104.12432):
+//                DEPTH rules grafted m := m o_i r into V voices, every beat's
+//                degrees spelling the chord it writes (see opdBody below)
+//   MARKOV       a binomial cascade over the bar (a step's level = how many of
+//                its DEPTH bits are the loud half) decides which steps sound
+//                and in which octave; DENS and REG sit on its row, and the
+//                chain still picks the chords
+
+// OPERADS pad layout: SHAPE lays the stack out (0 open = the top voice an
+// octave up, the shape this engine always had; 1 close = the plain stack;
+// 2 drop-2 = the second voice from the top down), INV rotates the bass seat,
+// SPREAD lifts everything above the bass by N octaves.  A move that would
+// leave 0..127 is skipped, so a high pad keeps its voicing instead of folding.
+static void noteSort(uint8_t *nt, uint8_t n) {
+  for (uint8_t i = 1; i < n; i++) {
+    uint8_t k = nt[i];
+    int j = (int)i - 1;
+    while (j >= 0 && nt[j] > k) { nt[j + 1] = nt[j]; j--; }
+    nt[j + 1] = k;
+  }
+}
+
+static void padShape(uint8_t *nt, uint8_t n, uint8_t shape, uint8_t inv,
+                     uint8_t spread) {
+  if (n < 2) return;
+  if (shape == 0) {                       // open: the top voice up an octave
+    if (nt[n - 1] + 12 <= 127) nt[n - 1] = (uint8_t)(nt[n - 1] + 12);
+  } else if (shape == 2 && n >= 3) {      // drop-2
+    if (nt[n - 2] >= 12) nt[n - 2] = (uint8_t)(nt[n - 2] - 12);
+  }
+  noteSort(nt, n);
+  for (uint8_t v = 0; v < (uint8_t)(inv % n); v++) {   // INV: bass climbs
+    uint8_t low = nt[0];
+    if (low + 12 > 127) break;
+    for (uint8_t i = 0; i + 1 < n; i++) nt[i] = nt[i + 1];
+    nt[n - 1] = (uint8_t)(low + 12);
+    noteSort(nt, n);
+  }
+  if (spread) {                           // SPREAD: open the stack up
+    bool fits = true;
+    for (uint8_t i = 1; i < n; i++)
+      if (nt[i] + 12 * spread > 127) fits = false;
+    if (fits)
+      for (uint8_t i = 1; i < n; i++)
+        nt[i] = (uint8_t)(nt[i] + 12 * spread);
+    noteSort(nt, n);
+  }
+}
+
+// MSM draws: a unit-interval number from the pattern seed, so the same seed
+// replays the same score with no state beyond the multipliers themselves
+static float msmUnit(uint32_t a, uint32_t b, uint32_t c) {
+  uint32_t h = hash32(a ^ (b * 0x9E3779B9u) ^ (c * 0x85EBCA6Bu));
+  return (float)(h >> 8) / 16777216.0f;
+}
+
+// add one voice to a pad: kept sorted, deduped, never past CHORD_N or 127
+static uint8_t padAdd(uint8_t *nt, uint8_t n, uint8_t note) {
+  if (n >= 8 || note > 127) return n;
+  for (uint8_t i = 0; i < n; i++) if (nt[i] == note) return n;
+  nt[n++] = note;
+  noteSort(nt, n);
+  return n;
+}
+
+// bar restatement (the AABB/ABAB/ABAC/AABA maps the chain uses) at CELL-bar
+// granularity: a bar whose letter already played replays the bar that carried
+// it.  The alternate engines' FORM banks share it.
+static void barRestate(uint8_t rep, uint8_t cell, int L) {
+  if (!rep || L < 32) return;
+  static const char *const pm[5] = { "", "AABB", "ABAB", "ABAC", "AABA" };
+  const char *map = pm[rep % 5];
+  int nb = L / 16;
+  if (nb > 4) nb = 4;
+  if (cell < 1) cell = 1;
+  int nblk = nb / cell;
+  if (nblk < 1) nblk = 1;
+  int8_t srcBlk[4] = { -1, -1, -1, -1 };
+  for (int b = 1; b < nblk; b++)
+    for (int i = 0; i < b; i++)
+      if (map[i & 3] == map[b & 3]) { srcBlk[b] = (int8_t)i; break; }
+  for (int b = 0; b < nblk; b++) {
+    if (srcBlk[b] < 0) continue;
+    for (int bar = b * cell; bar < (b + 1) * cell && bar < nb; bar++) {
+      int srcBar = srcBlk[b] * cell + (bar - b * cell);
+      if (srcBar >= nb) break;
+      for (int s = 0; s < 16; s++) {
+        int dst = bar * 16 + s, src = srcBar * 16 + s;
+        if (dst >= L || src >= L) break;
+        if (k4Locked((uint8_t)dst)) continue;
+        uint8_t n = 0;
+        const uint8_t *nt = stepChordAt((uint8_t)src, &n);
+        if (!nt || n == 0) continue;
+        stepChordWrite((uint8_t)dst, nt, n);
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// OPERADS: the operad of multi-patterns (Giraudo, arXiv:2104.12432)
+// ---------------------------------------------------------------------------
+// The tool is the algebra itself, not an analogy to it.  A multi-pattern is V
+// voices (rows) over one rhythm word; a graft m := m o_i r draws a rule r and
+// composes it into beat i, which (a) adds beat i's degree to every degree of
+// the rule (the degree operad DP) and (b) puts the rule's whole word where the
+// i-th beat was (the rhythm operad RP).  Each beat's V degrees then become the
+// chord written to that step, so the harmony is what the composition says it
+// is rather than a chord symbol chosen afterwards, and the phrase is the tree
+// of rules the operad built.  Operads.h holds the law; this file draws the
+// rules and reads the beats out onto the pattern.
+//
+// Slot map (sOrp, four banks of eight):
+//   PATTERN  VOICES DEPTH ARITY RHYTHM MIRROR STRETCH DEGMULT ALGO
+//   CELLS    SET STEP SPAN DIR COLOUR VOICE -- --
+//   COMPOSE  [KEY] [SCALE] [FSCALE] RULEMIR -- MELODY GRAFT DOUBL
+//   FORM     RATE REPEAT CELL REST ARC LAST TAIL LIFT
+// Bracketed slots mirror a control that lives elsewhere and forward the turn.
+// The idle slots are idle on purpose: MOTION and TENS only steer the Viterbi
+// chain, which this engine never asks, and ORDER is gone - ALGO carries the
+// order as its second and third state, so there is no knob for an order that
+// only exists in one mode.
+//
+// Three knobs still only bite in one mode, and both the banks and the manual
+// say which: ALGO shapes the DEPTH rounds (no rounds at DEPTH 0), MELODY and
+// COLOUR need VOICES 2 or more (one voice has no row and no interval to
+// choose between), and STRETCH needs rests, which EVEN's one-cell beats do not
+// have.  REPEAT/CELL need a pattern of two bars or more, and TAIL needs steps
+// left after the last chord, so it only bites under RATE > 1 or a REST amount.
+
+static opd::Multi sMp;      // the phrase being built (RAM)
+static opd::Multi sRule;    // the rule being grafted
+
+// a degree's note in octave `oct`: the framework's own scale steps, so the
+// phrase moves in the key's scale and never in raw semitones
+static int opdNote(int deg, int oct) {
+  int o = deg / 7, step = deg % 7;
+  if (step < 0) { step += 7; o--; }
+  int note = 12 * oct + 24 + (int)sFw[step] + 12 * o;
+  while (note > 127) note -= 12;
+  while (note < 0) note += 12;
+  return note;
+}
+
+// one beat -> the chord its V degrees spell (unisons collapse, not double)
+static uint8_t opdChord(const opd::Multi &m, uint8_t beat, int oct,
+                        uint8_t *notes, bool doub) {
+  uint8_t n = 0;
+  for (uint8_t v = 0; v < m.voices && n < 8; v++) {
+    int note = opdNote((int)m.deg[v][beat], oct);
+    bool have = false;
+    for (uint8_t i = 0; i < n; i++) if ((int)notes[i] == note) have = true;
+    if (!have) notes[n++] = (uint8_t)note;
+  }
+  noteSort(notes, n);
+  if (doub && n && n < 8) {                  // DOUBL: the bass an octave up
+    int note = (int)notes[0] + 12;
+    if (note <= 127) {
+      bool have = false;
+      for (uint8_t i = 0; i < n; i++) if ((int)notes[i] == note) have = true;
+      if (!have) { notes[n++] = (uint8_t)note; noteSort(notes, n); }
+    }
+  }
+  return n;
+}
+
+// the engine: compose rules into the unit, then read the beats onto the steps
+static int opdBody(int L) {
+  // the knobs, in the operad's terms (Operads.h holds the law)
+  opd::Params p;
+  p.voices  = (uint8_t)((sOrp[0] & 3) + 1);
+  p.nest    = (uint8_t)(sOrp[1] % 6);
+  p.arity   = (uint8_t)(sOrp[2] + 2);        // 2..4 beats
+  p.fam     = sOrp[3] & 3;
+  p.mirror  = (sOrp[4] & 1) != 0;
+  p.beta    = sOrp[5] & 3;
+  p.alpha   = (uint8_t)((sOrp[6] % 3) + 1);
+  uint8_t algo = (uint8_t)(sOrp[7] % 3);   // PART / FULL down / FULL up
+  p.full    = algo != 0;
+  p.set     = sOrp[8] & 3;
+  p.stepMax = (uint8_t)((sOrp[9] % 7) + 1);
+  p.span    = (uint8_t)((sOrp[10] % 12) + 1);
+  p.dir     = sOrp[11] & 3;
+  p.colour  = sOrp[12] & 3;
+  p.vox     = sOrp[13] % 3;
+  p.ruleMir = (sOrp[19] & 1) != 0;
+  p.orderUp = algo == 2;
+  p.melody  = sOrp[21] & 1;
+  p.graft   = sOrp[22] % 3;
+  bool    doub  = (sOrp[23] & 1) != 0;
+  uint8_t rate  = (uint8_t)(sOrp[24] + 1);
+  uint8_t restP = sOrp[27];
+  uint8_t arc   = sOrp[28] & 3;
+  uint8_t lastT = sOrp[29] & 1;
+  uint8_t tail  = (uint8_t)(sOrp[30] % 5);
+  uint8_t lift  = sOrp[31] & 1;
+
+  // the phrase's word covers the pattern one cell per step, so the pattern's
+  // length decides how many chords it carries and the rhythm family how many
+  // steps each one lasts (a short phrase stretched over 64 steps was the old
+  // behaviour: two chords and no movement)
+  opd::build(sMp, sRule, p, (uint16_t)L, sSeed);
+
+  int written = 0;
+  int lastPos = -1, lastN = 0;
+  uint8_t lastNotes[8];
+  int holdN = 0;
+  uint8_t holdNotes[8];
+  int qtr = L / 4;
+  if (qtr < 1) qtr = 1;
+  for (int st = 0; st < L; st++) {
+    if (k4Locked((uint8_t)st)) continue;
+    if (rate > 1 && (st % rate) != 0 && holdN) {   // RATE holds the chord
+      if (stepChordWrite((uint8_t)st, holdNotes, holdN) >= 0) written++;
+      continue;
+    }
+    int cell = st;
+    if (cell >= (int)sMp.cells) cell = (int)sMp.cells - 1;   // the word ended
+    int beat = opd::beatOfCell(sMp, cell);
+    if (beat < 0) continue;                        // the word's lead-in rest
+    if (restP &&
+        (hash32(sSeed ^ ((uint32_t)st << 5) ^ 0x51ED270Bu) % 100u) < restP)
+      continue;
+    int oct = (int)keyOctave();
+    if (arc == 1 && st >= L / 2) oct++;            // CLIMB
+    else if (arc == 2 && st >= L / 2) oct--;       // FALL
+    else if (arc == 3 && st >= L / 2 && st < L / 2 + qtr) oct++;  // ARCH
+    uint8_t notes[8];
+    uint8_t n = opdChord(sMp, (uint8_t)beat, oct, notes, doub);
+    if (!n) continue;
+    if (stepChordWrite((uint8_t)st, notes, n) < 0) continue;
+    written++;
+    holdN = n;
+    for (uint8_t i = 0; i < n; i++) holdNotes[i] = notes[i];
+    lastPos = st;
+    lastN = n;
+    for (uint8_t i = 0; i < n; i++) lastNotes[i] = notes[i];
+  }
+  // FORM: the bar map, the tonic landing, then the tail / lift
+  barRestate(sOrp[25] % 5, (uint8_t)(sOrp[26] + 1), L);
+  if (lastT && L > 0) {
+    opd::Multi ton;                    // the tonic in this voicing
+    opd::rule(ton, p, 1, 0);
+    uint8_t out[8];
+    uint8_t n = opdChord(ton, 0, (int)keyOctave(), out, doub);
+    if (n && !k4Locked((uint8_t)(L - 1)))
+      stepChordWrite((uint8_t)(L - 1), out, n);
+  }
+  if (lastPos >= 0 && lastN) {
+    if (lift) {                        // LIFT: the final chord an octave up
+      bool fits = true;
+      for (uint8_t i = 0; i < lastN; i++)
+        if (lastNotes[i] + 12 > 127) fits = false;
+      if (fits)
+        for (uint8_t i = 0; i < lastN; i++)
+          lastNotes[i] = (uint8_t)(lastNotes[i] + 12);
+    }
+    int endSt = lastPos + 1 + tail * 16;          // TAIL: hold it longer
+    if (endSt > L) endSt = L;
+    for (int st = lastPos + 1; st < endSt; st++) {
+      if (k4Locked((uint8_t)st)) continue;
+      stepChordWrite((uint8_t)st, lastNotes, lastN);
+    }
+  }
+  return written;
+}
+
+static int k4ToolBody(int L) {
+  int written = 0;
+  buildFw();
+  if (sTool == 1) {                        // XENAKIS: modulo sieve
+    // its own four banks (SIEVE / REGISTER / HARMONY / FORM); the base row
+    // reads eight of these slots, so both rows are the same parameters
+    uint8_t fam    = sXen[0] & 3;                 // SIEVE family template
+    uint8_t phaseN = (uint8_t)(sXen[1] + 1);      // steps per phase
+    uint8_t pStep  = (uint8_t)(sXen[2] % 3 + 1);  // phase advance x1..x3
+    uint8_t classes = (uint8_t)(sXen[3] % 3 + 1); // conditions ANDed
+    static const uint8_t famM1[4] = { 4, 4, 3, 4 };
+    static const uint8_t famM2[4] = { 3, 5, 5, 0 };
+    static const uint8_t modN[4]  = { 3, 5, 7, 11 };
+    uint8_t mod3 = modN[sXen[4] & 3];             // third condition's modulus
+    uint8_t m1 = famM1[fam];
+    uint8_t m2 = famM2[fam] ? famM2[fam] : mod3;  // the single sieve takes it
+    uint8_t shift = (uint8_t)(sXen[5] % 12);      // rotate the whole sieve
+    bool    invert = (sXen[6] & 1) != 0;          // COMPLEMENT: play the holes
+    uint8_t reset = (uint8_t)(sXen[7] % 3);       // PAT / BAR / BEAT
+    uint8_t octR  = sXen[8] & 3;                  // ALT / UP / DOWN / OFF
+    int     octOff = (int)(sXen[9] & 7) - 2;      // -2..+2 octaves
+    uint8_t leap  = (uint8_t)(sXen[10] % 7);      // 0 = free
+    uint8_t spread = sXen[11] & 3;
+    uint8_t shape = sXen[12] % 3;                 // CLOSE / OPEN / DROP
+    uint8_t size  = sXen[13] % 3;                 // TRIAD / 7TH / 9TH
+    uint8_t inv   = sXen[14] & 3;
+    uint8_t ceilOct = (uint8_t)(4 + (sXen[15] % 5));
+    uint8_t qsrc  = sXen[16] % 3;                 // GENRE / DIAT / FLIP
+    uint8_t rate  = (uint8_t)(sXen[24] + 1);      // steps per chord
+    uint8_t restP = sXen[27];
+    uint8_t arc   = sXen[28] & 3;
+    uint8_t climax = sXen[29] & 3;
+    uint8_t psh = (shape == 0) ? 1 : (shape == 1 ? 0 : 2);  // padShape layout
+    uint8_t prevPc = sFw[0];
+    uint8_t prevDeg = 0;
+    uint8_t lastN = 0, lastNotes[8];
+    int qtr = L / 4;
+    if (qtr < 1) qtr = 1;
+    int peak = (int)(climax + 1) * qtr;
+    for (uint8_t st = 0; st < (uint8_t)L; st++) {
+      if (k4Locked(st)) {                  // a kept chord carries the chain
+        uint8_t ln = 0, lr = 0, lq = 0;
+        const uint8_t *lnt = stepChordAt(st, &ln);
+        if (lnt && ln) {
+          prevDeg = decodeChord(lnt, ln, &lr, &lq);
+          prevPc = lr;
+          for (uint8_t i = 0; i < ln && i < 8; i++) lastNotes[i] = lnt[i];
+          lastN = ln > 8 ? 8 : ln;
+        }
+        continue;
+      }
+      // RATE: the sieve picks a new chord every N steps and the steps between
+      // keep the chord already sounding - the harmony stops following the grid
+      if (rate > 1 && (st % rate) != 0 && lastN) {
+        if (stepChordWrite(st, lastNotes, lastN) >= 0) written++;
+        continue;
+      }
+      // REST: the form's silence draw (seeded, so M3 and F1 differ)
+      if (restP &&
+          (hash32(sSeed ^ ((uint32_t)st << 8) ^ 0x5A5A5A5Au) % 100u) < restP)
+        continue;
+      // the phase: RESET says where its clock starts
+      uint8_t base = st;
+      if (reset == 1) base = (uint8_t)(st % 16);
+      else if (reset == 2) base = (uint8_t)(st % 4);
+      uint8_t blk = (uint8_t)(base / phaseN);
+      uint8_t ph = (uint8_t)((blk * pStep) & 3);
+      uint8_t o1 = (uint8_t)(ph % m1);
+      uint8_t o2 = (uint8_t)((ph + 1) % m2);
+      uint8_t o3 = (uint8_t)((ph + 2) % mod3);
+      uint8_t best = 255;
+      int bd = 99;
+      for (uint8_t pc = 0; pc < 12; pc++) {
+        uint8_t cpc = (uint8_t)((pc + shift) % 12);  // SHIFT: the sieve's own
+        bool pass = (cpc % m1) != o1;                // transposition
+        if (classes >= 2) pass = pass && (cpc % m2) != o2;
+        if (classes >= 3) pass = pass && (cpc % mod3) != o3;
+        if (invert) pass = !pass;
+        if (!pass) continue;
+        int d = circDist(pc, prevPc);
+        if (d < bd) { bd = d; best = pc; }
+      }
+      if (best == 255) { best = sFw[0]; bd = circDist(best, prevPc); }
+      // LEAP: a root that would jump further than the limit is a rest, so the
+      // sieve thins out exactly where it would leap
+      if (leap && bd > (int)leap) continue;
+      uint8_t q = CHORD_Q_MAJ, ext = 0, inv0 = 0, sd = 255;
+      if (qsrc == 1) {                     // the framework's own triad
+        q = fwQuality(fwDeg(best));
+      } else if (qsrc == 2) {              // major / minor by the phase
+        q = (ph & 1) ? CHORD_Q_MIN : CHORD_Q_MAJ;
+      } else {
+        deriveProposal(prevDeg, best, prevPc, &q, &ext, &inv0, st, &sd);
+      }
+      if (size == 1) ext = CHORD_EXT_m7;                    // one size for
+      else if (size == 2) ext = CHORD_EXT_m7 | CHORD_EXT_9; // the whole sieve
+      int oct = (int)keyOctave() + octOff;
+      if (octR == 0) { if (ph & 1) oct++; }   // every other phase jumps
+      else if (octR == 1) oct++;
+      else if (octR == 2) oct--;
+      if (arc == 1) { if ((int)st >= peak) oct++; }                 // CLIMB
+      else if (arc == 2) { if ((int)st >= peak) oct--; }            // FALL
+      else if (arc == 3 && (int)st >= peak &&                       // ARCH
+               (int)st < peak + qtr) oct++;
+      int root = 12 * oct + 24 + (int)best;
+      while (root > 12 * (int)ceilOct + 24) root -= 12;  // CEILING
+      while (root > 127) root -= 12;
+      while (root < 0) root += 12;
+      uint8_t notes[8];
+      uint8_t n = chordBuild((uint8_t)root, q, ext, (uint8_t)(inv ? inv : inv0),
+                             notes);
+      if (n == 0) continue;
+      padShape(notes, n, psh, 0, spread);   // SHAPE / REGISTER SPREAD
+      if (stepChordWrite(st, notes, n) < 0) continue;
+      written++;
+      for (uint8_t i = 0; i < n && i < 8; i++) lastNotes[i] = notes[i];
+      lastN = n;
+      prevPc = best;
+      prevDeg = fwDeg(best);
+    }
+    // FORM: bar restatement at CELL-bar granularity, then the held final bar
+    // and the tonic landing (LAST wins, so the cadence is what is heard)
+    uint8_t rep = sXen[25] % 5;
+    if (rep && L >= 32) {
+      static const char *const pm[5] = { "", "AABB", "ABAB", "ABAC", "AABA" };
+      const char *map = pm[rep];
+      uint8_t cell = (uint8_t)(sXen[26] + 1);
+      int nb = L / 16;
+      if (nb > 4) nb = 4;
+      int nblk = nb / cell;
+      if (nblk < 1) nblk = 1;
+      int8_t srcBlk[4] = { -1, -1, -1, -1 };
+      for (int b = 1; b < nblk; b++)
+        for (int i = 0; i < b; i++)
+          if (map[i & 3] == map[b & 3]) { srcBlk[b] = (int8_t)i; break; }
+      for (int b = 0; b < nblk; b++) {
+        if (srcBlk[b] < 0) continue;
+        for (int bar = b * cell; bar < (b + 1) * cell && bar < nb; bar++) {
+          int srcBar = srcBlk[b] * cell + (bar - b * cell);
+          if (srcBar >= nb) break;
+          for (int s = 0; s < 16; s++) {
+            int dst = bar * 16 + s, src = srcBar * 16 + s;
+            if (dst >= L || src >= L) break;
+            if (k4Locked((uint8_t)dst)) continue;
+            uint8_t n = 0;
+            const uint8_t *nt = stepChordAt((uint8_t)src, &n);
+            if (!nt || n == 0) continue;
+            stepChordWrite((uint8_t)dst, nt, n);
+          }
+        }
+      }
+    }
+    if (sXen[31] && L > 0) {               // END: the final bar carries one
+      int lb = (L - 1) / 16;
+      uint8_t n = 0;
+      const uint8_t *nt = stepChordAt((uint8_t)(lb * 16), &n);
+      if (nt && n)
+        for (int s = 0; s < 16 && lb * 16 + s < L; s++) {
+          int dst = lb * 16 + s;
+          if (k4Locked((uint8_t)dst)) continue;
+          stepChordWrite((uint8_t)dst, nt, n);
+        }
+    }
+    if (sXen[30] && L > 0) {               // LAST: the pattern lands on I
+      uint8_t n = 0;
+      const uint8_t *nt = stepChordAt((uint8_t)(L - 1), &n);
+      if (nt && n) {
+        uint8_t r = 0, qq = CHORD_Q_MAJ;
+        decodeChord(nt, n, &r, &qq);
+        int root = 12 * ((int)keyOctave() + octOff) + 24 + (int)sFw[0];
+        while (root > 127) root -= 12;
+        while (root < 0) root += 12;
+        uint8_t out[8];
+        uint8_t m = chordBuild((uint8_t)root, qq, 0, 0, out);
+        if (m) {
+          padShape(out, m, psh, 0, spread);
+          stepChordWrite((uint8_t)(L - 1), out, m);
+        }
+      }
+    }
+    return written;
+  }
+  if (sTool == 2) return opdBody(L);   // OPERADS: the operad of multi-patterns
+  // MARKOV: a Markov-switching multifractal (MSM, Calvet-Fisher).  k
+  // multipliers each renew with gamma_i = 1-(1-gamma_1)^(b^i); their product
+  // is the step's intensity, and intensity is what plays the pattern - it
+  // gates which steps sound, spreads the register and picks the quality, so
+  // activity clusters across time scales the way a played performance does.
+  // Every draw comes from the pattern seed, so a seed replays the score
+  uint8_t kLv  = (uint8_t)(sMrk[0] + 1);   // 1..6 multipliers
+  uint8_t dens = sMrk[1];                  // how much of the pattern sounds
+  float   g1   = (float)(1 + sMrk[2]) / 100.0f;  // renewal of the fastest
+  static const float mrkBar[5] = { 1.5f, 2.0f, 2.5f, 3.0f, 4.0f };
+  float   bBar = mrkBar[sMrk[3] % 5];      // how much slower each level is
+  static const float mrkMul[3] = { 1.5f, 1.8f, 1.2f };
+  float   m0   = mrkMul[sMrk[4] % 3];      // multipliers are {m0, 2-m0}
+  uint8_t clock = sMrk[5] % 3;             // STEP / BEAT / BAR renewal
+  uint8_t bias = sMrk[6];                  // ghosts on a gated step
+  uint8_t restP = sMrk[7];
+  int     offs = (int)(sMrk[8] & 7) - 2;
+  uint8_t leap = (uint8_t)(sMrk[9] % 7);
+  uint8_t spread = sMrk[10] & 3;
+  uint8_t shape = sMrk[11] % 3;            // CLOSE / OPEN / DROP
+  uint8_t size = sMrk[12] % 3;
+  uint8_t inv = sMrk[13] & 3;
+  uint8_t ceilO = (uint8_t)(4 + (sMrk[14] % 5));
+  uint8_t ireg = sMrk[15] & 3;             // intensity -> register spread
+  uint8_t qsrc = sMrk[16] % 3;
+  uint8_t rate = (uint8_t)(sMrk[24] + 1);
+  uint8_t arc = sMrk[27] & 3;
+  uint8_t lastT = sMrk[28] & 1;
+  uint8_t hold = sMrk[29] & 1;
+  uint8_t fill = sMrk[30] & 1;
+  uint8_t motif = sMrk[31] % 3;
+  uint8_t psh = (shape == 0) ? 1 : (shape == 1 ? 0 : 2);
+  uint8_t prev = 0, prevBass = sFw[0], prevRoot = sFw[0], prevPc = sFw[0];
+  uint8_t prevQ = fwQuality(0);
+  uint8_t lastNotes[8], lastN = 0;
+  int qtr = L / 4;
+  if (qtr < 1) qtr = 1;
+  int peak = 2 * qtr;
+  // the MSM state: k unit-mean multipliers held across the pattern, plus bar
+  // 1's intensity contour so MOTIF can replay it at the end
+  uint8_t tickDiv = (clock == 0) ? 1 : (clock == 1 ? 4 : 16);
+  float mlo = 2.0f - m0, mhi = m0;
+  // geometric bounds: the multipliers are multiplicative, so intensity is
+  // normalised in the log domain and a typical step lands at 0.5 (a linear
+  // normalisation would sit the mean near 0.2 and starve the density gate)
+  float llo = 0.0f, lhi = 0.0f;
+  for (uint8_t i = 0; i < kLv; i++) { llo += logf(mlo); lhi += logf(mhi); }
+  float mult[6];
+  for (uint8_t i = 0; i < kLv; i++)
+    mult[i] = (msmUnit(sSeed, (uint32_t)(i + 1) * 3u, 0u) < 0.5f) ? mhi : mlo;
+  float uBar1[16];
+  for (uint8_t i = 0; i < 16; i++) uBar1[i] = 0.5f;
+  uint32_t lastTick = 0xFFFFFFFFu;
+  float u = 0.5f;                          // this step's intensity, 0..1
+  for (uint8_t st = 0; st < (uint8_t)L; st++) {
+    if (k4Locked(st)) continue;
+    if (rate > 1 && (st % rate) != 0 && lastN) {   // RATE holds the chord
+      if (stepChordWrite(st, lastNotes, lastN) >= 0) written++;
+      continue;
+    }
+    uint32_t tick = (uint32_t)st / tickDiv;
+    if (tick != lastTick) {                 // advance the MSM one tick
+      lastTick = tick;
+      for (uint8_t i = 0; i < kLv; i++) {
+        float gi = 1.0f - powf(1.0f - g1, powf(bBar, (float)i));
+        if (msmUnit(sSeed ^ 0x2545F491u, (uint32_t)(i + 1) * 5u, tick) < gi)
+          mult[i] = (msmUnit(sSeed ^ 0xA5A5A5A5u, (uint32_t)(i + 1) * 11u,
+                             tick) < 0.5f)
+                  ? mhi : mlo;
+      }
+      float inten = 1.0f;
+      for (uint8_t i = 0; i < kLv; i++) inten *= mult[i];
+      u = (lhi > llo) ? (logf(inten) - llo) / (lhi - llo) : 0.5f;
+      if (u < 0.0f) u = 0.0f;
+      if (u > 1.0f) u = 1.0f;
+    }
+    bool lastBar = (st + 16 >= (uint8_t)L);
+    if (st < 16) uBar1[st] = u;
+    float uu = u;                          // the contour this bar plays
+    if (motif && lastBar && L >= 32)       // MOTIF: bar 1 replayed / inverted
+      uu = (motif == 2) ? 1.0f - uBar1[st % 16] : uBar1[st % 16];
+    float pS = (float)dens / 100.0f * (0.2f + 1.6f * uu);
+    if (pS > 1.0f) pS = 1.0f;
+    if (msmUnit(sSeed ^ 0x5BD1E995u, (uint32_t)st, 0x77u) >= pS) {
+      bool ghost = fill && lastBar;         // FILL: the ending stays dense
+      if (!ghost &&
+          (!bias || (hash32(sSeed ^ ((uint32_t)st << 6) ^ 0x3C3C3C3Cu) % 100u)
+                      >= bias))
+        continue;
+    }
+    if (restP &&
+        (hash32(sSeed ^ ((uint32_t)st << 9) ^ 0x69696969u) % 100u) < restP)
+      continue;
+    uint8_t pc = pickPc(prev, st, prevRoot, prevQ, 255, K4_PLAN_NONE);
+    if (pc > 11) continue;
+    if (leap && circDist(pc, prevPc) > leap) continue;
+    uint8_t q = CHORD_Q_MAJ, ext = 0, inv0 = 0, sd = 255;
+    if (qsrc == 1) q = fwQuality(fwDeg(pc));
+    else if (qsrc == 2) q = (uu > 0.5f) ? CHORD_Q_MAJ : CHORD_Q_MIN;
+    else deriveProposal(prev, pc, prevBass, &q, &ext, &inv0, st, &sd);
+    if (size == 1) ext = CHORD_EXT_m7;
+    else if (size == 2) ext = CHORD_EXT_m7 | CHORD_EXT_9;
+    int oct = (int)keyOctave() + offs;
+    if (ireg) {                            // intensity spreads the register
+      int osh = (int)(uu * (float)(2 * ireg + 1));
+      if (osh > 2 * (int)ireg) osh = 2 * ireg;
+      oct += osh - (int)ireg;
+    }
+    if (arc == 1 && (int)st >= peak) oct++;
+    else if (arc == 2 && (int)st >= peak) oct--;
+    else if (arc == 3 && (int)st >= peak && (int)st < peak + qtr) oct++;
+    int root = 12 * oct + 24 + (int)pc;
+    while (root > 12 * (int)ceilO + 24) root -= 12;
+    while (root > 127) root -= 12;
+    while (root < 0) root += 12;
+    uint8_t notes[8];
+    uint8_t n = chordBuild((uint8_t)root, q, ext, (uint8_t)(inv ? inv : inv0),
+                           notes);
+    if (n == 0) continue;
+    padShape(notes, n, psh, 0, spread);
+    if (stepChordWrite(st, notes, n) < 0) continue;
+    written++;
+    for (uint8_t i = 0; i < n && i < 8; i++) lastNotes[i] = notes[i];
+    lastN = n;
+    prev = fwDeg(pc);
+    prevBass = (uint8_t)(notes[0] % 12);
+    prevRoot = pc;
+    prevPc = pc;
+    prevQ = q;
+  }
+  // FORM: restatement, the held final bar, then the tonic landing
+  barRestate(sMrk[25] % 5, (uint8_t)(sMrk[26] + 1), L);
+  if (hold && L > 0) {
+    int lb = (L - 1) / 16;
+    uint8_t n = 0;
+    const uint8_t *nt = stepChordAt((uint8_t)(lb * 16), &n);
+    if (nt && n)
+      for (int s = 0; s < 16 && lb * 16 + s < L; s++) {
+        int dst = lb * 16 + s;
+        if (k4Locked((uint8_t)dst)) continue;
+        stepChordWrite((uint8_t)dst, nt, n);
+      }
+  }
+  if (lastT && L > 0) {
+    uint8_t n = 0;
+    const uint8_t *nt = stepChordAt((uint8_t)(L - 1), &n);
+    if (nt && n) {
+      uint8_t r = 0, qq = CHORD_Q_MAJ;
+      decodeChord(nt, n, &r, &qq);
+      int root = 12 * ((int)keyOctave() + offs) + 24 + (int)sFw[0];
+      while (root > 127) root -= 12;
+      while (root < 0) root += 12;
+      uint8_t out[8];
+      uint8_t m = chordBuild((uint8_t)root, qq, 0, 0, out);
+      if (m) {
+        padShape(out, m, psh, 0, spread);
+        stepChordWrite((uint8_t)(L - 1), out, m);
+      }
+    }
+  }
+  return written;
+}
+
 static int k4ApplyBody() {
   k4SeedOnce();               // first generate of the boot draws the seed
   int L = seqPatLen();
   if (L <= 0) return 0;
   sChain = false;                         // the pattern itself is the context
   buildFw();
+  if (sTool) return k4ToolBody(L);        // M1 menu ENC7 picked another engine
   planBuild(L);                           // PHRASE: goal + bar-end landings
   uint8_t prev = 0;                       // start: the tonic
   uint8_t prevBass = sFw[0];
@@ -2149,7 +3233,9 @@ void k4Stop() {
   sHistN = 0;
   sHold = false;
   sEmbMenu = false;            // the EMB row never outlives KEYMODE4
-  sTonality = false;           // ...nor the M2 tonality menu
+  sTonality = false;           // ...nor the M2 composition menu
+  sTonaBase = true;
+  sEditMenu = false;           // ...nor the M1 edit menu
   sStepSel = -1;               // ...nor the held-step encoder row
   headerStickClear();          // nor the persistent progression header
 }

@@ -21,8 +21,9 @@
 // shows it all: "f3 V vi > I IV" (focus, walk, top-4 proposals) and
 // "I V vi IV +8" (the written pattern) after M3/F1/undo.  With WRITE on
 // the chord also lands on the FOCUSED step (lit red) and the focus
-// auto-advances (M2); M1 itself is dim red in AUDITION, bright red in
-// WRITE.  M3 applies the generator to every unlocked step, M3 held undoes
+// auto-advances (M2); M1 opens the EDIT menu (and its dim red / bright red
+// pad still reads the WRITE latch that now lives on that menu's ENC8).
+// M3 applies the generator to every unlocked step, M3 held undoes
 // the last write, F1 reseeds.  Nothing persists across a reboot (RAM
 // only, by design).
 
@@ -104,20 +105,87 @@ uint8_t k4EmbPassAmt();
 void    k4EmbColorAmtAdjust(int16_t counts); // EN8: extensions/sus/strum 0..100
 uint8_t k4EmbColorAmt();
 
-// --- control buttons --------------------------------------------------------
-bool k4WriteToggle();      // M1: key presses land on the focused step
-bool k4Write();
+// --- edit menu (M1 tap: sticky encoder row) --------------------------------
+// Eight knobs that shape the generator itself: OCT / SCALE / KEY / FSCALE /
+// GENRE / MOOD / TOOL / STEP.  M1 used to be the bare WRITE latch; the STEP
+// latch now sits on ENC8 of this row (its pad reads dim red in AUDITION,
+// bright red in WRITE, cyan in MANUAL, white while the row is open), so the
+// menu can also
+// carry the four tonal controls and the tool selector.  Opening it closes the
+// EMB and TONALITY pages - one menu owns the encoder row at a time.
+bool    k4EditMenuToggle();    // M1 tap
+void    k4EditMenuSet(bool on); // entry: KEYMODE4 opens on this row
+bool    k4EditMenu();
+void    k4EditDismiss();
+
+// TOOL (ENC7): which engine M3/F1 write with.  The readouts are the
+// algorithms' own names - the SC01 no longer shows short codes.
+//   0 Viterbi  - the genre chain this engine has always used
+//   1 Xenakis  - pitch classes from a modulo sieve, genre qualities
+//   2 Operads - the operad of multi-patterns (arXiv:2104.12432): rules
+//                grafted with x o_i y, each beat's voices spelling the chord
+//   3 Markov   - a binomial cascade decides density and register, the
+//                chain still picks the chords
+void        k4ToolAdjust(int16_t counts);   // clamps 0..3, never wraps
+uint8_t     k4Tool();
+const char* k4ToolName();                   // Viterbi / Xenakis / Operads /
+                                            // Markov (the value column)
+const char* k4ComposeName();                // M2 base row: COMPOSITION /
+                                            // XENAKIS / OPERADS / MARKOV
+
+// --- per-tool composition sets (Xenakis / Operads / Markov) ---------------
+// Each alternate engine owns 32 parameters - four banks of eight - plus a
+// base row that reads eight of them, so the base row and the banks are the
+// same bytes seen twice.  While that tool's M2 page is open, F1..F4 open ITS
+// banks instead of the shared TONAL/CHROMA/VOICE/ARC sets; Viterbi (tool 0)
+// keeps the shared banks, and any tool without banks falls back to them.
+//   Xenakis  SIEVE   REGISTER  HARMONY  FORM
+//   Operads PATTERN CELLS     COMPOSE  FORM
+//   Markov   CASCADE REGISTER  HARMONY  FORM
+// Mirrored slots (GENRE / MOOD / TENS / MOTION / CPX / ERA / SURP / KEY /
+// SCALE / FSCALE) forward the turn - nothing is stored twice.
+#define K4_SET_SLOTS 32
+bool        k4ToolBanks(uint8_t tool);   // 1..3 own four sets, 0 = shared
+uint8_t     k4Set(uint8_t tool, uint8_t sl);
+uint8_t     k4SetMirror(uint8_t tool, uint8_t sl);   // 0 stored, else mirror
+void        k4SetAdjust(uint8_t tool, uint8_t sl, int16_t counts);
+const char* k4SetName(uint8_t tool, uint8_t sl);     // long (header)
+const char* k4SetLabel(uint8_t tool, uint8_t sl);    // short (value column)
+uint8_t     k4SetBaseSlot(uint8_t tool, uint8_t i);  // base row slot 0..7
+const char* k4SetBankNameAt(uint8_t tool, uint8_t b);
+const char* k4SetBankLongAt(uint8_t tool, uint8_t b);
+const char* k4SetBankName(uint8_t tool);   // the open bank
+const char* k4SetBankLong(uint8_t tool);
+
+
+
+// --- M1 edit row ENC8: the STEP latch --------------------------------------
+//   MANUAL   - a pad writes its chord silently (no audition)
+//   AUDITION - a pad auditions its chord and writes nothing (the boot state)
+//   WRITE    - a pad writes its chord and audits it as it lands
+// It replaced the two-state WRITE latch, which could not say MANUAL.
+uint8_t     k4StepMode();        // 0 MANUAL / 1 AUDITION / 2 WRITE
+uint8_t     k4StepModeNext();    // ENC8: 1 -> 2 -> 0 -> 1
+const char* k4StepModeName();    // the value column
+bool        k4StepAudition();    // true only in AUDITION
+bool        k4StepSounds();      // false in MANUAL (silent entry)
+bool        k4Write();           // steps may be written (MANUAL / WRITE)
 bool k4AutoToggle();       // F4 tap: focus advances after every write
 bool k4Auto();
-// M2 tap: the TONALITY menu (sticky encoder page) - OCT / SCALE / KEY /
-// FSCALE without holding PREV.  Frees the M2 slot, which used to be the
-// auto-advance toggle (that now lives on F4); dies with KEYMODE4
+// M2 tap: the COMPOSITION page (sticky).  It opens on the CURRENT TOOL's own
+// row (Viterbi = GENRE..SURP, Xenakis/Operads/Markov = their rows) and
+// F1..F4 open four eight-knob banks on top of it - the shared tonality banks,
+// or Xenakis' own four sets.  Dies with KEYMODE4; a fresh visit opens on the
+// M1 edit row instead
 bool k4TonalityToggle();
 bool k4Tonality();
 void k4TonalityDismiss();
 // --- TONALITY page banks (M2) -----------------------------------------------
-// The page is four banks of eight; F1..F4 pick the bank while it is open (the
-// pad reads bright white on the open bank, a slow dim hue cycle on the rest).
+// The page's base row is the current tool's row (ENC_KEY4 = the generator
+// row, ENC_KEY4_XEN/_ORP/_MRK for the three alternate engines); it carries
+// four banks of eight on top, F1..F4 pick the bank (the pad reads bright
+// white on the open bank, a slow dim hue cycle on the rest, and the tool's
+// own row when no bank is open).
 // Bank 1 TONAL CENTER (key/scale, gravity, modulation plan-target-span,
 // fscale, cadence strictness), 2 CHROMATICISM (borrow budget, preparation,
 // secondary dominants, modal mixture, diatonic bias, unresolved cost, Surp,
@@ -130,7 +198,9 @@ uint8_t     k4TonaMirror(uint8_t i);    // 0 stored, else the forwarded control
 const char* k4TonaName(uint8_t i);      // long name (header)
 const char* k4TonaLabel(uint8_t i);     // short value (value column)
 void        k4TonaAdjust(uint8_t i, int16_t counts);
-void        k4TonaBankSet(uint8_t b);   // 0..3
+void        k4TonaBankSet(uint8_t b);   // 0..3 (opens that bank)
+void        k4TonaBaseSet(bool on);     // true = the composition row, no bank
+bool        k4TonaBase();
 uint8_t     k4TonaBank();
 const char* k4TonaBankName();           // "TONAL" (header left slot)
 const char* k4TonaBankLong();           // "Tonal Center"

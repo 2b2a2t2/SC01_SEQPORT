@@ -63,9 +63,10 @@ static const uint8_t kFillSnare[2] = { 40, 38 };
 static const uint8_t kFillTomHi[2] = { 46, 50 };
 static const uint8_t kFillTomLo[2] = { 44, 45 };
 
-// One 16-step bar per line: '-' rest, 'a'..'g' core hit, 'A'..'G' optional
-// (rolled by that lane's FILL %).  Lane order: KICK, SNARE, HAT, PERC;
-// per lane [0] = line A, [1] = line B.  Line B is never a copy of line A:
+// One bar (16 chars) or a four-bar phrase (64 chars) per line: '-' rest,
+// 'a'..'g' core hit, 'A'..'G' optional (rolled by that lane's FILL %).  Lane
+// order: KICK, SNARE, HAT, PERC; per lane [0] = line A, [1] = line B.  Line B
+// is never a copy of line A:
 // the line selector is a musical choice on every lane, percussion most of
 // all (the perc lane carries real conga / tom / cowbell lines, not just the
 // bar-start accent).
@@ -80,11 +81,16 @@ static const char *const kGenre[DRUM_GENRES][DRUM_LANES][2] = {
     { "----a-------a---", "----a---a-a-a---" },
     { "--b---b---b---b-", "AaAaAaAaAaAaAaAa" },
     { "c--e-------f----", "c-g---a---g---a-" } },
-  // BREAKS - broken kick, backbeat snare, tom chops
-  { { "a-----a---a-----", "a--a--a---a--a--" },
-    { "----a-------a---", "----a-----a-a--a" },
-    { "aAaAaAaAaAaAaAaA", "--b---b---b---b-" },
-    { "c---e---f---e---", "--a-d--a--d-a---" } },
+  // BREAKS - broken kick, backbeat snare, tom chops.  Four bars: the chops
+  // tighten over bars 2-3 and bar 4 is the turnaround
+  { { "a-----a---a-----a-----a---a--a--a-----a---a-----a-----a-a-a-a-a-",
+      "a--a--a---a--a--a--a--a-a-a--a--a--a--a---a----aa--a-a----a-a-a-" },
+    { "----a-------a-------a---a---a-------a-------a-------a--a----a-a-",
+      "----a-----a-a--a----a-----a-a-A-----a-----a-a--a----a--a--a-a---" },
+    { "aAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAAa",
+      "--b---b---b---b---b---b---b---b---b---b---b---b-----b---b---b-b-" },
+    { "c---e---f---e---c---e---f-e-f---c---e---f---e-e-c-----e-f-e-f-e-",
+      "--a-d--a--d-a-----a-d--a--d-a-d---a-d--a--d-a-----a-d--a--d--a-d" } },
   // HIPHOP - laid-back kick, ghost snares, lazy congas
   { { "a-----a-a-------", "a--a--a---a--a--" },
     { "----a-------a---", "----a--Aa-a-a--A" },
@@ -95,16 +101,26 @@ static const char *const kGenre[DRUM_GENRES][DRUM_LANES][2] = {
     { "----a-------a---", "----a--a---a--a-" },
     { "aaaaaaaaaaaaaaaa", "aAaAaAaAaAaAaAaA" },
     { "c--g----g---g---", "--a-a--a--a-A--A" } },
-  // JUNGLE - chopped break, busy ghosts, tom chops
-  { { "a-----a---a--a--", "a--a-a----a-a---" },
-    { "----a-------a---", "----a--a-a--a-A-" },
-    { "aAaAaAaAaAaAaAaA", "aa-aa-aa-aa-aa--" },
-    { "c-e---f---e---f-", "--a-d--a--a-d--a" } },
-  // FUNK - syncopated kick, ghost snare, conga push
-  { { "a-----a---a--a--", "a--a--a---a-a-a-" },
-    { "----a-------a---", "----a--a-a--a--a" },
-    { "aAaAaAaAaAaAaAaA", "--b---b---b---b-" },
-    { "c--d--a---d--a--", "---a--d-a---a-d-" } },
+  // JUNGLE - chopped break, busy ghosts, tom chops.  Four bars: the break
+  // gets busier each bar and lands its chops on 4
+  { { "a-----a---a--a--a-----a-a-a--a--a-----a---a--a--a-----a-a-a-a-a-",
+      "a--a-a----a-a---a--a-a---aa-a---a--a-a----a-a--aa--a-a----a-a-a-" },
+    { "----a-------a-------a--a----a-------a-----a-a-------a--a-a-a-a--",
+      "----a--a-a--a-A-----a--a-a--a--a----a--a-a--a-A-----a-a--a-a-a-a" },
+    { "aAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAAa",
+      "aa-aa-aa-aa-aa--aa-aa-aa-aa-aa-aaa-aa-aa-aa-aa--aa-aa-aa-aa-a-a-" },
+    { "c-e---f---e---f-c-e---f-e-e---f-c-e---f---e---f-c-e-f-e-f-e-f---",
+      "--a-d--a--a-d--a--a-d--a--a-d-a---a-d--a--a-d--a--a-d--a--a-d-ad" } },
+  // FUNK - syncopated kick, ghost snare, conga push.  Four bars: the push
+  // grows, the 4th bar turns the groove around
+  { { "a-----a---a--a--a-----a-a-a--a--a-----a---a--a-aa-----a-a-a-a-a-",
+      "a--a--a---a-a-a-a--a--a-a-a-a-a-a--a--a---a-a---a--a--a---a-a-aa" },
+    { "----a-------a-------a--a----a-------a-------a-------a--a-a-a-a--",
+      "----a--a-a--a--a----a--a-a--a-a-----a--a-a--a--a----a-a--a-a-a-a" },
+    { "aAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAAa",
+      "--b---b---b---b---b---b---b---b---b---b---b---b-----b---b---b-b-" },
+    { "c--d--a---d--a--c--d--a-d-d--a--c--d--a---d--a-dc-d--a-d--a-d-a-",
+      "---a--d-a---a-d----a--d-a-d-a-d----a--d-a---a-d----a-d--a-d-a-d-" } },
   // ROCK - straight backbeat, ghosted 16ths, cowbell + tom fill
   { { "a-----a---a-----", "a-----a---a--a-a" },
     { "----a-------a---", "----a----a--a-a-" },
@@ -112,16 +128,26 @@ static const char *const kGenre[DRUM_GENRES][DRUM_LANES][2] = {
     { "c-----g-----g---", "c--e--f--e--f---" } },
   // JAZZ - swing ride: quarters plus the skip note on the last 16th of
   // beats 2 and 4 (steps 7/15 read as the swung "a" of the ride pattern on
-  // a straight grid), sparse kick, comping snare instead of a backbeat
-  { { "a-------a-------", "a------aa--a----" },
-    { "---a-----a--A---", "---a--a---a--a--" },
-    { "a-A-a--aa-A-a--a", "a-a-a-aa-a-a-a-a" },
-    { "c-------e---f---", "----e--f---e--f-" } },
-  // LATIN - son clave on the snare lane, conga tumbao
-  { { "a--a--a---a--a--", "a--a--a---a-a-a-" },
-    { "c--c--c---c-c---", "----b-------b---" },
-    { "aAaAaAaAaAaAaAaA", "--b---b---b---b-" },
-    { "c--d--a---d--a--", "--a-a--d--a-a--d" } },
+  // a straight grid), sparse kick, comping snare instead of a backbeat.
+  // Four bars: the comping answers itself and bar 4 is the turnaround
+  { { "a-------a-------a-------a-------a-------a-------a-------a-----a-",
+      "a------aa--a----a------aa--a----a------aa--a--a-a------aa--a----" },
+    { "---a-----a--A------a--a--a--A------a-----a--A-a----a--a--a--A---",
+      "---a--a---a--a-----a--a--a---a-----a--a---a--a-----a--a--a-a-a-a" },
+    { "a-A-a--aa-A-a--aa-A-a--aa-A-a-Aaa-A-a--aa-A-a--aa-A-a--aa-A-a-a-",
+      "a-a-a-aa-a-a-a-aa-a-a-aa-a-a-a-Aa-a-a-aa-a-a-a-aa-a-a-aa-a-a-a-a" },
+    { "c-------e---f---c-------e---f---c-------e---f-e-c---e---f---e-f-",
+      "----e--f---e--f-----e--f---e--f-----e--f-e-e--f-----e--f--e-f--e" } },
+  // LATIN - son clave on the snare lane, conga tumbao.  Four bars: the
+  // clave holds, the congas and the kick answer it and bar 4 turns it around
+  { { "a--a--a---a--a--a--a--a---a--a-aa--a--a---a--a--a--a--a-a-a--a--",
+      "a--a--a---a-a-a-a--a--a---a-a---a--a--a---a-a-a-a--a--a---a-a-a-" },
+    { "c--c--c---c-c---c--c--c---c-c---c--c--c---c-c-c-c--c--c---c-c---",
+      "----b-------b-------b-----b-b-------b-------b-------b-----b-b-b-" },
+    { "aAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAAa",
+      "--b---b---b---b---b---b---b---b---b---b---b---b-----b---b---b-b-" },
+    { "c--d--a---d--a--c--d--a-d-d--a--c--d--a---d--a-dc-d--a-d--a-d-a-",
+      "--a-a--d--a-a--d--a-a--d-a-a-a----a-a--d--a-a--d--a-a--d--a-a-d-" } },
   // AFRO - 3-2 feel, conga conversation
   { { "a-----a---a--a--", "a--a--a---a-a---" },
     { "----a-------a---", "----a-----a---a-" },
@@ -132,16 +158,26 @@ static const char *const kGenre[DRUM_GENRES][DRUM_LANES][2] = {
     { "----b-------b---", "----b--b---b--b-" },
     { "aAaAaAaAaAaAaAaA", "--b---b---b---b-" },
     { "c------g---g----", "--g--g---g--g---" } },
-  // DNB - two-step: kick 1 and 3&, snare 2 and 4, tom and hat chops
-  { { "a---------a-----", "a--a------a--a--" },
-    { "----a-------a---", "----a--a---a--a-" },
-    { "a-a-a-a-a-a-a-a-", "AaAaAaAaAaAaAaAa" },
-    { "c----------e--f-", "--------e--f--e-" } },
-  // GARAGE - 2-step shuffle: swung 8ths on the hats, skipped kick
-  { { "a---------a-----", "a-----a---a---a-" },
-    { "----a-------a---", "----a--a----a--a" },
-    { "a--aa--aa--aa--a", "a-a-a-a-a-a-a-a-" },
-    { "c---a---d---a---", "--a--d-a--a--d-a" } },
+  // DNB - two-step: kick 1 and 3&, snare 2 and 4, tom and hat chops.
+  // Four bars: the chops move under the same two-step, bar 4 turns it
+  { { "a---------a-----a---------a-----a---------a-----a---------a---a-",
+      "a--a------a--a--a--a------a--a--a--a---a--a--a--a--a------a--a-a" },
+    { "----a-------a-------a-------a-------a-------a-A-----a---a---a-a-",
+      "----a--a---a--a-----a--a---a--a-----a--a---a--a-----a--a---a-a-a" },
+    { "a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-",
+      "AaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAAaA" },
+    { "c----------e--f-c----------e--f-c----------e--f-c--------e-f-e-f",
+      "--------e--f--e---------e--f--e---------e--f--e-------e--f--e--f" } },
+  // GARAGE - 2-step shuffle: swung 8ths on the hats, skipped kick.
+  // Four bars: the kick and snare ghost in, bar 4 shuffles the turnaround
+  { { "a---------a-----a---------a-----a---------a--a--a---------a-a---",
+      "a-----a---a---a-a-----a---a---a-a-----a-a-a---a-a-----a---a-a-a-" },
+    { "----a-------a-------a-------a-------a-------a-------a---a---a-a-",
+      "----a--a----a--a----a--a----a--a----a--a--a-a--a----a--a---a-a-a" },
+    { "a--aa--aa--aa--aa--aa--aa--aa--aa--aa--aa--aa--aa--aa--aa--aa-aa",
+      "a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-aa" },
+    { "c---a---d---a---c---a---d---a---c---a---d---a-d-c---a-d-a---a-d-",
+      "--a--d-a--a--d-a--a--d-a--a--d-a--a--d-a--a--d-a--a--d-a--a-d-a-" } },
   // PUNK - fast straight 8ths, no-nonsense backbeat
   { { "a-------a-------", "a-----a-a-----a-" },
     { "----a-------a---", "----a--a----a--a" },
@@ -157,17 +193,52 @@ static const char *const kGenre[DRUM_GENRES][DRUM_LANES][2] = {
     { "----b-------b---", "----b---b---b--b" },
     { "--b---b---b---b-", "aAaAaAaAaAaAaAaA" },
     { "c--a---a---a---a", "---a-d-a---a-d-a" } },
-  // REGGAE - one drop (kick + snare on 3), skank hats, cowbell
-  { { "--------a-------", "------a-a-----a-" },
-    { "--------a-------", "----c-------c---" },
-    { "--a---a---a---a-", "a-a-a-a-a-a-a-a-" },
-    { "c-----g-----g---", "--a-a--a--a-a--a" } },
+  // REGGAE - steppers, after Online Sequencer "Reggae Beat" (#1730623):
+  // kick on every beat, snare on 2 and 4, closed hats pushed on the 16th
+  // before each beat, claves on the ONE, open hat + cowbell on the 4&
+  // (step 14) lifting into the next bar, percussion tumbao on B, shaker 8ths
+  // on the hat B.  Four bars: bar 4 answers the turnaround
+  { { "a---a---a---a---a---a---a---a---a---a---a---a---a---a---a---a-a-",
+      "a---a-a-a---a-a-a---a-a-a---a-a-a---a-a-a---a-a-a---a-a-a-a-a-a-" },
+    { "c---a-------a---c---a-------a---c---a-------a---c---a---c---a---",
+      "----b-------b--c----b-------b--c----b-------b--c----b-----c-b--c" },
+    { "a--aa--aa--aa-b-a--aa--aa--aa-b-a--aa--aa--aa-b-a--aa--aa--aa-b-",
+      "c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c---" },
+    { "b-----c---a---g-b-----c---a---g-b-----c---a---g-b-----c---a-a-g-",
+      "---a--d--a---g-----a--d--a---g-----a--d--a---g-----a--d--a-a-g--" } },
 };
 
 static const char *const kGenreName[DRUM_GENRES] = {
   "HOUSE", "TECHNO", "BREAKS", "HIPHOP", "TRAP", "JUNGLE",
   "FUNK", "ROCK", "JAZZ", "LATIN", "AFRO", "ELECTRO",
   "DNB", "GARAGE", "PUNK", "SKA", "DISCO", "REGGAE"
+};
+
+// Four-to-the-floor styles: the kick on every beat (steps 0/4/8/12) is
+// accented on EVERY hit, whatever MOT rolled.  The pulse of a four-on-the-
+// floor beat is the style's identity, so it must not depend on a dice roll;
+// MOT keeps shaping the other voices and any off-beat kick a B line adds.
+// Only the beats the kick line actually plays are touched, so a lane set to
+// OFF stays silent instead of being ghosted in.
+static const bool kFourFloor[DRUM_GENRES] = {
+  true,   // HOUSE
+  true,   // TECHNO
+  false,  // BREAKS
+  false,  // HIPHOP
+  false,  // TRAP
+  false,  // JUNGLE
+  false,  // FUNK
+  false,  // ROCK
+  false,  // JAZZ
+  false,  // LATIN
+  false,  // AFRO
+  false,  // ELECTRO
+  false,  // DNB
+  false,  // GARAGE
+  false,  // PUNK
+  false,  // SKA
+  true,   // DISCO
+  true    // REGGAE (steppers: the kick is on every beat)
 };
 
 // --- per-track parameters ---------------------------------------------------
@@ -392,6 +463,16 @@ int drumProduce() {
   lastBake = millis();
   genSeedOnce();
 
+  // a factory-default DRUM track (16 steps) grows to the full four-bar
+  // phrase on its first bake - the dynamic styles are authored for it.  A
+  // length the player set himself is left alone: the phrase then plays as
+  // far as it fits and a shorter authored line repeats inside the track.
+  // The snapshot above already carries the old length, so M3 hold restores it
+  if (n == 16) {
+    seqPatLenApplyOf(ch, DRUM_PHRASE);
+    n = DRUM_PHRASE;
+  }
+
   uint8_t genre = dGenre[ch] < DRUM_GENRES ? dGenre[ch] : 0;
   uint8_t var   = dVar[ch] <= DRUM_VAR_8 ? dVar[ch] : 0;
   uint8_t map   = (dMap[ch] <= DRUM_MAP_GM) ? dMap[ch] : 0;
@@ -411,25 +492,29 @@ int drumProduce() {
                 ? (uint8_t)strlen(kGenre[genre][l][line[l]]) : 0;
   }
 
-  // bar-end fill zone: the last beat or the last half bar
-  uint8_t vStart = (var == DRUM_VAR_8) ? 8 : (var == DRUM_VAR_4) ? 12 : 16;
+  // bar-end fill zone: the last beat or the last half bar OF THE TRACK -
+  // a 64-step phrase fills its fourth bar, a 16-step one its only bar
+  uint8_t vStart = (var == DRUM_VAR_8) ? (uint8_t)(n > 8 ? n - 8 : 0)
+                 : (var == DRUM_VAR_4) ? (uint8_t)(n > 4 ? n - 4 : 0)
+                 : (uint8_t)DRUM_PHRASE;
 
-  // roll the 16-step cell ONCE, then stamp it over the track's length - a
-  // longer pattern repeats the same bar instead of re-rolling (and the
-  // FILL/MOT rolls stay identical across the repeats)
-  uint8_t cellNotes[16][DRUM_MAX_PARTS];
-  uint8_t cellCnt[16];
-  uint16_t cellAcc[16];
+  // roll the whole phrase ONCE, then stamp it over the track's length - a
+  // longer pattern plays the authored four bars instead of re-rolling (and
+  // the FILL/MOT rolls stay identical across repeats)
+  uint8_t cellNotes[DRUM_PHRASE][DRUM_MAX_PARTS];
+  uint8_t cellCnt[DRUM_PHRASE];
+  uint16_t cellAcc[DRUM_PHRASE];
 
-  for (uint8_t cell = 0; cell < 16; cell++) {
+  for (uint8_t cell = 0; cell < DRUM_PHRASE; cell++) {
     uint8_t *notes = cellNotes[cell];
     uint8_t cnt = 0;
     uint16_t acc = 0;
 
     for (uint8_t l = 0; l < DRUM_LANES; l++) {
       if (line[l] >= DRUM_LINE_OFF) continue;              // lane off
-      if (cell >= len[l]) continue;                        // short line
-      char c = kGenre[genre][l][line[l]][cell];
+      if (len[l] == 0) continue;
+      // a one-bar line repeats inside the four-bar phrase
+      char c = kGenre[genre][l][line[l]][cell % len[l]];
       if (c == '-' || c == 0) continue;
       bool opt = (c >= 'A' && c <= 'G');
       uint8_t vx = opt ? (uint8_t)(c - 'A') : (uint8_t)(c - 'a');
@@ -439,6 +524,17 @@ int drumProduce() {
       drumAdd(notes, &cnt, voice);
       if ((uint8_t)random(100) < mot[l])
         acc |= (uint16_t)1 << (voice - 36);                 // accent this hit
+    }
+
+    // four-to-the-floor: stamp the accent on the beat kick the line played
+    // (MOT already had its say above - this is on top of it)
+    if (kFourFloor[genre] && (cell & 3) == 0) {
+      uint8_t kv = kLaneVoice[map][DRUM_KICK][0];
+      for (uint8_t i = 0; i < cnt; i++)
+        if (notes[i] == kv) {
+          acc |= (uint16_t)1 << (kv - 36);
+          break;
+        }
     }
 
     // bar-end fill: a rolled snare/tom run through the zone, but only for
@@ -451,10 +547,10 @@ int drumProduce() {
         if ((uint8_t)random(100) < mot[DRUM_SNARE])
           acc |= (uint16_t)1 << (sn - 36);
       }
-      if (cell >= 14 && line[DRUM_PERC] < DRUM_LINE_OFF &&
+      if (cell + 2 >= n && cell < n && line[DRUM_PERC] < DRUM_LINE_OFF &&
           (uint8_t)random(100) < fill[DRUM_PERC]) {
         // high tom into low tom (A#1 -> G#1 on the custom kit)
-        uint8_t tv = (cell == 14) ? kFillTomHi[map] : kFillTomLo[map];
+        uint8_t tv = (cell == n - 2) ? kFillTomHi[map] : kFillTomLo[map];
         drumAdd(notes, &cnt, tv);
       }
     }
@@ -464,7 +560,7 @@ int drumProduce() {
   }
 
   for (uint16_t i = 0; i < n; i++) {
-    uint8_t cell = (uint8_t)(i & 15);
+    uint8_t cell = (uint8_t)i;
     stepDrumWrite((uint8_t)i, cellNotes[cell], cellCnt[cell], cellAcc[cell]);
   }
   return (int)n;

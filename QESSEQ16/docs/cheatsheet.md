@@ -64,12 +64,37 @@ number must stay in CC 1–36 (the size of the per-CC-per-channel value store).
 | **PREV held**, KEY 2 | OCT · SCALE · KEY · LATCH · KLOCK · PERF · -- · -- |
 | **PREV held**, KEY 4 | OCT · SCALE · KEY · FSCALE · SUB · INV · PAS · COL |
 | **EMB menu**, KEY 4 | EMB · PLACE · PHRASE · -- · -- · -- · -- · -- |
+| **M1 menu**, KEY 4 | OCT · SCALE · KEY · FSCALE · GENRE · MOOD · TOOL · STEP |
+| **M2 base** (Viterbi), KEY 4 | GENRE · MOOD · TENS · MOTION · CAD · CPX · PHRASE · SURP |
+| **M2 base** (Xenakis), KEY 4 | SIEVE · PHASE · STEP · CLASS · GENRE · CPX · ERA · SURP |
+| **Xenakis F1** SIEVE, KEY 4 | SIEVE · PHASE · STEP · CLASS · MODUL · SHIFT · COMPL · RESET |
+| **Xenakis F2** REGISTER, KEY 4 | OCT · OFFS · LEAP · SPREAD · SHAPE · SIZE · INV · CEIL |
+| **Xenakis F3** HARMONY, KEY 4 | QUAL · GENRE · CPX · ERA · SURP · KEY · SCALE · FSCALE |
+| **Xenakis F4** FORM, KEY 4 | RATE · REPEAT · CELL · REST · ARC · CLIMAX · LAST · END |
+| **M2 base** (Operads), KEY 4 | VOICES · DEPTH · ARITY · RHYTHM · SET · STEP · SPAN · DIR |
+| **Operads F1** PATTERN, KEY 4 | VOICES · DEPTH · ARITY · RHYTHM · MIRROR · STRETCH · DEGMULT · ALGO |
+| **Operads F2** CELLS, KEY 4 | SET · STEP · SPAN · DIR · COLOUR · VOICE · -- · -- |
+| **Operads F3** COMPOSE, KEY 4 | KEY · SCALE · FSCALE · RULEMIR · -- · MELODY · GRAFT · DOUBL |
+| **Operads F4** FORM, KEY 4 | RATE · REPEAT · CELL · REST · ARC · LAST · TAIL · LIFT |
+| **M2 base** (Markov), KEY 4 | LEVELS · DENS · GAMMA · RATE · GENRE · MOOD · TENS · SURP |
+| **Markov F1** CASCADE, KEY 4 | LEVELS · DENS · GAMMA · BARRIER · MULTIPLIERS · CLOCK · GHOST · REST |
+| **Markov F2** REGISTER, KEY 4 | OFFS · LEAP · SPREAD · SHAPE · SIZE · INV · CEIL · INTENS |
+| **Markov F3** HARMONY, KEY 4 | QUAL · GENRE · MOOD · TENS · CPX · ERA · SURP · KEY |
+| **Markov F4** FORM, KEY 4 | RATE · REPEAT · CELL · ARC · LAST · END · FILL · MOTIF |
 | **M2 menu** 1 TONAL, KEY 4 | KEY · SCALE · GRAV · MOD · MODTGT · MODLEN · FSCALE · CADSTR |
 | **M2 menu** 2 CHROMA, KEY 4 | BORROW · PREP · SD · MIX · DIAT · UNRES · SURP · STRICT |
 | **M2 menu** 3 VOICE, KEY 4 | PARAL · BASS · LEAP · DOUBL · CMNTN · TOP · LEAD · SPREAD |
 | **M2 menu** 4 ARC, KEY 4 | RATE · ELIDE · CADWIN · CELL · VAR · ANTE · MOTIF · PHRASE |
 | **Step held**, KEY 4 | OCT · DEG · INV · VOICE · -- · -- · -- · -- |
 | **Bar pad held**, SEQ 3 | OCT · TRANS · -- · -- · -- · -- · -- · -- |
+
+`KEY 4` opens on the **M1 edit row**. `M2` opens on the **current tool's** composition
+row; `F1`–`F4` open four banks above and the open bank's own pad returns to that row.
+`TOOL` reads **Viterbi · Xenakis · Operads · Markov** and clamps at both ends; every
+tool reads like a `SEQMODE` encoder set of its own. Each of the three alternate
+tools carries **its own** four sets (`SIEVE`/`REGISTER`/`HARMONY`/`FORM`,
+`PATTERN`/`CELLS`/`COMPOSE`/`FORM`, `CASCADE`/`REGISTER`/`HARMONY`/`FORM`); Viterbi
+keeps the shared `TONAL`/`CHROMA`/`VOICE`/`ARC`.
 
 ## Gestures
 
@@ -130,7 +155,7 @@ Wide stepped ranges (PAT LEN, VEL, the per-step OCT/BRW/PROB) keep 4 counts per 
 | Dim green / dim blue | Active step / empty step |
 | Yellow | Channel overlay (variant 3, locked ENC 4) |
 | Orange | DRUM part overlay |
-| White / red | KEY 4 focus, AUDITION / WRITE |
+| White / red / cyan | KEY 4 focus, AUDITION / WRITE / MANUAL |
 | Amber | KEY 4 locked step (bright = both) |
 | Violet | HAND option on, or a step picked on the BASS page |
 | White (touch) | Pad is being touched — wins over everything |

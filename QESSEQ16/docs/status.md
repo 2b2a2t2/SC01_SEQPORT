@@ -27,6 +27,8 @@ A blank means the feature predates the initial import or cannot be attributed to
 | Force-to-scale on inbound notes | KEY 1, 2, 4 | Stable | 2026-09-28 | `FScale` — always dialled on KEY 2 `ENC4` and KEY 4 `PREV` / TONALITY bank 1, on KEY 1 `ENC4` since 2026-11-16; ON also snaps the sequencer's stored steps into the scale at playback |
 | Channel select + ENCOD/KBOARD links | KEY 3 | Stable | 2026-09-30 | Momentary; restores the previous base and variant; both links boot **locked** |
 | Progression engine, 18 genres | KEY 4 | **Beta** | 2026-10-06 | The progression itself is not persisted — it is rebuilt from the knobs; phrase templates (on the encoder row as `ENC7`; `ERA` moved to the EMB page) and the cadence band selector are new — compiled, not yet auditioned on hardware |
+| KEYMODE4 step latch (MANUAL / AUDITION / WRITE) | KEY 4 | **Beta** | 2026-12-04 | Replaced the two-state WRITE latch on the M1 edit row; boots in AUDITION, MANUAL lands silently; compiled, not yet auditioned on hardware |
+| Giraudo operad of multi-patterns (`Operads` tool) | KEY 4 | **Beta** | 2026-12-04 | Degree and rhythm patterns composed with `∘ᵢ` into `V` voices, each beat written as that step's chord; the algebra is checked on the host against the paper's examples (`tools/operad_test.cpp`), compiled, not yet auditioned on hardware |
 
 ## Sequencer
 
@@ -57,7 +59,7 @@ A blank means the feature predates the initial import or cannot be attributed to
 | SKANK walking voicings | SEQ, POLY/SKANK | Stable | 2026-10-22 | Eight knobs + per-step locks (RAM only) |
 | DRIFT derived progression (feeder chords → second progression) | SEQ, POLY/DRIFT | **Beta** | 2026-11-24 | Compiled, not yet auditioned on hardware; page settings RAM only |
 | HAND strum zone | KEY, POLY/HAND | Stable | 2026-10-07 | Pink→seagreen string gradient, black keys are option toggles |
-| 18 preset drum styles | SEQ, DRUM | Stable | 2026-10-25 | Style list is independent of the progression genre |
+| 18 preset drum styles | SEQ, DRUM | Stable | 2026-10-25 | Style list is independent of the progression genre; HOUSE/TECHNO/DISCO/REGGAE accent every beat kick; the eight dynamic styles are four-bar phrases and a default 16-step drum track grows to 64 on its first bake |
 
 ## Encoder, I/O, persistence
 

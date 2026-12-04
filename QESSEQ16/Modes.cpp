@@ -76,7 +76,11 @@ void keyModeRecall() {
     // housekeeping modeOnEvent does on a variant change
     bool wasK4 = (modeVariant == 4);
     modeVariant = v;
-    if (v == 4 && !wasK4) k4Enter();
+    if (v == 4 && !wasK4) {
+      k4Enter();
+      k4EditMenuSet(true);              // KEYMODE4 opens on its edit row
+      setOverlay(G_ENC, ENC_KEY4_EDIT);
+    }
     if (wasK4 && v != 4) k4Stop();
     applyModeLeds();
     headerSetLeft(modeHeaderLabel());
@@ -328,7 +332,10 @@ static CRGB modeLedHook(uint8_t pad, bool isTouched, CRGB defaultColor) {
     if (modeBase == MODE_KEY && modeVariant == 4) {
       bool foc = (vst == k4Focus());
       if (foc && k4Locked(vst)) return CRGB(255, 200, 40);   // amber
-      if (foc) return k4Write() ? CRGB::Red : CRGB::White;   // write target
+      if (foc) {
+        if (!k4StepSounds()) return CRGB(0, 200, 224);   // MANUAL: silent
+        return k4StepAudition() ? CRGB::White : CRGB::Red;
+      }
       if (k4Locked(vst)) {
         CRGB a = CRGB(255, 200, 40);                          // dim amber
         a.nscale8(64);
@@ -823,15 +830,20 @@ static CRGB modeLedHook(uint8_t pad, bool isTouched, CRGB defaultColor) {
     c.nscale8(PAGE_KEY_DIM);      // ~15,16,0: the dimmest lit pad on the strip
     return c;
   }
-  // KEYMODE4 M1: the write state - dim red = AUDITION (proposals only,
-  // nothing lands), bright red = WRITE (keys land on the focus step)
+  // KEYMODE4 M1: the STEP latch - dim red = AUDITION (proposals only,
+  // nothing lands), bright red = WRITE (keys land on the focus step),
+  // cyan = MANUAL (keys land, but nothing is auditioned)
   if (modeBase == MODE_KEY && modeVariant == 4 &&
       led == groupControls[2]) {
     if (isTouched) return CRGB::White;
-    if (k4Write()) return CRGB::Red;
-    CRGB r = CRGB::Red;
-    r.nscale8(48);
-    return r;
+    if (k4EditMenu()) return CRGB::White;   // the edit menu is open
+    if (!k4StepSounds()) return CRGB(0, 200, 224);   // MANUAL
+    if (k4StepAudition()) {
+      CRGB r = CRGB::Red;
+      r.nscale8(48);
+      return r;
+    }
+    return CRGB::Red;
   }
   // KEYMODE4 M3 (APPLY): a slow dim hue cycle marks the generator button
   if (modeBase == MODE_KEY && modeVariant == 4 &&
@@ -848,7 +860,8 @@ static CRGB modeLedHook(uint8_t pad, bool isTouched, CRGB defaultColor) {
   if (modeBase == MODE_KEY && modeVariant == 4 && k4Tonality() &&
       led >= groupControls[5] && led <= groupControls[8]) {
     uint8_t bi = (uint8_t)(led - groupControls[5]);
-    if (bi == k4TonaBank()) return CRGB::White;
+    // no bank open on the composition row: all four only invite a press
+    if (!k4TonaBase() && bi == k4TonaBank()) return CRGB::White;
     return CHSV((uint8_t)(millis() >> 4), 255, isTouched ? 255 : 130);
   }
   // KEYMODE4 M2 (TONALITY menu): the same hue-cycle marker, four times
@@ -1326,8 +1339,11 @@ void modeOnEvent(uint8_t pad, uint8_t ev) {
           // over a pad row that is already the sequencer / keyboard again
           headerHide();
           headerSetLeft(modeHeaderLabel());
-          if (modeBase == MODE_KEY && modeVariant == 4)
+          if (modeBase == MODE_KEY && modeVariant == 4) {
             k4Enter();         // back into KEYMODE4: re-seed walk + header
+            k4EditMenuSet(true);        // ...and on its edit row
+            setOverlay(G_ENC, ENC_KEY4_EDIT);
+          }
           refreshMainScreen();   // labels/values belong to the restored binding
         }
       }
@@ -1386,11 +1402,15 @@ void modeOnEvent(uint8_t pad, uint8_t ev) {
   // fresh KEYMODE4 visit: seed the progression - its first chord is the
   // chord the engine still holds (the KEYMODE2 chord just played), else
   // the stored step before the focus
-  if (nowK4 && !wasK4) k4Enter();
+  if (nowK4 && !wasK4) {
+    k4Enter();
+    k4EditMenuSet(true);          // a fresh KEYMODE4 opens on the edit row
+  }
   // leaving KEYMODE4 into another chord context: hand the engine's saved
   // KEYMODE2 state (KeyLock, latch, params) back before anyone else uses it
   if (wasK4 && !nowK4) k4Stop();
   clearOverlay(G_ENC);
+  if (nowK4 && k4EditMenu()) setOverlay(G_ENC, ENC_KEY4_EDIT);
   abltSet(false);           // ...and neither does the NEXT Ableton overlay
   encMuteHold(false);       // the M2 mute overlay never outlives the ENC mode
   drumMuteHold(false);      // nor the M1 drum-voice mute overlay

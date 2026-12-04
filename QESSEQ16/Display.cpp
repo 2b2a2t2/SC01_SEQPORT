@@ -132,7 +132,7 @@ static const char* ctrlLegend(uint8_t i) {
     // ...with the M2 TONALITY menu open, F1..F4 pick that page's four banks,
     // so the strip names them instead of the row's usual VAR/LOCK/LEAD/AUTO
     if (key4 && k4Tonality()) {
-      return k4TonaBankNameAt((uint8_t)(i - 5));
+      return k4SetBankNameAt(k4Tool(), (uint8_t)(i - 5));
     }
     if (key4) {          // KEYMODE4: VAR / LOCK / LEAD / HOLD
       static const char* k4r2[4] = { "VAR", "LOCK", "LEAD", "AUTO" };
@@ -157,7 +157,7 @@ static const char* ctrlLegend(uint8_t i) {
     if (modeBase == MODE_SEQ && modeVariant != 3)
       return "EDIT";
     if (modeBase == MODE_ENC) return "DRUM";
-    if (key4) return "MODE";
+    if (key4) return "EDIT";          // M1 opens the edit menu
     return key2 ? "Maj" : "M1";
   }
   if (i == 3) {
@@ -250,7 +250,9 @@ static void writeLegends() {
   } else if (driftPageActive()) {
     wantF = (uint8_t)(driftSetSelGet() + 1);
   } else if (k4m && k4Tonality()) {
-    wantF = (uint8_t)(k4TonaBank() + 1);          // the open TONALITY bank
+    // the composition row has no bank open, so nothing is filled - the four
+    // F pads only name the banks they would open
+    if (!k4TonaBase()) wantF = (uint8_t)(k4TonaBank() + 1);
   } else if (stepEditIsOn()) {
     // the same mapping Modes.cpp uses for the pads: MONO/DRUM = target 1..4,
     // POLY = F1 STEP FX (5), F2 STEP TYPE (6), then 3/4
@@ -264,9 +266,9 @@ static void writeLegends() {
     scrLegendSel((uint8_t)(5 + c), wantF == (uint8_t)(c + 1));
 
   // M row: M2's menu (the TONALITY page, or the track page in SEQMODE) and
-  // KEYMODE4's M1 write state
+  // KEYMODE4's M1 edit menu
   scrLegendSel(3, k4m ? k4Tonality() : pageOwns);
-  scrLegendSel(2, k4m ? k4Write()
+  scrLegendSel(2, k4m ? k4EditMenu()
                       : (seqMono && stepEditIsOn() && stepEditSel() == 0 &&
                          !pageOwns));
 }
@@ -563,8 +565,19 @@ void refreshMainScreen() {
   bool key4Ov = (b.enc == ENC_KEY4_PREV);
   // ...or its sticky EMB menu (EMB / PLACE)
   bool key4Emb = (b.enc == ENC_KEY4_EMB);
+  // ...or the M1 EDIT menu (OCT/SCALE/KEY/FSCALE/GENRE/MOOD/TOOL/WRITE)
+  bool key4Edit = (b.enc == ENC_KEY4_EDIT);
   // ...or the M2 TONALITY page - four banks, F1..F4 pick one
   bool key4Menu = (b.enc >= ENC_KEY4_MENU && b.enc <= ENC_KEY4_MENU4);
+  // ...or a TOOL's own composition sets (its base row or one of its four
+  // banks).  Viterbi's row is ENC_KEY4 itself and keeps the generator code
+  bool key4SetBase = (b.enc >= ENC_KEY4_XEN && b.enc <= ENC_KEY4_MRK);
+  bool key4SetBank = (b.enc >= ENC_XEN_S1 && b.enc <= ENC_MRK_S4);
+  bool key4Set = key4SetBase || key4SetBank;
+  uint8_t key4SetTool = key4SetBase
+                      ? (uint8_t)(b.enc - ENC_KEY4_XEN + 1)
+                      : key4SetBank
+                      ? (uint8_t)((b.enc - ENC_XEN_S1) / 4 + 1) : 0;
   // ...or the held-step row (OCT/DEG/INV/VOICE editing ONE step)
   bool key4Step = (b.enc == ENC_KEY4_STEP);
 
@@ -885,16 +898,25 @@ void refreshMainScreen() {
       snprintf(val, sizeof(val), "%s",
                seqSpeedName(seqSpeedIdxOf((uint8_t)(seqEditChannel() - 1))));
     } else if (key4 && c == 0) {
-      snprintf(val, sizeof(val), "%s", k4GenreShort()); // ENC1 = genre
+      snprintf(val, sizeof(val), "%s", k4GenreName());  // ENC1 = genre (full)
     } else if (key4 && c == 1) {
       snprintf(val, sizeof(val), "%s", k4MoodName());   // ENC2 = MOOD
     } else if (key4 && c == 2) {
       snprintf(val, sizeof(val), "%u", k4Knob(1));      // ENC3 = TENS
     } else if (key4 && c == 3) {
       snprintf(val, sizeof(val), "%u", k4Knob(2));      // ENC4 = MOTION
+    } else if (key4Set) {
+      // a tool's own sets: base row or one of its banks, same 32 bytes
+      uint8_t slot = key4SetBase
+                   ? k4SetBaseSlot(key4SetTool, c)
+                   : (uint8_t)(((b.enc - ENC_XEN_S1) % 4) * 8 + c);
+      snprintf(val, sizeof(val), "%s", k4SetLabel(key4SetTool, slot));
     } else if (key4Menu) {
       snprintf(val, sizeof(val), "%s",   // the open bank's value for this knob
                k4TonaLabel((uint8_t)(k4TonaBank() * 8 + c)));
+    } else if (key4Edit && c == 3) {
+      snprintf(val, sizeof(val), "%s",
+               chordFScale() ? "ON" : "OFF");       // M1 menu ENC4 = FScale
     } else if (key4Ov && c == 3) {
       snprintf(val, sizeof(val), "%s",
                chordFScale() ? "ON" : "OFF");       // overlay ENC4 = FScale
@@ -942,7 +964,8 @@ void refreshMainScreen() {
     } else if (modeBase == MODE_KEY && c == 1) {
       snprintf(val, sizeof(val), "%s", keyScaleName());      // ENC2 = scale
     } else if (modeBase == MODE_KEY &&
-               (modeVariant == 1 || modeVariant == 2 || key4Ov) && c == 2) {
+               (modeVariant == 1 || modeVariant == 2 || key4Ov ||
+                key4Edit) && c == 2) {
       snprintf(val, sizeof(val), "%s", keyRootName());       // ENC3 = root
     } else if (keyOv && c == 3) {
       snprintf(val, sizeof(val), "%s", chordLatch() ? "ON" : "OFF");
@@ -1174,11 +1197,22 @@ void refreshMainScreen() {
       snprintf(val, sizeof(val), "%s", k4PhraseName());      // PHRASE
     } else if (key4 && 4 + c == 7) {
       snprintf(val, sizeof(val), "%u", k4Knob(6));          // SURP
+    } else if (key4Set) {
+      uint8_t slot = key4SetBase
+                   ? k4SetBaseSlot(key4SetTool, (uint8_t)(4 + c))
+                   : (uint8_t)(((b.enc - ENC_XEN_S1) % 4) * 8 + 4 + c);
+      snprintf(val, sizeof(val), "%s", k4SetLabel(key4SetTool, slot));
     } else if (key4Menu) {
       // M2 TONALITY page: the open bank's value for ENC5..8, like the first
       // row (a mirrored slot reads the control it forwards to)
       snprintf(val, sizeof(val), "%s",
                k4TonaLabel((uint8_t)(k4TonaBank() * 8 + 4 + c)));
+    } else if (key4Edit) {
+      // M1 EDIT menu row 2: GENRE / MOOD / TOOL / STEP
+      if (c == 0) snprintf(val, sizeof(val), "%s", k4GenreName());
+      else if (c == 1) snprintf(val, sizeof(val), "%s", k4MoodName());
+      else if (c == 2) snprintf(val, sizeof(val), "%s", k4ToolName());
+      else snprintf(val, sizeof(val), "%s", k4StepModeName());
     } else if (key4Ov) {
       // PREV overlay row ENC5..8 = the four embellishment amounts
       if (c == 0) snprintf(val, sizeof(val), "%u", k4EmbSubProb());      // SUB
@@ -1250,6 +1284,15 @@ void drawHeaderText() {
     left = "DRUM PATTERN";       // the drum pattern page owns the row
   } else if (genPageActive()) {
     left = "GENERATOR";          // the generator page owns the encoder row
+  } else if (modeBase == MODE_KEY && modeVariant == 4 && k4Tonality() &&
+             k4TonaBase()) {
+    left = k4ComposeName();    // M2's base row: the current TOOL's encoders
+  } else if (currentBinding().enc == ENC_KEY4_EDIT) {
+    left = "EDIT";             // the M1 edit menu owns the row
+  } else if (currentBinding().enc >= ENC_XEN_S1 &&
+             currentBinding().enc <= ENC_MRK_S4) {
+    uint8_t xb = (uint8_t)(currentBinding().enc - ENC_XEN_S1);
+    left = k4SetBankNameAt((uint8_t)(xb / 4 + 1), (uint8_t)(xb % 4));
   } else if (currentBinding().enc >= ENC_KEY4_MENU &&
              currentBinding().enc <= ENC_KEY4_MENU4) {
     left = k4TonaBankName();    // the M2 page owns the row: which bank

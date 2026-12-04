@@ -10,6 +10,21 @@ enum EncSet : uint8_t {
   ENC_SEQ, ENC_SEQ2, ENC_SEQ3, ENC_SEQ4,
   ENC_ENC, ENC_ENC2, ENC_ENC3, ENC_ENC4,
   ENC_KEY, ENC_KEY2, ENC_KEY3, ENC_KEY4,
+  ENC_KEY4_XEN,                // M2 base row while TOOL = Xenakis
+  ENC_KEY4_ORP,                //   ...Operads
+  ENC_KEY4_MRK,                //   ...Markov (Viterbi keeps ENC_KEY4)
+  ENC_XEN_S1,                  // Xenakis' own bank 1 SIEVE    (F1..F4 while
+  ENC_XEN_S2,                  //   its M2 page is open) 2 REGISTER
+  ENC_XEN_S3,                  //   3 HARMONY
+  ENC_XEN_S4,                  //   4 FORM
+  ENC_ORP_S1,                  // Operads' own bank 1 PATTERN (F1..F4 while
+  ENC_ORP_S2,                  //   2 CELLS
+  ENC_ORP_S3,                  //   3 COMPOSE
+  ENC_ORP_S4,                  //   4 FORM
+  ENC_MRK_S1,                  // Markov's own bank 1 CASCADE  (F1..F4 while
+  ENC_MRK_S2,                  //   2 REGISTER
+  ENC_MRK_S3,                  //   3 HARMONY
+  ENC_MRK_S4,                  //   4 FORM
   ENC_SEQ_STEP_HELD,           // overlay: step held in SEQMODE
   ENC_SEQ_ROT_OV,              // overlay: PREV held on a SEQ page (SHIFT/TRANS;
                                //   BASS page reuses it - ROT on ENC1 there)
@@ -22,6 +37,7 @@ enum EncSet : uint8_t {
   ENC_KEY4_PREV,               // overlay: PREV held in KEYMODE4
   ENC_KEY4_EMB,                // sticky: EMB menu open in KEYMODE4
   ENC_KEY4_STEP,               // overlay: step held in KEYMODE4 (OCT/DEG/INV/VOICE)
+  ENC_KEY4_EDIT,               // sticky: the M1 edit menu (8 generator knobs)
   ENC_KEY4_MENU,               // sticky: the M2 TONALITY menu, bank 1
   ENC_KEY4_MENU2,              //   ...bank 2 (F2 while the page is open)
   ENC_KEY4_MENU3,              //   ...bank 3 (F3)

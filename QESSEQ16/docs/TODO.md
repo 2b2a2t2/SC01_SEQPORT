@@ -238,6 +238,135 @@ is queued in *Active*.
 - Optional SD-card save for patterns/progressions (Teensy 4.1 slot; RAM-only by design today)
 
 ## ✅ Done (ticked items; prune occasionally)
+
+- [x] **DRUM: four-bar phrases and 64 steps by default** (user request: *"could we make
+  all beats 64 steps by default, this would allow some more dynamic and rich patterns
+  (especially for breaks, jungle, funk, jazz, latin, DNB, Garage and reggae)"*). The
+  eight named styles are now authored as **64-step phrases** (four 16-char bars per lane
+  line: core bar, a busier answer, a variation and a turnaround), while the other ten
+  keep their one-bar lines and repeat inside the phrase. `drumProduce()` rolls up to
+  `DRUM_PHRASE` cells, wraps a one-bar line with `cell % len`, writes up to 64 steps,
+  and moves the bar-end VAR fill to the track's last beat/half bar. A factory-default
+  16-step DRUM track is raised to 64 on the first bake (the burst snapshot already
+  holds the old length, so M3 hold undoes length + content); a length the player set is
+  left alone. `Drum.h/cpp`, `docs/generators/drum-styles.md`, `CHANGELOG.md`; host
+  checks assert the 64-step phrases, the 16-step repeat, the default length raise and
+  the untouched player length, plus the four-to-the-floor accents; SC01 compiles.
+  2026-12-04
+
+- [x] **DRUM: REGGAE is a steppers groove, not a one-drop** (user request: *"the reggae
+  beat is a one drop boring beat, we should replace it for some real reggae stuff :
+  https://onlinesequencer.net/1730623"*). The linked sequence was decoded from Online
+  Sequencer's protobuf (`get_proto.php`, 77 BPM, one Drum Kit track, 4 bars of 16ths):
+  kick on every beat, snare on 2 and 4, closed hats on each beat plus the 16th before
+  it, claves on 0/5/12, open hat + cowbell on the 4& (step 14), shaker 8ths. The REGGAE row
+  now carries that as line A (steppers) with a conga-tumbao line B, and the style joined
+  `kFourFloor` so its beat kick is accented like HOUSE/TECHNO/DISCO. Host checks assert
+  the new kick/snare/hat/claves/perc cells and that the four beat kicks are accented; the
+  SC01 target compiles. `Drum.cpp`, `docs/generators/drum-styles.md`, `CHANGELOG.md`;
+  2026-12-04
+
+- [x] **DRUM: the four-to-the-floor kick is always accented** (user request: *"for the
+  pre-made beats disco, house techno... the 4 to the floor kick should all be
+  accentuated"*). The accent was a pure MOT roll (default 20 %), so the beat kick of
+  the four-on-the-floor styles landed accented on about one hit in five. `Drum.cpp`
+  now carries a `kFourFloor[DRUM_GENRES]` flag (**HOUSE · TECHNO · DISCO**) and, for
+  those styles, stamps the kick's accent bit on every step 0/4/8/12 where the kick line
+  actually played a hit — after the MOT roll, so it rides on top of it. Only the beat
+  positions are forced: the off-beat kicks a line B adds still follow MOT, and an `OFF`
+  kick lane stays silent. Host checks assert the beat kicks of the three styles are
+  accented with MOT at 0 (where nothing else would be) and that a non-four-floor style
+  and an `OFF` kick lane stay unaccented; compiled for the SC01 target.
+  `Drum.cpp`, `docs/generators/drum-styles.md`, `CHANGELOG.md`; 2026-12-04
+
+- [x] **`Operads` implements Giraudo's operad of multi-patterns** (user request:
+  *"Implement Giraudo's operad of multi-patterns (arXiv:2104.12432) as the real
+  Operads engine — degree and rhythm patterns, x ∘ᵢ y — instead of just documenting
+  that the pad-chord engine isn't it"*). The pad-per-bar engine is gone. `Operads.h`
+  holds the algebra: `d ∘ᵢ d'` inserts the rule's degrees shifted by the host's
+  degree at the graft point, `r ∘ᵢ r'` puts the rule's whole word where the i-th beat
+  was, `p ∘ᵢ p' = (d ∘ᵢ d', r ∘ᵢ r')` voice-wise, with `mir` and φ(α,β); the engine
+  grows a phrase in `V` voices until its word covers the pattern one cell per step (so
+  pattern length sets the chord count), grafts `DEPTH` extra rules into it, and writes
+  each beat's degrees as that step's chord. The four `M2` banks became `PATTERN · CELLS · COMPOSE · FORM`, so
+  its row carries no style knobs (`GENRE`/`MOOD`/`SURP` stay on the chain engines) and
+  `KEY`/`SCALE`/`FSCALE` moved onto `COMPOSE`. `tools/operad_test.cpp` checks the
+  paper's own example (`01234 ∘₂ 1̄10 = 0021234`), the unit laws, associativity
+  (eq. 12), locality (eq. 13), `mir` and φ on the host: 31 checks, 0 failures.
+  Compiled on the SC01 target (765 827 B, 58 %; RAM 71 %); still needs a hardware
+  audition — no board attached here.
+- [x] **KEYMODE4: Markov becomes an MSM (multifractal)** (user request: *"markov should be a
+  multifractal (MSM) check https://fenophone.com/ for reference"*). Replaced the bit-cascade
+  gate with the Calvet–Fisher Markov-switching multifractal Fenophone cites: `k` unit-mean
+  multipliers (`LEVELS`), each renewed with `γᵢ = 1-(1-γ₁)^(bⁱ)` (`GAMMA`, `BARRIER`),
+  values drawn from `{m0, 2-m0}` picked by `MULTIPLIERS` (`BINOM`/`WIDE`/`NARROW`),
+  renewal counted per `CLOCK` (`STEP`/`BEAT`/`BAR`). The normalised product is the step's
+  intensity and drives the gate (`DENS`), the register spread (`INTENS`, new), the quality
+  (`QUAL FLIP`) and the ending contour (`FILL`, `MOTIF` replays/inverts bar 1). All draws
+  hash from the pattern seed, so a seed replays the score. `Key4.cpp` (`sMrk` defaults,
+  `mrkMax`, `mrkNames`, `mrkLabel`, `msmUnit`, engine), `Bindings.cpp` (base-row labels),
+  `docs/modes/keymode.md`, `docs/cheatsheet.md`, `CHANGELOG.md`; compiled (`FLASH:
+  code:764791`, 58 %, RAM 234188 / 71 %); 2026-12-04
+- [x] **KEYMODE4: Operads and Markov own their four M2 sets** (user request: *"Operads and
+  Markov: each Tool should own four encoder sets — build the shared bank structure
+  (Bindings entries, bank count, F1–F4 routing, fallback) first, then fill Operads and
+  Markov's rows"*). The Xenakis pilot's shape was generalized: `ENC_ORP_S1..S4` and
+  `ENC_MRK_S1..S4` bindings, `sOrp[32]`/`sMrk[32]` beside `sXen[32]`, one base map and one
+  size/mirror/name/bank table per engine, and one `k4Set*` API (`k4Set`, `k4SetMirror`,
+  `k4SetAdjust`, `k4SetName`, `k4SetLabel`, `k4SetBaseSlot`, `k4SetBankName*`) used by
+  `Events.cpp` (one generic handler + `k4BankSet()` routing, falling back to
+  `ENC_KEY4_MENU` for Viterbi) and `Display.cpp`, replacing the old `k4Xen*`/`k4ToolRow*`
+  paths. New engine work: Operads top/bass/stack, voice-leading across pads, root-walk
+  limit, pad rotation, common tone, pedal, pad rate, restatement, silent pads, arc, tonic
+  landing, tail, lift; Markov rate, restatement, arc, tonic landing, held bar, fill and a
+  first-bar motif (its gate was the bit cascade this was later replaced by the MSM).
+  `Bindings.cpp/.h`, `Events.cpp`, `Display.cpp`, `Key4.cpp/.h`, `docs/modes/keymode.md`,
+  `docs/cheatsheet.md`, `CHANGELOG.md`; compiled (`FLASH: code:763807`, 58 %,
+  RAM 234188 / 71 %); 2026-12-04
+- [x] **KEYMODE4: Xenakis pilot for per-tool F banks** (user request: *"Give Xenakis its
+  own four sets first (SIEVE, REGISTER, HARMONY, FORM) as the pilot, and leave Operads
+  and Markov on the shared banks until the pattern is proven"*). The sieve never calls
+  `pickPc`, so the shared banks were dead for it. Xenakis now owns `sXen[32]` (four banks,
+  `ENC_XEN_S1..S4` on `F1`-`F4`) plus a base row that reads eight of the same slots
+  (`xenBaseMap`), with mirrors for GENRE/CPX/ERA/SURP/KEY/SCALE/FSCALE. New engine work:
+  phase advance x1-x3, residue-class count, third modulus, sieve shift, complement, phase
+  reset clock, octave offset, leap-to-rest limit, spread/shape/size/inversion, octave
+  ceiling, harmonic rate, bar restatement at a cell length, silence amount, register arc
+  with climax quarter, tonic landing and held final bar. `Bindings.cpp/.h`, `Events.cpp`,
+  `Display.cpp`, `Key4.cpp/.h`, `docs/modes/keymode.md`, `docs/cheatsheet.md`,
+  `CHANGELOG.md`; compiled (`FLASH: code:759355`, 57 %, RAM 234108 / 71 %); 2026-12-04
+- [x] **KEYMODE4: each TOOL owns its own M2 row** (user request: *"each Tool should get
+  its own M2 encoder set and F1-4 buttons (which are all a proper encoders set)"*).
+  `M2`'s base row is now the current engine's: Viterbi `GENRE/MOOD/TENS/MOTION/CAD/CPX/
+  PHRASE/SURP` (`ENC_KEY4`), Xenakis `SIEVE/PHASE/OCT/QUAL` (`ENC_KEY4_XEN`), Operads
+  `SPREAD/SIZE/SHAPE/INV/BARS` (`ENC_KEY4_ORP`), Markov `DEPTH/DENS/REG` (`ENC_KEY4_MRK`),
+  each padded with forwarded `GENRE`/`MOOD`/`TENS`/`MOTION`/`SURP` slots (the `K4_TK_*`
+  table in `Key4.cpp`). The engines read their own state (`sXen`, `sOrp`, `sMrk`, defaults
+  = pre-row behaviour), every knob clamps, and `F1`-`F4` keep the four banks as eight-knob
+  sets above whichever row the tool owns (`k4TonaRowSet()` = `ENC_KEY4 + k4Tool()`).
+  `Bindings.cpp/.h`, `Events.cpp`, `Display.cpp`, `Key4.cpp/.h`, `docs/modes/keymode.md`,
+  `docs/cheatsheet.md`, `CHANGELOG.md`; 2026-12-04
+- [x] **KEYMODE4: M1 = edit menu, eight knobs + TOOL selector** (user request:
+  *"M1=ENC1:octave, ENC2:Scale, ENC3:Key, ENC4:ForceScale, ENC5:Genre, ENC6:Mood,
+  ENC7: Tool(values : progression=the actualKEYMODE4, Xenakis, Operads,
+  multifractal) ENC8:WRITE ⇄ AUDITION latch"*) — `M1` was the bare write latch.
+  It is now a sticky `ENC_KEY4_EDIT` row: the four tonal controls (forwarded to the
+  same KEY/SCALE/FSCALE switches the `PREV` row and the M2 banks use), `GENRE`,
+  `MOOD`, the new `TOOL` selector and `WRITE` on `ENC8`; the `M1` pad keeps its
+  dim/bright red write state and reads white while the row is open, and opening it
+  closes the EMB/TONALITY menus, and a fresh `KEY 4` entry now opens on it. `M2`
+  became the composition menu proper: it opens on the old generator row
+  (`GENRE/MOOD/TENS/MOTION/CAD/CPX/PHRASE/SURP`) and `F1`-`F4` open the four banks
+  on top, the open bank's pad toggling back to the row. `TOOL` clamps (no wrap)
+  and reads the engine names: `Viterbi` (the genre chain), `Xenakis` (modulo-sieve
+  roots), `Operads` (the operad of multi-patterns — see the entry above) and
+  `Markov` (binomial
+  cascade over the bar sets density and register, `MOTION` sets the depth); the
+  edit row also prints the full genre name, not the 7-char form.
+  `Bindings.cpp/.h`, `Events.cpp`,
+  `Display.cpp`, `Key4.cpp/.h`, `Modes.cpp`, `docs/modes/keymode.md`,
+  `docs/cheatsheet.md`, `CHANGELOG.md`; compiled (`FLASH: code:752507`, 57 %);
+  2026-12-04
 - [x] **Knob motion recording — four CC automation lanes per channel** (the backlog
   item under `ENCMODE`; shipped 2026-11-28) — every channel carries four lanes of one
   CC value per step, up to **64 steps each**, played on each lane's **own** length and

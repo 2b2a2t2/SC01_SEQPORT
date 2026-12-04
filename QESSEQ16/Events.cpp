@@ -42,6 +42,31 @@ static void logSets() {
 // PREV overlay (KEYMODE2) is held down - clear its slot on release
 static bool prevOvActive = false;
 
+// KEYMODE4's M2 composition page: its base row belongs to the CURRENT TOOL
+// (Viterbi = the generator row, ENC_KEY4; Xenakis/Operads/Markov own the
+// three sets right after it).  F1..F4 open four banks on top of it - the
+// shared tonality banks, except for Xenakis, who carries four of its own
+// a tool's own bank sets (1 Xenakis, 2 Operads, 3 Markov); tool 0 falls back
+// to the shared TONAL/CHROMA/VOICE/ARC banks
+static uint8_t k4BankSet() {
+  uint8_t t = k4Tool();
+  if (t == 1) return (uint8_t)(ENC_XEN_S1 + k4TonaBank());
+  if (t == 2) return (uint8_t)(ENC_ORP_S1 + k4TonaBank());
+  if (t == 3) return (uint8_t)(ENC_MRK_S1 + k4TonaBank());
+  return (uint8_t)(ENC_KEY4_MENU + k4TonaBank());
+}
+static uint8_t k4TonaRowSet() {
+  if (k4TonaBase()) return (uint8_t)(ENC_KEY4 + k4Tool());
+  return k4BankSet();
+}
+// true while the row belongs to a tool's own composition sets (base or bank)
+static bool k4SetRow() {
+  uint8_t t = k4Tool();
+  if (!k4ToolBanks(t)) return false;
+  EncSet e = currentBinding().enc;
+  return e == (uint8_t)(ENC_KEY4 + t) || e == (uint8_t)k4BankSet();
+}
+
 // --- SEQMODE step-edit radio (all track types) -----------------------------
 // M1 lands the edit on STEPS and never turns it off (pressing EDIT must not
 // leave the pads with no edit mode); F1-F4 pick the target (0=STEPS, 1=TIE,
@@ -1061,8 +1086,8 @@ void handleButtonEvents() {
           if (currentBinding().enc == ENC_KEY4_STEP) {
             clearOverlay(G_ENC);
             if (k4EmbMenu()) setOverlay(G_ENC, ENC_KEY4_EMB);
-            else if (k4Tonality())
-              setOverlay(G_ENC, (uint8_t)(ENC_KEY4_MENU + k4TonaBank()));
+            else if (k4EditMenu()) setOverlay(G_ENC, ENC_KEY4_EDIT);
+            else if (k4Tonality()) setOverlay(G_ENC, k4TonaRowSet());
           }
           refreshMainScreen();    // labels back to the mode's own row
         }
@@ -1929,19 +1954,33 @@ void handleButtonEvents() {
       // white, the other three drift through a slow dim hue cycle
       if (k4Tonality() && k4ci >= 5 && ev == EV_CLICKED) {
         uint8_t bk = (uint8_t)(k4ci - 5);
-        k4TonaBankSet(bk);
-        setOverlay(G_ENC, (uint8_t)(ENC_KEY4_MENU + bk));
-        headerShow(k4TonaBankLong());
+        // the open bank's own pad again hands the row back to the
+        // composition row (GENRE..SURP), so M2 is one base set of encoders
+        // plus four F sets instead of only the banks
+        if (!k4TonaBase() && k4TonaBank() == bk) {
+          k4TonaBaseSet(true);
+          setOverlay(G_ENC, k4TonaRowSet());   // the tool's own row
+          headerShow(k4ComposeName());
+        } else {
+          k4TonaBankSet(bk);
+          setOverlay(G_ENC, k4TonaRowSet());   // the tool opens its own bank
+          headerShow(k4SetBankLong(k4Tool()));
+        }
         refreshMainScreen();
         refreshAllLeds();
         if (logRoom(48)) {
           Serial.print("  bank ");
-          Serial.println(k4TonaBankLong());
+          if (k4TonaBase()) Serial.println(k4ComposeName());
+          else Serial.println(k4SetBankLong(k4Tool()));
         }
       } else if (k4ci == 1 && ev == EV_CLICKED) {
         bool on = !k4EmbMenu();
         k4EmbMenuSet(on);
-        if (on) setOverlay(G_ENC, ENC_KEY4_EMB);
+        if (on) {
+          k4EditDismiss();          // one menu owns the row
+          k4TonalityDismiss();
+          setOverlay(G_ENC, ENC_KEY4_EMB);
+        } else if (k4EditMenu()) setOverlay(G_ENC, ENC_KEY4_EDIT);
         else clearOverlay(G_ENC);
         headerShow(on ? "Embed Menu on" : "Embed Menu off");
         refreshMainScreen();   // the row swaps to EMB/PLACE labels
@@ -1952,20 +1991,35 @@ void handleButtonEvents() {
         refreshAllLeds();
         if (logRoom(48)) Serial.println("  focus next");
       } else if (k4ci == 2 && ev == EV_CLICKED) {
-        bool on = k4WriteToggle();
-        headerShow(on ? "Key Write" : "Key Audition");
+        // M1 = the EDIT menu (sticky row): OCT / SCALE / KEY / FSCALE /
+        // GENRE / MOOD / TOOL / STEP.  The STEP latch sits on ENC8 of that
+        // row; M1's pad reads dim red in AUDITION, bright red in WRITE,
+        // cyan in MANUAL (white while the row is open), so the state stays
+        // visible with the menu closed.  Opening it closes the other two menus
+        bool on = k4EditMenuToggle();
+        if (on) setOverlay(G_ENC, ENC_KEY4_EDIT);
+        else if (k4EmbMenu()) setOverlay(G_ENC, ENC_KEY4_EMB);
+        else if (k4Tonality()) setOverlay(G_ENC, k4TonaRowSet());
+        else clearOverlay(G_ENC);
+        headerShow(on ? "Edit Menu on" : "Edit Menu off");
+        refreshMainScreen();
+        refreshAllLeds();
         if (logRoom(48))
-          Serial.println(on ? "  key write" : "  key audition");
+          Serial.println(on ? "  edit menu on" : "  edit menu off");
       } else if (k4ci == 3 && ev == EV_CLICKED) {
         // M2 = the TONALITY menu (sticky, like the EMB row): the four
-        // tonality knobs on the encoder row, no PREV hold needed.  Auto
+        // tonality banks on the encoder row, no PREV hold needed.  Auto
         // advance moved to F4 when this page took the M2 slot
         bool on = k4TonalityToggle();
-        if (on) setOverlay(G_ENC, (uint8_t)(ENC_KEY4_MENU + k4TonaBank()));
+        if (on) {
+          k4EditDismiss();          // one menu owns the row
+          k4EmbMenuSet(false);
+          setOverlay(G_ENC, k4TonaRowSet());   // the composition row
+        } else if (k4EditMenu()) setOverlay(G_ENC, ENC_KEY4_EDIT);
         else if (k4EmbMenu()) setOverlay(G_ENC, ENC_KEY4_EMB);
         else clearOverlay(G_ENC);
-        headerShow(on ? "Tonality On" : "Tonality Off");
-        refreshMainScreen();   // the row swaps to OCT/SCALE/KEY/FSCALE
+        headerShow(on ? k4ComposeName() : "Menu Off");
+        refreshMainScreen();   // the row swaps to the tool's own row
         refreshAllLeds();      // the M2 pad brightens while the page is up
         if (logRoom(48))
           Serial.println(on ? "  tonality on" : "  tonality off");
@@ -2220,8 +2274,10 @@ void handleButtonEvents() {
         // and only a live KEYMODE4 owns that menu, never a stale flag)
         if (modeBase == MODE_KEY && modeVariant == 4 && k4EmbMenu())
           setOverlay(G_ENC, ENC_KEY4_EMB);
+        else if (modeBase == MODE_KEY && modeVariant == 4 && k4EditMenu())
+          setOverlay(G_ENC, ENC_KEY4_EDIT);
         else if (modeBase == MODE_KEY && modeVariant == 4 && k4Tonality())
-          setOverlay(G_ENC, (uint8_t)(ENC_KEY4_MENU + k4TonaBank()));
+          setOverlay(G_ENC, k4TonaRowSet());
         else clearOverlay(G_ENC);
         prevOvActive = false;
         refreshMainScreen();
@@ -2871,6 +2927,41 @@ void handleEncoderEvents() {
       headerSetLeft(modeHeaderLabel());
     }
 
+    // KEYMODE4: a TOOL's own composition sets - its eight-slot base row and
+    // the four banks F1..F4 open above it.  Every slot either stores one of
+    // that engine's 32 bytes or forwards to the shared control it mirrors
+    // (KEY / SCALE / FSCALE / GENRE / MOOD / TENS / MOTION / CPX / ERA /
+    // SURP), never both
+    if (modeBase == MODE_KEY && modeVariant == 4 && ed != 0 && k4SetRow()) {
+      uint8_t tool = k4Tool();
+      uint8_t slot = (currentBinding().enc == (uint8_t)(ENC_KEY4 + tool))
+                   ? k4SetBaseSlot(tool, ei)
+                   : (uint8_t)(k4TonaBank() * 8 + ei);
+      switch (k4SetMirror(tool, slot)) {
+        case 1: keyRootAdjust(ed); refreshAllLeds(); break;      // KEY
+        case 2: keyScaleAdjust(ed); refreshAllLeds(); break;     // SCALE
+        case 3: chordFScaleAdjust(ed); break;                    // FSCALE
+        case 4: k4KnobAdjust(2, ed); break;                      // MOTION
+        case 5: k4GenreAdjust(ed); break;                        // GENRE
+        case 6: k4KnobAdjust(4, ed); break;                      // CPX
+        case 7: k4KnobAdjust(5, ed); break;                      // ERA
+        case 8: k4KnobAdjust(6, ed); break;                      // SURP
+        case 9: k4KnobAdjust(0, ed); break;                      // MOOD
+        case 10: k4KnobAdjust(1, ed); break;                     // TENS
+        default: k4SetAdjust(tool, slot, ed); break;  // the engine's own byte
+      }
+      char hb[26];
+      snprintf(hb, sizeof(hb), "%s %s", k4SetName(tool, slot),
+               k4SetLabel(tool, slot));
+      k4Regenerate();
+      refreshAllLeds();
+      k4Announce();
+      headerShow(hb);
+      refreshMainScreen();
+      if (logRoom(64)) { Serial.print("  "); Serial.println(hb); }
+      any = true;
+    }
+
     // KEYMODE4 TONALITY page (M2): the open bank's slot for this encoder.
     // Six slots mirror a control that lives elsewhere (KEY / SCALE / FSCALE /
     // SURP / VOICE-LEAD / PHRASE) and forward the turn, so the page and the
@@ -2909,6 +3000,59 @@ void handleEncoderEvents() {
         Serial.print("  ");
         Serial.println(hb);
       }
+      any = true;
+    }
+
+    // KEYMODE4 EDIT menu (M1): the eight knobs that shape the generator -
+    // OCT / SCALE / KEY / FSCALE / GENRE / MOOD / TOOL / WRITE.  The first
+    // four forward to the same switches the PREV row and the M2 banks use,
+    // GENRE/MOOD/TOOL regenerate the unlocked steps the way the plain row
+    // does, and ENC8 is the WRITE latch that used to live on M1 itself
+    if (modeBase == MODE_KEY && modeVariant == 4 && ed != 0 &&
+        currentBinding().enc == ENC_KEY4_EDIT) {
+      if (ei == 0) {
+        keyOctaveAdjust(ed);
+        headerAnnounceInt("Octave", keyOctave());
+      } else if (ei == 1) {
+        keyScaleAdjust(ed);
+        refreshAllLeds();
+        k4Refresh();
+        k4Announce();
+        headerAnnounce("Scale", keyScaleMood());
+      } else if (ei == 2) {
+        keyRootAdjust(ed);
+        refreshAllLeds();
+        k4Refresh();
+        k4Announce();
+        headerAnnounce("Key", keyRootName());
+      } else if (ei == 3) {
+        chordFScaleAdjust(ed);
+        headerAnnounce("Force To Scale", chordFScale() ? "on" : "off");
+      } else if (ei == 4) {
+        k4GenreAdjust(ed);
+        k4Regenerate();
+        refreshAllLeds();
+        k4Announce();
+        headerAnnounce("Genre", k4GenreName());
+      } else if (ei == 5) {
+        k4KnobAdjust(0, ed);
+        k4Regenerate();
+        refreshAllLeds();
+        k4Announce();
+        headerAnnounce("Mood", k4MoodName());
+      } else if (ei == 6) {
+        k4ToolAdjust(ed);
+        k4Regenerate();
+        refreshAllLeds();
+        k4Announce();
+        headerAnnounce("Tool", k4ToolName());
+      } else {
+        k4StepModeNext();      // MANUAL -> AUDITION -> WRITE -> MANUAL
+        headerAnnounce("Step", k4StepModeName());
+        refreshAllLeds();       // the M1 pad follows the latch
+      }
+      refreshMainScreen();
+      if (logRoom(48)) { Serial.print("  edit "); Serial.println(ei); }
       any = true;
     }
 

@@ -3,10 +3,11 @@
 #include <Arduino.h>
 
 // --- DRUM pattern page (SEQMODE M2 on a DRUM track) -------------------------
-// Pre-authored one-bar drum patterns, INDEPENDENT of the KEYMODE4 progression
-// genre (the drum style is its own list).  Every genre ships four LANES -
-// KICK / SNARE / HAT / PERC - and each lane carries two authored 16-step
-// lines.  A line is a string of step characters:
+// Pre-authored drum patterns, INDEPENDENT of the KEYMODE4 progression genre
+// (the drum style is its own list).  Every genre ships four LANES - KICK /
+// SNARE / HAT / PERC - and each lane carries two authored lines: one bar
+// (16 steps) for the straight styles, a four-bar phrase (DRUM_PHRASE = 64)
+// for the dynamic ones.  A line is a string of step characters:
 //   '-'      rest
 //   'a'..'g' core hit, that lane's voice map entry 0..6
 //   'A'..'G' optional hit, rolled by that lane's FILL %
@@ -23,6 +24,8 @@
 
 #define DRUM_GENRES 18
 #define DRUM_VOICES 7      // letters a..g per lane (see Drum.cpp)
+#define DRUM_PHRASE 64     // the longest authored phrase (4 bars); a 16-step
+                           // line repeats inside it
 
 enum DrumLane : uint8_t {
   DRUM_KICK = 0, DRUM_SNARE, DRUM_HAT, DRUM_PERC, DRUM_LANES
@@ -88,9 +91,11 @@ uint8_t drumMotOf(uint8_t ch);
 uint8_t drumLaneMotOf(uint8_t ch, uint8_t lane);
 uint8_t drumLineOf(uint8_t ch, uint8_t lane);
 
-// Bake the pattern into the edit track: one 16-step cell repeated over the
-// track's pattern length (steps past it are left alone, like the other
-// generators).  The undo snapshot is taken once per knob burst, so a
-// continuous turn is a single undo.  Returns steps written, -1 = refused
-// (the edit track is not DRUM / the pattern is empty)
+// Bake the pattern into the edit track over its pattern length (steps past
+// it are left alone, like the other generators).  A factory-default 16-step
+// track grows to DRUM_PHRASE on the bake so the four-bar styles play whole;
+// a length the player set stays as it is.  The undo snapshot is taken once
+// per knob burst, so a continuous turn is a single undo - including the
+// length the bake raised.  Returns steps written, -1 = refused (the edit
+// track is not DRUM / the pattern is empty)
 int  drumProduce();
