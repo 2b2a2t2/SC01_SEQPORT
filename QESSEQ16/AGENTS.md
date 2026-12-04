@@ -54,8 +54,8 @@ Arduino IDE bundle, cores `teensy:avr 1.62.0` and `esp32:esp32 3.3.11`, librarie
 board is attached, so it can compile and lint but **cannot flash** — never report an
 upload that was not performed.
 
-**SC01 target (the shipped configuration)**: `tools/fw.sh` is Teensy-only, so compile
-the ESP32-S3 FQBN directly:
+**SC01 target (the shipped configuration)**: compile the ESP32-S3 FQBN directly
+(`Config.h` ships `use_SC01Plus`):
 
 ```sh
 CLI="/Applications/Arduino IDE.app/Contents/Resources/app/lib/backend/resources/arduino-cli"
@@ -67,11 +67,10 @@ CLI="/Applications/Arduino IDE.app/Contents/Resources/app/lib/backend/resources/
 Last run 2026-12-03: exit 0 — 744283 B flash (56 %), 234052 B RAM (71 %), 93628 B free
 for locals. The log prints in French on this machine (`Le croquis utilise …`).
 
-**Teensy target (only with `use_Teensy`)**: `./tools/fw.sh build` or
-`./tools/fw.sh upload` (FQBN `teensy:avr:teensy41:usb=midi,speed=600`). The script
-finds the CLI, the library roots, the build dir and the **Teensy port**
-(`arduino-cli board list`, `usb:…`) itself; overrides are `ARDUINO_CLI`, `T2048_LIBS`
-(colon-separated), `T2048_BUILD`, `T2048_PORT`.
+**Teensy target (only with `use_Teensy`)**: compile the same way with
+`--fqbn "teensy:avr:teensy41:usb=midi,speed=600"` and `--build-path "${TMPDIR:-/tmp}/t2048build"`,
+then flash with `arduino-cli upload --input-dir <build path> --port <port> .`; find the
+**Teensy port** with `arduino-cli board list` (`usb:…`).
 
 - USB Type MIDI exposes no serial tty: the board appears only under *Teensy Ports*, and
   a `/dev/cu.usbmodem*` left over from an older non-MIDI build disappears after

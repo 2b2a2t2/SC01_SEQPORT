@@ -18,9 +18,10 @@ Current phase: tuning + bug hunting on the hardware. **No feature work
 from the Backlog while this section has open items** (unless overridden).
 
 The toolchain is on this machine (`arduino-cli` from the Arduino IDE bundle, `teensy:avr`
-1.62.0, `esp32:esp32` 3.3.11, plus the recovered `tools/fw.sh` and
-`tools/header_lint.py`), so everything below can be compiled and linted here; no board
-is attached, so the audition rows need one.
+1.62.0, `esp32:esp32` 3.3.11, plus `tools/header_lint.py` and `tools/genre_data/`),
+so everything below can be compiled and linted here; no board is attached, so the audition
+rows need one. The build commands are in [Build & flash](build.md) (`tools/fw.sh` was
+removed as confusing — the raw `arduino-cli` command is the supported path).
 
 - [ ] **The unreleased working tree builds but has never been flashed or heard**
   (2026-12-03): the uncommitted
@@ -70,12 +71,11 @@ is attached, so the audition rows need one.
 
 ## 🚿 Hygiene (quick fixes, anytime)
 
-- [ ] **Commit the recovered tooling.** `tools/fw.sh`, `tools/header_lint.py` and
+- [ ] **Commit the recovered tooling.** `tools/header_lint.py` and
   `tools/genre_data/` (the corpus scripts behind the generated `genre_data.h`) are back
-  in the folder but **untracked**, and eight documents cite them (`build.md`,
-  `status.md`, `faq.md`, `cheatsheet.md`, `limitations.md`, `style-guide.md`,
-  `README.md`, and this file) — a fresh clone would again have the documented build path
-  and the header check missing.
+  in the folder but **untracked**, and several documents cite them (`build.md`,
+  `status.md`, `faq.md`, `cheatsheet.md`, `limitations.md`, `style-guide.md`, and this
+  file) — a fresh clone would again have the header check and the data pipeline missing.
 - [ ] **`Remote Scripts/Teensy2048/` is missing** for the same reason, and it is the
   only way to close the two `ENCABLETONMODE` items above.
 - [ ] **Teensy local-variable headroom is thin** — `PORT_NOTES.md` (*Build status*)

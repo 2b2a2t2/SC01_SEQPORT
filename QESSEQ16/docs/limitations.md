@@ -86,8 +86,8 @@ These are documented because they surprise people, not because they are bugs.
 
 ## Tooling gaps
 
-- **No automated test suite.** Verification is compiling (`./tools/fw.sh build`) plus
-  playing the instrument. The one executable check is `tools/header_lint.py`, which guards
+- **No automated test suite.** Verification is compiling (`arduino-cli compile`, see
+  [Build & flash](build.md)) plus playing the instrument. The one executable check is `tools/header_lint.py`, which guards
   header width and forbidden shorthand.
 - **No release tags.** The de-facto version marker is the EEPROM block size; see
   [Feature status](status.md).

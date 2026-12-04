@@ -204,6 +204,7 @@ class Acc:
         self.transitions = 0
         self.chromatic = 0
         self.trans = Counter()
+        self.trans2 = Counter()
         self.qual = Counter()
         self.inv = Counter()
         self.keys = Counter()
@@ -216,6 +217,7 @@ class Acc:
             return
         self.pieces += 1
         prev = None
+        prev2 = None
         for tonic, mode, chords in segments:
             for root, q, bass in chords:
                 deg, chrom = degree_of(root, tonic, mode)
@@ -232,6 +234,9 @@ class Acc:
                 if prev is not None:
                     self.transitions += 1
                     self.trans[(prev, deg)] += 1
+                    if prev2 is not None:
+                        self.trans2[(prev2, prev, deg)] += 1
+                prev2 = prev
                 prev = deg
         t, m, _ = segments[0]
         self.keys[(t, m)] += 1
@@ -245,6 +250,7 @@ class Acc:
             "transitions": self.transitions,
             "chromatic_rate": round(self.chromatic / self.events, 4) if self.events else 0,
             "trans": {f"{a}->{b}": v for (a, b), v in self.trans.items()},
+            "trans2": {f"{a}->{b}->{c}": v for (a, b, c), v in self.trans2.items()},
             "qual": {f"{a}->{b}": v for (a, b), v in self.qual.items()},
             "inv": {f"{a}->{b}": v for (a, b), v in self.inv.items()},
             "keys": {f"{a}:{b}": v for (a, b), v in self.keys.items()},

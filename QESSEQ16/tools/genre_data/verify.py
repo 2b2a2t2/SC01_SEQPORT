@@ -101,6 +101,30 @@ def check_flags(tables):
             fail(f"{g}: rhythmW differs from literature.py")
 
 
+def check_ord2():
+    """The separate order-2 table: GENRE_COUNT x 7 x 7 x 7, rows sum to 100."""
+    import literature as LIT
+    text = HEADER.read_text()
+    if "#define GENRE_ORD2 1" not in text:
+        fail("genreOrd2 marker GENRE_ORD2 missing")
+        return
+    m = re.search(r"static const uint8_t genreOrd2\[GENRE_COUNT\]\[7\]\[7\]\[7\] = \{(.*?)\n\};",
+                  text, re.S)
+    if not m:
+        fail("genreOrd2 table missing or not GENRE_COUNT[7][7][7]")
+        return
+    body = re.sub(r"//[^\n]*", "", m.group(1))
+    vals = [int(x) for x in re.findall(r"\d+", body)]
+    want = 7 * 7 * 7 * len(LIT.GENRE_ORDER)
+    if len(vals) != want:
+        fail(f"genreOrd2 has {len(vals)} values, expected {want}")
+        return
+    for i in range(0, len(vals), 7):
+        if sum(vals[i:i + 7]) != 100:
+            fail(f"genreOrd2 row {i // 7} sums {sum(vals[i:i + 7])}, expected 100")
+            break
+
+
 def check_cpp():
     gxx = shutil.which("g++") or shutil.which("clang++")
     if not gxx:
@@ -134,6 +158,7 @@ def main():
         size = (49 * 3 + 8 + 2) * len(tables)
         print(f"{len(tables)} genres, ~{size} B table storage")
     check_cpp()
+    check_ord2()
     if "--arduino" in sys.argv:
         check_arduino()
     if errors:

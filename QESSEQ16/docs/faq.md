@@ -64,7 +64,7 @@ Symptom first. If your question is "why is it designed like that", it belongs in
 |---|---|---|
 | No serial port appears | USB Type is **MIDI**; the board only shows as a Teensy port | [Build & flash](build.md) |
 | `arduino-cli board list` finds nothing | No board on this machine's USB (cloud/remote sessions have no passthrough) | Flash from the local checkout |
-| A library is "not found" | The five libraries live in the sketchbook, not the sketch | `tools/fw.sh build` collects the right roots |
+| A library is "not found" | The five libraries live in the sketchbook, not the sketch | Pass both sketchbook roots in `--libraries` (see [Build & flash](build.md)) |
 | An upload "succeeds" but nothing changes | The `.hex` came from a different commit | Rebuild, then flash |
 
 ## Build-time symptoms (from the original README)

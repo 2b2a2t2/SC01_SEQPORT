@@ -9,29 +9,26 @@ _Docs home: [Teensy2048](README.md) · [Cheat sheet](cheatsheet.md) · [Glossary
 4. Select **Teensy 4.1**, **USB Type: MIDI**
 5. Compile & upload
 
-**arduino-cli** — no IDE, no copy step, works on the checked-out tree:
+**arduino-cli** — no IDE, no copy step, works on the checked-out tree. The target
+follows `Config.h`, so pick the matching FQBN:
 
 ```sh
-./tools/fw.sh build     # compile only
-./tools/fw.sh upload    # compile, then flash the attached Teensy 4.1
-```
-
-`tools/fw.sh` locates `arduino-cli` (PATH → Arduino IDE bundle → `$ARDUINO_CLI`),
-collects the library roots that hold the five required libraries (sketchbook
-`~/Documents/Arduino/libraries` plus any `$SKETCHBOOK/*/libraries` providing
-FastLED/Encoder), builds into `${TMPDIR:-/tmp}/t2048build`, and flashes via the
-**Teensy port** reported by `arduino-cli board list`. Overrides: `ARDUINO_CLI`,
-`T2048_LIBS` (colon-separated roots), `T2048_BUILD`, `T2048_PORT`.
-
-`tools/fw.sh` builds the **Teensy 4.1** target, so it only works with `use_Teensy`
-selected in `Config.h`. The shipped configuration is the SC01 panel (`use_SC01Plus`,
-ESP32-S3), which has no script wrapper — compile it with:
-
-```sh
-arduino-cli compile --fqbn "esp32:esp32:esp32s3:USBMode=default,CDCOnBoot=cdc" \
+# shipped configuration: SC01 panel (use_SC01Plus, ESP32-S3)
+CLI="/Applications/Arduino IDE.app/Contents/Resources/app/lib/backend/resources/arduino-cli"
+"$CLI" compile --fqbn "esp32:esp32:esp32s3:USBMode=default,CDCOnBoot=cdc" \
   --libraries "$HOME/Documents/Arduino/libraries,$HOME/Documents/Arduino/Arduino maison/libraries" \
   --build-path /tmp/sc01build .
+
+# original target: Teensy 4.1 (use_Teensy)
+"$CLI" compile --fqbn "teensy:avr:teensy41:usb=midi,speed=600" \
+  --libraries "$HOME/Documents/Arduino/libraries,$HOME/Documents/Arduino/Arduino maison/libraries" \
+  --build-path "${TMPDIR:-/tmp}/t2048build" .
 ```
+
+Both commands pass the two library roots that hold the five required libraries
+(sketchbook `~/Documents/Arduino/libraries` plus `~/Documents/Arduino/Arduino maison/libraries`).
+To flash, add `upload --input-dir <build path> --port <port>` and take the port from
+`arduino-cli board list` (the Teensy appears as `usb:…`; the SC01 as its ESP32-S3 port).
 
 Last SC01 build (2026-12-03): 744283 B flash (56 %), 234052 B RAM (71 %), 93628 B free
 for locals.

@@ -23,6 +23,8 @@ python3 fetch.py && python3 process.py && python3 generate.py && python3 verify.
 
 Struct size: 157 B x 18 genres = 2826 B.
 
+Separate order-2 table: `genreOrd2[18][7][7][7]` = 6174 B (const, flash only - `GenreData` is unchanged).
+
 Rhythm templates (16th-grid attack masks, one bar = 16 sixteenths):
 
 | # | Name | Mask | Attacks |

@@ -65,13 +65,16 @@ The docs are split by what you are trying to do, not by source file.
 
 ## Build & flash
 
+The shipped configuration is the SC01 panel (`use_SC01Plus` in `Config.h`):
+
 ```sh
-./tools/fw.sh build     # compile only
-./tools/fw.sh upload    # compile, then flash the attached Teensy 4.1
+arduino-cli compile --fqbn "esp32:esp32:esp32s3:USBMode=default,CDCOnBoot=cdc" \
+  --libraries "$HOME/Documents/Arduino/libraries,$HOME/Documents/Arduino/Arduino maison/libraries" \
+  --build-path /tmp/sc01build .
 ```
 
 Requires Teensyduino plus FastLED, U8g2, Encoder, Adafruit_MPR121 and uClock. Details,
-the raw `arduino-cli` equivalent and the no-toolchain `.hex` fallback:
+the Teensy 4.1 command and the no-toolchain `.hex` fallback:
 [docs/build.md](docs/build.md). After touching an OLED header message, run
 `tools/header_lint.py`.
 

@@ -15,6 +15,13 @@
 // dead (the engine proposes, not the scale)
 #define K4_PROPOSE 4
 
+// ORDER-2 transitions (prev2 -> prev -> next) from genre_data.h's generated
+// genreOrd2 table.  Set -DK4_ORD2=0 to score with the single order-1 matrix
+// only, exactly as before the table existed; 1 blends both 50/50.
+#ifndef K4_ORD2
+#define K4_ORD2 1
+#endif
+
 // ---------------------------------------------------------------------------
 // state (RAM only - a reboot starts from the defaults below)
 // ---------------------------------------------------------------------------
@@ -416,7 +423,11 @@ bool k4BorrowSample(uint8_t bassPc, uint8_t *outPc, uint8_t *outQ) {
 // feeds the VOICE-LEAD inversion choice; root/quality feed the header;
 // *sd is the previous chord's secondary-dominant resolution target (255 =
 // not an SD) so scoring can pull toward what it resolves to.
+// Also records sPrev2Deg = the degree of the chord before THAT one, the
+// order-2 context scorePc reads (255 = none: start of the pattern).
 // Returns false when it defaulted to the tonic (no real first chord)
+static uint8_t sPrev2Deg = 255;
+
 static bool prevContext(uint8_t *deg, uint8_t *bass,
                         uint8_t *root, uint8_t *q, uint8_t *sd) {
   if (sChain) {                    // audition: follow the last chord heard
@@ -425,18 +436,27 @@ static bool prevContext(uint8_t *deg, uint8_t *bass,
     *root = sChainRoot;
     *q = sChainQ;
     *sd = sChainSd;
+    sPrev2Deg = 255;
     return true;
   }
+  bool found = false;
+  sPrev2Deg = 255;
   for (int s = (int)sFocus - 1; s >= 0; s--) {
     uint8_t n = 0;
     const uint8_t *nt = stepChordAt((uint8_t)s, &n);
     if (k4Locked((uint8_t)s) || n == 0) continue;
+    if (found) {                   // the chord before `prev`
+      uint8_t r2 = 0, q2 = 0;
+      sPrev2Deg = decodeChord(nt, n, &r2, &q2);
+      break;
+    }
     *bass = (uint8_t)(nt[0] % 12);
     *root = 0;
     *deg = decodeChord(nt, n, root, q);
     *sd = sdTgtOfNotes(nt, n, *root);
-    return true;
+    found = true;
   }
+  if (found) return true;
   *deg = 0;
   *bass = sFw[0];
   *root = sFw[0];
@@ -585,6 +605,17 @@ static uint32_t scorePc(uint8_t prev, uint8_t pc, uint8_t pos,
   bool in = fwHas(pc);
   uint8_t d = fwDeg(pc);
   uint32_t s = (uint32_t)g->trans[prev][d] * 1000u;
+#if K4_ORD2
+  // ORDER-2: the corpus row [prev2][prev] -> d, blended 50/50 with the
+  // order-1 cell above, so a thin row can never outvote the table.  No
+  // second chord (pattern start) = the order-1 cell alone, as before.
+  if (sPrev2Deg < 7) {
+    uint32_t o1 = (uint32_t)g->trans[prev][d];
+    uint32_t o2 = (uint32_t)genreOrd2[sGenre][sPrev2Deg][prev][d];
+    if (o1) s = s * (o1 + o2) / (2u * o1);
+    else if (o2) s = o2 * 1000u;
+  }
+#endif
   if (in) {
     if (s == 0) s = 1000u;          // a scale degree always speaks
   } else {
