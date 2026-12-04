@@ -264,6 +264,36 @@ static void sendOut() {
     usbMIDI.sendNoteOn(sNotes[i], CHORD_VEL, keyChannel());
 }
 
+// --- KEYMODE4 stored-chord audition ----------------------------------------
+// Its own note list, deliberately NOT sNotes: an audition must never eat the
+// KEYMODE2 latch state, and it carries its own release timer so a tap sounds
+// for a musically usable length even though the pad is already up
+static uint8_t  sAudNotes[CHORD_N];
+static uint8_t  sAudN = 0;
+static uint32_t sAudOffAt = 0;
+
+void chordAuditionOff() {
+  for (uint8_t i = 0; i < sAudN; i++)
+    usbMIDI.sendNoteOff(sAudNotes[i], 0, keyChannel());
+  sAudN = 0;
+}
+
+void chordAudition(const uint8_t *nt, uint8_t n, uint16_t ms) {
+  chordAuditionOff();                    // one audition at a time
+  if (!nt || !n) return;
+  if (n > CHORD_N) n = CHORD_N;
+  for (uint8_t i = 0; i < n; i++) {
+    sAudNotes[i] = nt[i];
+    usbMIDI.sendNoteOn(nt[i], CHORD_VEL, keyChannel());
+  }
+  sAudN = n;
+  sAudOffAt = millis() + (ms ? ms : 400);
+}
+
+void chordAuditionPoll() {
+  if (sAudN && (int32_t)(millis() - sAudOffAt) >= 0) chordAuditionOff();
+}
+
 // extensions above the triad - fixed intervals so every scale (chromatic,
 // pentatonic, ...) gets proper 6/7/9/11/13 colors; the 9 implies a 7th when no
 // 7th bit is set

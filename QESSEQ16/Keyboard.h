@@ -450,6 +450,12 @@ int            stepChordWriteKeepAtt(uint8_t step, const uint8_t *notes,
                                                   // a live re-voice moves only
                                                   // the pitches
 const uint8_t* stepChordAt(uint8_t step, uint8_t *len);    // stored chord (edit seq)
+// KEYMODE4 AUDITION (Key4.cpp): the edit step's chord the way playback would
+// pitch it - the track's octave shift and TRANS through shNoteK, so Klock
+// snaps it too.  The per-step OCT/TRANS mods stay out: this is the stored
+// chord heard in the track's register.  Returns the notes written to out
+// (0 = empty step, or a DRUM track whose steps are voice ids)
+uint8_t        stepChordAudition(uint8_t step, uint8_t *out, uint8_t cap);
 // HARM (Key4.cpp reads the feeder bassline) and DRIFT (Drift.cpp reads the
 // feeder's stored chords as a progression): the input channel the edit
 // channel follows (1-based, 0 = none/self) and a channel-targeted step

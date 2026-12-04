@@ -82,6 +82,14 @@ const char*    chordName();    // "GMaj7" for the header ("" before first chord)
 // the gesture - their KEYMODE2 state is saved and restored by chordKey4Clear)
 int     chordKey4Press(uint8_t kidx, uint8_t note, uint8_t q, uint8_t ext,
                        uint8_t bass);          // returns the root played
+// AUDITION of a STORED chord (KEYMODE4 step tap): the notes go out as they
+// are, on the keyboard channel, and come back by themselves after `ms` - a tap
+// is shorter than any press/release pair, so the timer owns the release.  The
+// engine's own sounding chord is left alone (KEYMODE2 state survives the tap).
+void    chordAudition(const uint8_t *nt, uint8_t n, uint16_t ms);
+void    chordAuditionOff();   // silence it now (new tap / leaving the mode)
+void    chordAuditionPoll();  // drain the timer (loop context, beside the
+                              // other polls)
 void    chordKey4Bucket(uint8_t q, uint8_t ext, uint8_t bass);
                                                 // re-voice the remaining keys
 void    chordKey4Clear();                       // gesture over: restore state

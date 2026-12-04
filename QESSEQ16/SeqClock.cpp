@@ -2,6 +2,7 @@
 #include "Modes.h"
 #include "Buttons.h"
 #include "Keyboard.h"
+#include "Chords.h"     // chordAuditionPoll - KEYMODE4 step audition timer
 #include "Events.h"     // encCcIncoming - DAW CC feedback syncs ENCMODE knobs
 #include "Link.h"       // ENCABLETONMODE bridge: queued SysEx + pattern dump
 #include "Encoders.h"   // encDrain - accelerated 0-100% knobs
@@ -300,6 +301,7 @@ void pollSeqClock() {
   seqRatchetPoll();            // DRUM ratchet repeats (F2 target, per voice)
   motPoll();                   // CC motion lanes: step values + SMOOTH ramps
   seqBendPoll();               // SEQMODE4 NUDGE spring-back (ENC6)
+  chordAuditionPoll();         // KEYMODE4 step audition: timed note-offs
 
   // redraw when the displayed position moved or the mode changed.  The
   // trigger must include the DOT's own source (edit track head): playStep

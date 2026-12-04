@@ -3206,6 +3206,23 @@ static uint8_t shNoteK(uint8_t c, uint8_t n, int8_t sh, int8_t tr) {
   return klockSnap(v);
 }
 
+// KEYMODE4 AUDITION (Key4.cpp): the edit step's chord as playback would pitch
+// it - the track's octave shift + TRANS through shNoteK, so Klock snaps it the
+// same way.  Per-step OCT/TRANS mods stay out (the tap hears the chord the
+// step stores, not its modifiers), and a DRUM step has no pitch to hear
+uint8_t stepChordAudition(uint8_t step, uint8_t *out, uint8_t cap) {
+  if (!out || !cap) return 0;
+  uint8_t c = seqEditCh;
+  if (seqTrackOf(c) == SEQ_TRACK_DRUM) return 0;   // voice ids, not pitches
+  uint8_t n = 0;
+  const uint8_t *nt = stepChordAt(step, &n);
+  if (!nt || !n) return 0;
+  if (n > cap) n = cap;
+  for (uint8_t i = 0; i < n; i++)
+    out[i] = shNoteK(c, nt[i], seqOct[c], seqTransOf(c));
+  return n;
+}
+
 // does the head at position p sound?  inside its pattern, plus (while a bar
 // loop is armed) inside the looped bar - the head may walk its pattern
 // toward a loop that starts later, and it may sit beyond the pattern
