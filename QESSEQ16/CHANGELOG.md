@@ -6,6 +6,103 @@ de-facto version marker is the size of the saved-settings block (see
 
 ## Unreleased
 
+### KEYMODE4: `Xenakis` crosses its sieve stochastically
+
+- **The `Xenakis` engine's roots are chosen by a Dynamic Stochastic Synthesis pitch
+  walk**, the half of Xenakis' method the tool was missing: a sieve fixes *which*
+  pitch classes exist, and a stochastic process decides *how they are crossed*. Every
+  new chord displaces a breakpoint by a draw from a chosen law, scaled by `STRIDE`,
+  folds it back inside `FENCE`'s **elastic barrier**, and then reads it in the sieve —
+  the root is the sieving class closest to the breakpoint *in pitch space*, so the
+  octave follows the walk instead of the phase grid. `ORDER` keeps the walk
+  first-order (a fresh displacement each chord) or second-order (the previous
+  displacement acts as velocity, so a line keeps going the way it was going), and
+  `DIST` picks the law: `UNIF` / `CAUCHY` (Xenakis' own heavy tail — rare leaps out
+  of a still background) / `LOGIST` / `GAUSS`. After Radna, *Dynamic Stochastic
+  Wavetable Synthesis* (DAFx23) §2.3 and the *Xenos* plug-in's walk, with the sieve in
+  the role its Scala scale plays as quantiser.
+- **The walk lives on the `M2` base row**, which now reads
+  `SIEVE · PHASE · STEP · GENRE · STRIDE · ORDER · FENCE · DIST`; `CPX` / `ERA` /
+  `SURP` keep their places on the `HARMONY` bank and `CLASS` on the `SIEVE` bank. The
+  four new slots default neutral (`STRIDE OFF`, `ORDER 1ST`, `FENCE 3oct`, `DIST
+  UNIF`), so a pattern generated after the update sounds exactly as it did until
+  `STRIDE` is turned up. Every draw hashes from the pattern seed, so `M3` replays a
+  walk and `F1` deals a new one.
+- **`OCT`'s `ALT` stops alternating once `STRIDE` is up.** A walked root already
+  carries the register its breakpoint gave it, and `ALT` exists to make the *sweep*
+  jump an octave every other phase, so it is the one position the walk replaces: `UP`
+  and `DOWN` still transpose the walked root a full octave, and the `FORM` arc still
+  climbs and falls. The `CEILING` is the barrier's upper wall — the walk's window is
+  fitted inside it — so a wide `FENCE` stops where the ceiling is instead of being
+  folded back down an octave at a time.
+- **The four walk knobs read their values on the row.** `xenLabel()` still returned
+  `--` for every slot past 32, so `STRIDE` / `ORDER` / `FENCE` / `DIST` showed a name
+  and no value while the bank slots showed theirs.
+- **The walk is checked on the host**: `XenWalk.h` now holds the walk's arithmetic
+  (the draws, the reflection, the sieve read and the octave shift), the way `Operads.h`
+  holds the algebra, so `tools/xen_walk_test.cpp` runs the *shipped* code with no board:
+  `clang++ -std=c++11 -Wall -Wextra -O1 tools/xen_walk_test.cpp -o /tmp/xen_walk_test`.
+  It asserts that `fold()` mirrors at both walls and never leaves the barrier (a walk
+  pushed at a wall comes back instead of sticking), that all four `DIST` laws stay finite
+  at both clamped ends of `u`, stay inside their bounds and are centred (exactly
+  antisymmetric for `UNIF`/`CAUCHY`/`LOGIST`, ~0 mean for `GAUSS`), that the sieve read
+  always returns a class the sieve passes at the nearest grid line with that line's own
+  octave (the walked register survives the read), and that the octave shift plus
+  `CEILING`/floor clamps only ever move whole octaves — 93 checks, 0 failures. Writing it
+  caught one real defect: the read rounded with `(int)(c + 0.5f)`, which truncates toward
+  zero, so every negative pitch rounded to the wrong semitone; the octave is an integer
+  now and the read is exact for both signs (unreachable from the engine, whose window
+  starts at 24, but wrong in a helper that is now public).
+- `Key4.cpp/.h` (`sXen` grew to 36 slots, `xenMax`/`xenNames`/`xenBaseMap`, a
+  `k4SetSlots()` guard so Operads and Markov keep 32, the walk's window fitted inside
+  `CEIL`, the selection block and the `xenLabel` guard that had hidden the four values),
+  `XenWalk.h` (new: the walk's arithmetic), `Bindings.cpp` (the base row's labels),
+  `tools/xen_walk_test.cpp` (new: the host check), `docs/modes/keymode.md`,
+  `docs/cheatsheet.md`, `docs/TODO.md`; compiled for the SC01 target (`FLASH:
+  code:772527`, 58 %, RAM 235124 / 71 %), `tools/header_lint.py` 0 findings — **not yet
+  auditioned** (no board attached here).
+
+### DRUM: BREAKS is Think + Apache, JUNGLE chops the Winstons' other bars
+
+- **BREAKS is the two canonical breaks, transcribed end to end** instead of a generic
+  chop grid: bars 1-2 are the **Think break** (Lyn Collins, *Think (About It)*, John
+  "Jabo" Starks, 1972) — one kick on the ONE plus the &-of-2 skip, the backbeat entered
+  by two-in-a-row 16th snares, the open hat on beat 1 of its second bar, the tambourine
+  on the hat B line read as maracas — and bars 3-4 the **Apache break** (Incredible Bongo
+  Band, 1973): the documented bongo figure (low bongo on the 1, the & of 1 and the a of
+  2, high bongo answering on the e of 3) on the perc lane, over a kit backbeat with an
+  open hat on the & of 3.
+- **JUNGLE is the chop of the break canon**: bars 1-2 are the Winstons' other sections —
+  the Amen's bar 3 with its snare delayed onto the 4&, then bar 4 with beat 1 left empty,
+  the e-of-1 pickup and the early crash on the & of 3 — and bars 3-4 chop the Think
+  break's 16th snare doubles and its &-of-2 kick skip against the Apache bongo figure.
+  Line B is the same chop doubled under 16th hats.
+- **The perc lane stays live on both rows** (the Apache bongos, a conga answer), so the
+  A / B / OFF selectors still change what you hear at `FILL` 0.
+- Checked on the host with the shipped `Drum.cpp` compiled against stub
+  `Arduino`/`Keyboard`/`SeqClock`/`Gen`/`Encoders` headers: all 18 styles' line lengths,
+  legal characters, A≠B and perc hits, the Think and Apache cells, the Amen bar-3/4 cells
+  and the Think-chop cells asserted one by one, the 16→64 raise, a player-set 32 honoured,
+  an OFF kick lane silent and a one-bar style repeating inside the phrase; compiled for
+  the SC01 target (`FLASH: code:772687`, 58 %, RAM 235124 / 71 %), `tools/header_lint.py`
+  0 findings — **not yet auditioned** (no board attached here).
+
+### DRUM: FUNK is Funky Drummer, DNB is the Amen break
+
+- **FUNK is authored after Clyde Stubblefield's *Funky Drummer***: one-handed
+  16th hats with the open hats on the e of 2 (bar 1, played on its own) and on the
+  e of 4 with the kick (bar 2), kick on 1 / &1 / &3 / e4, snare on 2 and 4 with
+  the a-of-2 and a-of-3 ghost pickups, and the bar-4 ghost flurry. Line B is the
+  bonus-beat reprise (the open hat moved to the a of 2).
+- **DNB is the Amen break** (*Amen, Brother*, The Winstons, Gregory C. Coleman):
+  ride/hat 8ths throughout, kick on 1 and the & of 1 plus the double kick before
+  beat 4 (bars 1-2), snare on 2 and 4 with the a-of-2, e-of-3 and a-of-4 ghost
+  pickups, the bar-3 turnaround and the crash on the & of 3 of bar 4. Line B is
+  the jungle chop: the same break under 16th hats with the doubled kick.
+- **Both rows keep the perc lane live** (a cowbell on the phrase's ONE and a
+  hi/mid-tom run into the loop), so the A / B / OFF selectors still change what
+  you hear at `FILL` 0.
+
 ### DRUM: four-bar phrases, 64 steps by default
 
 - **BREAKS, JUNGLE, FUNK, JAZZ, LATIN, DNB, GARAGE and REGGAE are authored as
@@ -92,6 +189,16 @@ de-facto version marker is the size of the saved-settings block (see
   [docs/modes/keymode.md](docs/modes/keymode.md): `ALGO` shapes `DEPTH`'s rounds,
   `MELODY`/`COLOUR` need `VOICES` 2 or more, `STRETCH` needs rests (`RHYTHM` ≠ `EVEN`),
   `REPEAT`/`CELL` need two bars, and `TAIL` needs steps left after the last chord.
+- **The bank knobs turn at a playable rate.** A set-row slot used to step on the mere
+  **sign** of the turn — one value per raw count — and the panel's knobs are detentless
+  AS5600s at 96 counts a turn, so a nudge was already a couple of values and a turn
+  crossed a three-state slot thirty times: every `Operads` knob (and the `Xenakis` /
+  `Markov` banks, which share the row) ran past its whole range before the hand had moved.
+  Slots now step through `encStepN()` with a width of their own — 24 counts for a 2–4
+  state slot (4 values a turn), 16 up to 8 states, 12 up to 16, 2 for a mid range and
+  1 count = 1 unit for the 0–100 ones — so one turn covers the slot's range, the weight
+  every other knob on the panel has, and the leftover counts carry between turns instead
+  of being thrown away.
 
 ### KEYMODE4: `M1` ENC8 is a `STEP` latch, and `Operads` is now `Operads`
 

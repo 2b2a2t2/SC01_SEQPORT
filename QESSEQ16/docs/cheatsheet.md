@@ -66,7 +66,7 @@ number must stay in CC 1–36 (the size of the per-CC-per-channel value store).
 | **EMB menu**, KEY 4 | EMB · PLACE · PHRASE · -- · -- · -- · -- · -- |
 | **M1 menu**, KEY 4 | OCT · SCALE · KEY · FSCALE · GENRE · MOOD · TOOL · STEP |
 | **M2 base** (Viterbi), KEY 4 | GENRE · MOOD · TENS · MOTION · CAD · CPX · PHRASE · SURP |
-| **M2 base** (Xenakis), KEY 4 | SIEVE · PHASE · STEP · CLASS · GENRE · CPX · ERA · SURP |
+| **M2 base** (Xenakis), KEY 4 | SIEVE · PHASE · STEP · GENRE · STRIDE · ORDER · FENCE · DIST |
 | **Xenakis F1** SIEVE, KEY 4 | SIEVE · PHASE · STEP · CLASS · MODUL · SHIFT · COMPL · RESET |
 | **Xenakis F2** REGISTER, KEY 4 | OCT · OFFS · LEAP · SPREAD · SHAPE · SIZE · INV · CEIL |
 | **Xenakis F3** HARMONY, KEY 4 | QUAL · GENRE · CPX · ERA · SURP · KEY · SCALE · FSCALE |

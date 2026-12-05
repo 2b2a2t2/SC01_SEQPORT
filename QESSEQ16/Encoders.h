@@ -25,6 +25,12 @@ int16_t encDrain(int16_t counts, int16_t *res);
 // Knobs that hold a percentage keep encDrain above.
 int16_t encStep(int16_t counts, int16_t *res);
 
+// The same stepped rate with the caller's own counts per value, for a row
+// whose slots have very different ranges (one array holding a 3-state enum
+// beside a 0-100 percentage, where no single width is right for both).  One
+// poll is worth at most a turn.  `res` carries the leftover counts.
+int16_t encStepN(int16_t counts, int16_t *res, int16_t width);
+
 // ENCMODE3: MIDI channel of the encoder CCs (1..16, default 1); selected
 // on the step-pad channel overlay (yellow theme like KEY3/SEQ3)
 void encSetChannel(uint8_t ch);

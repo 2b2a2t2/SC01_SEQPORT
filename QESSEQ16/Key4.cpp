@@ -8,6 +8,7 @@
 #include "Display.h"      // headerShow: the progression announcement
 #include "Encoders.h"     // encStep - one genre / phrase per detent
 #include "Operads.h"      // the operad of multi-patterns (the OPERADS tool)
+#include "XenWalk.h"      // the DSS pitch walk (the XENAKIS tool)
 #include <stdio.h>
 #include <math.h>          // powf: the MSM renewal hierarchy
 #include <string.h>
@@ -115,12 +116,14 @@ static int16_t  sToolRes = 0;      // leftover counts for the tool selector
 // row of its own, so opening the page and touching nothing writes the same
 // pattern it wrote before the row existed.
 // Xenakis' own composition sets: four banks of eight, the base row reading
-// eight of them.  Defaults reproduce the engine's pre-bank behaviour.
-static uint8_t  sXen[32] = {
+// eight slots of the same table (four inside the banks, four walk slots that
+// no bank shows).  Defaults reproduce the engine's pre-bank behaviour.
+static uint8_t  sXen[K4_SET_SLOTS] = {
   /* 1 SIEVE    */ 0, 3, 0, 1, 0, 0, 0, 0,
   /* 2 REGISTER */ 0, 2, 0, 0, 0, 0, 0, 4,
   /* 3 HARMONY  */ 0, 0, 0, 0, 0, 0, 0, 0,
   /* 4 FORM     */ 0, 0, 0, 0, 0, 0, 0, 0,
+  /* walk       */ 0, 0, 2, 0,   // ORDER 1ST, STRIDE off, FENCE 3 oct, UNIF
 };
 // Operads' and Markov's own composition sets: four banks of eight each, the
 // base row reading eight of them (same shape as Xenakis').  Defaults are the
@@ -1391,21 +1394,23 @@ const char* k4ComposeName() {
 // One 32-byte table, four banks of eight.  The base row reads eight of these
 // slots (xenBaseMap), so the two rows are the same parameters seen twice and
 // can never disagree.  DEFAULTS are the engine's pre-bank behaviour.
-static const uint8_t xenMax[32] = {
+static const uint8_t xenMax[K4_SET_SLOTS] = {
   3, 15, 2, 2, 3, 11, 1, 2,
   3, 4, 6, 3, 2, 2, 3, 4,
   2, 0, 0, 0, 0, 0, 0, 0,
-  3, 4, 3, 100, 3, 3, 1, 1
+  3, 4, 3, 100, 3, 3, 1, 1,
+  1, 12, 3, 3       // walk: 1ST/2ND, 0-12 semitones, 1-4 octaves, 4 laws
 };
 // mirror id: 0 stored, 1 KEY, 2 SCALE, 3 FSCALE, 5 GENRE, 6 CPX, 7 ERA,
 // 8 SURP (the turn is forwarded, nothing is stored here)
-static const uint8_t xenMir[32] = {
+static const uint8_t xenMir[K4_SET_SLOTS] = {
   0, 0, 0, 0, 0, 0, 0, 0,
   0, 0, 0, 0, 0, 0, 0, 0,
   0, 5, 6, 7, 8, 1, 2, 3,
-  0, 0, 0, 0, 0, 0, 0, 0
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0
 };
-static const char* const xenNames[32] = {
+static const char* const xenNames[K4_SET_SLOTS] = {
   "Sieve Family", "Phase Length", "Phase Step", "Residue Classes",
   "Third Modulus", "Sieve Shift", "Complement", "Phase Reset",
   "Octave Rule", "Octave Offset", "Leap Limit", "Register Spread",
@@ -1413,18 +1418,21 @@ static const char* const xenNames[32] = {
   "Quality Source", "Genre", "Complexity", "Era", "Surprise", "Key",
   "Scale", "Force To Scale",
   "Harmonic Rate", "Bar Restatement", "Cell Length", "Rest Amount",
-  "Register Arc", "Arc Climax", "Land On Tonic", "Hold Last Chord"
+  "Register Arc", "Arc Climax", "Land On Tonic", "Hold Last Chord",
+  "Walk Order", "Walk Step", "Elastic Barrier", "Distribution"
 };
 static const char* const xenBankNames[4] = { "SIEVE", "REGISTER", "HARMONY",
                                              "FORM" };
 static const char* const xenBankLong[4] = { "Sieve", "Register", "Harmony",
                                             "Form" };
-// the base row: four SIEVE shortcuts, then the four live HARMONY ones
-static const uint8_t xenBaseMap[8] = { 0, 1, 2, 3, 17, 18, 19, 20 };
+// the base row: four SIEVE shortcuts, GENRE (a HARMONY mirror), then the four
+// DSS walk slots - the sieve says WHICH pitches, the walk says how they are
+// crossed.  CPX/ERA/SURP moved off the row (they stay on the HARMONY bank),
+// and CLASS/STEP stayed here because the sieve's shape is what the row edits
+static const uint8_t xenBaseMap[8] = { 0, 1, 2, 17, 33, 32, 34, 35 };
 
 static const char* xenLabel(uint8_t i) {
   static char b[8];
-  if (i >= 32) return "--";
   switch (xenMir[i]) {                 // a mirror reads the live control
     case 1: return keyRootName();
     case 2: return keyScaleName();
@@ -1464,6 +1472,14 @@ static const char* xenLabel(uint8_t i) {
     case 15: snprintf(b, sizeof(b), "%uoct", (unsigned)(4 + (v % 5))); return b;
     case 16: { static const char* const n[3] = { "GENRE", "DIAT", "FLIP" };
                return n[v % 3]; }
+    case 32: { static const char* const n[2] = { "1ST", "2ND" };
+               return n[v & 1]; }
+    case 33: if (v == 0) return "OFF";
+             snprintf(b, sizeof(b), "%u", (unsigned)v); return b;
+    case 34: snprintf(b, sizeof(b), "%uoct", (unsigned)(v + 1)); return b;
+    case 35: { static const char* const n[4] = { "UNIF", "CAUCHY", "LOGIST",
+                                                 "GAUSS" };
+               return n[v & 3]; }
     case 24: snprintf(b, sizeof(b), "%u", (unsigned)(v + 1)); return b;
     case 25: { static const char* const n[5] = { "FREE", "AABB", "ABAB",
                                                  "ABAC", "AABA" };
@@ -1553,39 +1569,66 @@ static const uint8_t mrkBaseMap[8] = { 0, 1, 2, 24, 17, 18, 19, 22 };
 // 8 SURP, 9 MOOD, 10 TENS
 bool k4ToolBanks(uint8_t tool) { return tool >= 1 && tool <= 3; }
 
+// Xenakis holds 36 slots (its four banks plus the four DSS walk ones its base
+// row reads); Operads and Markov hold 32, so their tables stay the smaller size
+static uint8_t k4SetSlots(uint8_t tool) {
+  return (tool == 1) ? K4_SET_SLOTS : 32;
+}
+
 uint8_t k4Set(uint8_t tool, uint8_t i) {
-  if (!k4ToolBanks(tool) || i >= K4_SET_SLOTS) return 0;
+  if (!k4ToolBanks(tool) || i >= k4SetSlots(tool)) return 0;
   if (tool == 1) return sXen[i];
   if (tool == 2) return sOrp[i];
   return sMrk[i];
 }
 
 uint8_t k4SetMirror(uint8_t tool, uint8_t i) {
-  if (!k4ToolBanks(tool) || i >= K4_SET_SLOTS) return 0;
+  if (!k4ToolBanks(tool) || i >= k4SetSlots(tool)) return 0;
   if (tool == 1) return xenMir[i];
   if (tool == 2) return orpMir[i];
   return mrkMir[i];
 }
 
+// One value per STEP, not per count.  The old code stepped on the mere sign of
+// the turn, and the panel's knobs are detentless AS5600s at 96 counts a turn:
+// a nudge was already a couple of values and a turn crossed a three-state slot
+// thirty times, so every Operads knob ran past its range before the hand had
+// moved.  The step is counted per slot now, and its width makes one turn cover
+// the slot's range: 24 counts for a 2-4 state enum (4 values a turn), 16 up to
+// 8 states, 12 up to 16, 2 for a mid range and 1 count per unit for the 0-100
+// ones, which want the same one-turn sweep as every wide dial on the panel.
+static int16_t k4SetRes[3][K4_SET_SLOTS];   // leftover counts, per tool and slot
+
+static int16_t k4SetWidth(uint8_t mx) {
+  if (mx <= 3) return 24;
+  if (mx <= 7) return 16;
+  if (mx <= 15) return 12;
+  if (mx <= 48) return 2;
+  return 1;
+}
+
 void k4SetAdjust(uint8_t tool, uint8_t i, int16_t counts) {
-  if (!k4ToolBanks(tool) || i >= K4_SET_SLOTS || counts == 0) return;
+  if (!k4ToolBanks(tool) || i >= k4SetSlots(tool) || counts == 0) return;
   if (k4SetMirror(tool, i)) return;
   uint8_t mx = (tool == 1) ? xenMax[i] : (tool == 2 ? orpMax[i] : mrkMax[i]);
   if (mx == 0) return;
+  int16_t step = encStepN(counts, &k4SetRes[tool - 1][i], k4SetWidth(mx));
+  if (step == 0) return;
   uint8_t *mem = (tool == 1) ? sXen : (tool == 2 ? sOrp : sMrk);
-  int v = (int)mem[i] + (counts > 0 ? 1 : -1);
-  if (mx >= 100) {
+  int v = (int)mem[i] + (int)step;
+  if (mx >= 100) {                        // a percentage: the ends are the ends
     if (v < 0) v = 0;
     if (v > (int)mx) v = (int)mx;
-  } else {
-    if (v < 0) v = (int)mx;
-    if (v > (int)mx) v = 0;
+  } else {                                // a small enum: wraps round its values
+    int span = (int)mx + 1;
+    v %= span;
+    if (v < 0) v += span;
   }
   mem[i] = (uint8_t)v;
 }
 
 const char* k4SetName(uint8_t tool, uint8_t i) {
-  if (!k4ToolBanks(tool) || i >= K4_SET_SLOTS) return "--";
+  if (!k4ToolBanks(tool) || i >= k4SetSlots(tool)) return "--";
   if (tool == 1) return xenNames[i];
   if (tool == 2) return orpNames[i];
   return mrkNames[i];
@@ -1723,7 +1766,7 @@ static const char* mrkLabel(uint8_t i) {
 
 const char* k4SetLabel(uint8_t tool, uint8_t i) {
   static char b[8];
-  if (!k4ToolBanks(tool) || i >= K4_SET_SLOTS) return "--";
+  if (!k4ToolBanks(tool) || i >= k4SetSlots(tool)) return "--";
   switch (k4SetMirror(tool, i)) {        // a mirror reads the live control
     case 1: return keyRootName();
     case 2: return keyScaleName();
@@ -2218,6 +2261,19 @@ static int opdBody(int L) {
   return written;
 }
 
+// ---------------------------------------------------------------------------
+// Xenakis' stochastic half: the DSS pitch walk
+// ---------------------------------------------------------------------------
+// Xenakis' sieves fix the SET of pitches; his stochastic synthesis (DSS, the
+// method behind GENDY3) decides how the set is crossed - a breakpoint is
+// displaced every period by a random walk, scaled by a step size and folded
+// back inside a pair of elastic barriers (Radna, "Dynamic Stochastic Wavetable
+// Synthesis", DAFx23, section 2.3; the Xenos plug-in adds first- and
+// second-order memory and a choice of laws).  Here the sieve is the quantiser
+// the walk is read through - the part a Scala scale plays in Xenos.
+// (the draws, the reflection and the sieve read live in XenWalk.h so
+// tools/xen_walk_test.cpp can check them without a board)
+
 static int k4ToolBody(int L) {
   int written = 0;
   buildFw();
@@ -2251,6 +2307,26 @@ static int k4ToolBody(int L) {
     uint8_t arc   = sXen[28] & 3;
     uint8_t climax = sXen[29] & 3;
     uint8_t psh = (shape == 0) ? 1 : (shape == 1 ? 0 : 2);  // padShape layout
+    // the walk's own state: one breakpoint in semitones, its velocity (ORDER
+    // 2ND), the barrier's window round the register centre, and a draw counter
+    // (every draw hashes from the seed, so M3 replays the walk, F1 deals anew)
+    uint8_t order  = sXen[32] & 1;                // 0 1ST, 1 2ND
+    uint8_t stride = (uint8_t)(sXen[33] % 13);    // 0 = the walk is off
+    uint8_t fence  = sXen[34] & 3;                // 1..4 octaves either side
+    uint8_t dist   = sXen[35] & 3;                // UNIF/CAUCHY/LOGIST/GAUSS
+    int   cen  = 12 * ((int)keyOctave() + octOff) + 24 + (int)sFw[0];
+    int   cap  = 12 * (int)ceilOct + 24;         // the CEILING knob's top
+    if (cen < 24) cen = 24;                      // keep the walk in range
+    if (cen > cap) cen = cap;
+    float half = 12.0f * (float)(fence + 1);     // 1..4 octaves either way
+    float wlo = (float)cen - half, whi = (float)cen + half;
+    if (wlo < 24.0f) wlo = 24.0f;
+    if (whi > (float)cap) whi = (float)cap;
+    float wpos = wlo + (whi - wlo) *             // a walk starts anywhere
+                 xenw::unit(hash32(sSeed ^ 0x4B1D4B1Du));  // inside its window
+    float wvel = 0.0f;
+    uint32_t wd = 0;
+    float step = (float)stride * 0.5f;           // half the draw's unit scale
     uint8_t prevPc = sFw[0];
     uint8_t prevDeg = 0;
     uint8_t lastN = 0, lastNotes[8];
@@ -2288,19 +2364,41 @@ static int k4ToolBody(int L) {
       uint8_t o1 = (uint8_t)(ph % m1);
       uint8_t o2 = (uint8_t)((ph + 1) % m2);
       uint8_t o3 = (uint8_t)((ph + 2) % mod3);
-      uint8_t best = 255;
-      int bd = 99;
+      uint16_t sieve = 0;                 // this phase's passing pitch classes
       for (uint8_t pc = 0; pc < 12; pc++) {
         uint8_t cpc = (uint8_t)((pc + shift) % 12);  // SHIFT: the sieve's own
         bool pass = (cpc % m1) != o1;                // transposition
         if (classes >= 2) pass = pass && (cpc % m2) != o2;
         if (classes >= 3) pass = pass && (cpc % mod3) != o3;
         if (invert) pass = !pass;
-        if (!pass) continue;
-        int d = circDist(pc, prevPc);
-        if (d < bd) { bd = d; best = pc; }
+        if (pass) sieve |= (uint16_t)1u << pc;
       }
-      if (best == 255) { best = sFw[0]; bd = circDist(best, prevPc); }
+      uint8_t best = 255;
+      int bd = 99;                        // leap width, in pitch classes
+      bool walked = false;
+      int wnote = 0;                      // the walk's snapped pitch
+      if (stride && sieve) {
+        // DSS: displace the breakpoint, then read it in the sieve's own scale
+        float s = xenw::draw(dist, hash32(sSeed ^ ((++wd) * 0x9E3779B9u))) *
+                  step;
+        if (order) { wvel = wvel * 0.5f + s; wpos += wvel; }
+        else       { wpos += s; }
+        wpos = xenw::fold(wpos, wlo, whi);
+        uint8_t wpc = 0;
+        if (xenw::quantise(sieve, wpos, wpc, wnote)) {
+          walked = true;
+          best = wpc;
+          bd = circDist(best, prevPc);
+        }
+      }
+      if (!walked) {                  // STRIDE off, or no class passed
+        for (uint8_t pc = 0; pc < 12; pc++) {
+          if (!(sieve & ((uint16_t)1u << pc))) continue;
+          int d = circDist(pc, prevPc);
+          if (d < bd) { bd = d; best = pc; }
+        }
+        if (best == 255) { best = sFw[0]; bd = circDist(best, prevPc); }
+      }
       // LEAP: a root that would jump further than the limit is a rest, so the
       // sieve thins out exactly where it would leap
       if (leap && bd > (int)leap) continue;
@@ -2314,18 +2412,21 @@ static int k4ToolBody(int L) {
       }
       if (size == 1) ext = CHORD_EXT_m7;                    // one size for
       else if (size == 2) ext = CHORD_EXT_m7 | CHORD_EXT_9; // the whole sieve
-      int oct = (int)keyOctave() + octOff;
-      if (octR == 0) { if (ph & 1) oct++; }   // every other phase jumps
-      else if (octR == 1) oct++;
-      else if (octR == 2) oct--;
-      if (arc == 1) { if ((int)st >= peak) oct++; }                 // CLIMB
-      else if (arc == 2) { if ((int)st >= peak) oct--; }            // FALL
+      // OCT and the FORM arc move the root by whole octaves.  A walked root
+      // already has the register the walk gave it, so ALT - the position that
+      // exists to make the sweep jump - stops alternating; UP, DOWN and the
+      // arc still transpose what the walk chose.
+      int octD = 0;
+      if (octR == 0) { if (!stride && (ph & 1)) octD = 1; }  // the sweep's jump
+      else if (octR == 1) octD = 1;
+      else if (octR == 2) octD = -1;
+      if (arc == 1) { if ((int)st >= peak) octD++; }                // CLIMB
+      else if (arc == 2) { if ((int)st >= peak) octD--; }           // FALL
       else if (arc == 3 && (int)st >= peak &&                       // ARCH
-               (int)st < peak + qtr) oct++;
-      int root = 12 * oct + 24 + (int)best;
-      while (root > 12 * (int)ceilOct + 24) root -= 12;  // CEILING
-      while (root > 127) root -= 12;
-      while (root < 0) root += 12;
+               (int)st < peak + qtr) octD++;
+      int pitch = walked ? wnote
+                         : 12 * ((int)keyOctave() + octOff) + 24 + (int)best;
+      int root = xenw::rootOf(pitch, octD, cap);  // OCT, arc and CEILING
       uint8_t notes[8];
       uint8_t n = chordBuild((uint8_t)root, q, ext, (uint8_t)(inv ? inv : inv0),
                              notes);

@@ -81,16 +81,34 @@ static const char *const kGenre[DRUM_GENRES][DRUM_LANES][2] = {
     { "----a-------a---", "----a---a-a-a---" },
     { "--b---b---b---b-", "AaAaAaAaAaAaAaAa" },
     { "c--e-------f----", "c-g---a---g---a-" } },
-  // BREAKS - broken kick, backbeat snare, tom chops.  Four bars: the chops
-  // tighten over bars 2-3 and bar 4 is the turnaround
-  { { "a-----a---a-----a-----a---a--a--a-----a---a-----a-----a-a-a-a-a-",
-      "a--a--a---a--a--a--a--a-a-a--a--a--a--a---a----aa--a-a----a-a-a-" },
-    { "----a-------a-------a---a---a-------a-------a-------a--a----a-a-",
-      "----a-----a-a--a----a-----a-a-A-----a-----a-a--a----a--a--a-a---" },
-    { "aAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAAa",
-      "--b---b---b---b---b---b---b---b---b---b---b---b-----b---b---b-b-" },
-    { "c---e---f---e---c---e---f-e-f---c---e---f---e-e-c-----e-f-e-f-e-",
-      "--a-d--a--d-a-----a-d--a--d-a-d---a-d--a--d-a-----a-d--a--d--a-d" } },
+  // BREAKS - the two canonical breaks, transcribed end to end: bars 1-2 are
+  // the Think break (Lyn Collins, "Think (About It)", John "Jabo" Starks,
+  // 1972) and bars 3-4 the Apache break (Incredible Bongo Band, 1973, Jim
+  // Gordon's kit under King Errisson's bongos).  Think is the sparse one: one
+  // kick on the ONE plus the &-of-2 skip, the backbeat entered by two-in-a-row
+  // 16th snares (the "third element"), the open hat on beat 1 of its second
+  // bar (the circled note in Adamo's Breakbeat Bible transcription) and the
+  // tambourine read on the hat B line as maracas.  Apache is the bongo break:
+  // the low bongo (low conga here) on the 1, the & of 1 and the a of 2, the
+  // high bongo (hi conga) answering on the e of 3, over a kit backbeat with an
+  // open hat on the & of 3.  Line B is each break's other section: Think's
+  // ghost flurry, Apache's second kit and bongo pattern
+  { { "a---------------" "a-----a---------"
+      "a-----a-a-------" "a-----a-a--a----",
+      "a-----a---------" "a-----a---a-----"
+      "a---a---a---a---" "a--a--a---a--a--" },
+    { "---aa------aa---" "---aa------aa--a"
+      "----a-------a---" "----a---a---a---",
+      "----a-------a--a" "----a-----a-a---"
+      "----a--a----a---" "----a---a---a-a-" },
+    { "a-a-a-a-a-a-a-a-" "b-a-a-a-a-a-a-a-"
+      "a-a-a-a-a-b-a-a-" "a-a-a-a-a-a-a-b-",
+      "acacacacacacacac" "acacacacacacacac"
+      "aAaAaAaAaAaAaAaA" "a-a-a-a-a-a-a-a-" },
+    { "d--a---d---a----" "d--a---d---a--d-"
+      "d-d----d-a------" "d-d----d-a--a-d-",
+      "d--d--a---d--a--" "--a-d--a--d-a---"
+      "d-d--d-a----d-a-" "--a--d--a-d--a-d" } },
   // HIPHOP - laid-back kick, ghost snares, lazy congas
   { { "a-----a-a-------", "a--a--a---a--a--" },
     { "----a-------a---", "----a--Aa-a-a--A" },
@@ -101,26 +119,51 @@ static const char *const kGenre[DRUM_GENRES][DRUM_LANES][2] = {
     { "----a-------a---", "----a--a---a--a-" },
     { "aaaaaaaaaaaaaaaa", "aAaAaAaAaAaAaAaA" },
     { "c--g----g---g---", "--a-a--a--a-A--A" } },
-  // JUNGLE - chopped break, busy ghosts, tom chops.  Four bars: the break
-  // gets busier each bar and lands its chops on 4
-  { { "a-----a---a--a--a-----a-a-a--a--a-----a---a--a--a-----a-a-a-a-a-",
-      "a--a-a----a-a---a--a-a---aa-a---a--a-a----a-a--aa--a-a----a-a-a-" },
-    { "----a-------a-------a--a----a-------a-----a-a-------a--a-a-a-a--",
-      "----a--a-a--a-A-----a--a-a--a--a----a--a-a--a-A-----a-a--a-a-a-a" },
-    { "aAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAAa",
-      "aa-aa-aa-aa-aa--aa-aa-aa-aa-aa-aaa-aa-aa-aa-aa--aa-aa-aa-aa-a-a-" },
-    { "c-e---f---e---f-c-e---f-e-e---f-c-e---f---e---f-c-e-f-e-f-e-f---",
-      "--a-d--a--a-d--a--a-d--a--a-d-a---a-d--a--a-d--a--a-d--a--a-d-ad" } },
-  // FUNK - syncopated kick, ghost snare, conga push.  Four bars: the push
-  // grows, the 4th bar turns the groove around
-  { { "a-----a---a--a--a-----a-a-a--a--a-----a---a--a-aa-----a-a-a-a-a-",
-      "a--a--a---a-a-a-a--a--a-a-a-a-a-a--a--a---a-a---a--a--a---a-a-aa" },
-    { "----a-------a-------a--a----a-------a-------a-------a--a-a-a-a--",
-      "----a--a-a--a--a----a--a-a--a-a-----a--a-a--a--a----a-a--a-a-a-a" },
-    { "aAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAAa",
-      "--b---b---b---b---b---b---b---b---b---b---b---b-----b---b---b-b-" },
-    { "c--d--a---d--a--c--d--a-d-d--a--c--d--a---d--a-dc-d--a-d--a-d-a-",
-      "---a--d-a---a-d----a--d-a-d-a-d----a--d-a---a-d----a-d--a-d-a-d-" } },
+  // JUNGLE - the chop montage of the break canon.  Bars 1-2 are the Winstons'
+  // other sections: the Amen's bar 3 (snare delayed onto the 4&, the a-of-3
+  // kick dropped), then bar 4 (beat 1 left empty, the e-of-1 pickup, the early
+  // crash on the & of 3).  Bars 3-4 chop the Think break - two-in-a-row snares
+  // into 2 and 4, the &-of-2 kick skip - with the Apache bongo figure on the
+  // perc lane.  Line B is the same chop doubled under 16th hats
+  { { "a-a-----a-------" "a-a-----a-------"
+      "a-a---a-a--a----" "--aa------a-----",
+      "a-a-a---a--a----" "a-a-a---a-a-a---"
+      "a-a-a---a--a-a--" "--aa--a-a-a-----" },
+    { "----a--a-a----a-" "-a--a--a-a----a-"
+      "---aa------aa---" "----a--a-a--a-a-",
+      "-a--a--a-a----a-" "----a--a-a--a-a-"
+      "----a--a-a-a--aa" "----a--a-a--aa--" },
+    { "a-a-a-a-a-a-a-a-" "a-a-a-a-a-a-a-a-"
+      "a-a-aa--a-a-a-a-" "a-a-a-a-a-d-a-a-",
+      "aAaAaAaAaAaAaAaA" "aaaaaAaAaaaaaAaA"
+      "aaaaaaabaaaaaaaa" "aaaaaaabaadaaaaa" },
+    { "d-d----d-a------" "d-d----d-a--d---"
+      "--a-d-a---d--a--" "d---e-f---d-a---",
+      "d--a-d--a--d-a--" "--a-d--a--d--a-d"
+      "d-a--d-a--a-d-a-" "---e-f-e---a-d-a" } },
+  // FUNK - Clyde Stubblefield's "Funky Drummer": one-handed 16th hats with
+  // the open hats on the e of 2 (bar 1, played on its own) and on the e of 4
+  // with the kick (bar 2); kick on 1, &1, &3 and e4; snare on 2 and 4 with the
+  // a-of-2 and a-of-3 ghost pickups.  Four bars: the two-bar loop twice, bar
+  // 4 picking up with the ghost flurry; line B is the bonus-beat reprise (the
+  // open hat moved to the a of 2).  The perc lane carries the phrase's turn
+  // (a cowbell on the ONE and a hi/mid-tom run into the loop)
+  { { "a-a-------a-----" "a-a-------a--a--"
+      "a-a-------a-----" "a-a-------a--a--",
+      "a-a-------a-----" "a-a-------a--a--"
+      "a-a-------a--a--" "a-a-------a--a--" },
+    { "----a--a-a-aa---" "----a--a-a-aa---"
+      "----a--a-a-aa---" "----a--a-a-aa-aa",
+      "----a--a-a-aa---" "----a--a-a-aa-aa"
+      "----a--a-a-aa---" "----a--a-a-aa-aa" },
+    { "aaaaabaaaaaaaaaa" "aaaaabaaaaaaabaa"
+      "aaaaabaaaaaaaaaa" "aaaaabaaaaaaabaa",
+      "aaaaaaabaaaaaaaa" "aaaaaaabaaaaabaa"
+      "aaaaaaabaaaaaaaa" "aaaaaaabaaaaabaa" },
+    { "g---------------" "----------------"
+      "----------------" "--------------ef",
+      "----------------" "----------------"
+      "g---------------" "--------------ef" } },
   // ROCK - straight backbeat, ghosted 16ths, cowbell + tom fill
   { { "a-----a---a-----", "a-----a---a--a-a" },
     { "----a-------a---", "----a----a--a-a-" },
@@ -158,16 +201,29 @@ static const char *const kGenre[DRUM_GENRES][DRUM_LANES][2] = {
     { "----b-------b---", "----b--b---b--b-" },
     { "aAaAaAaAaAaAaAaA", "--b---b---b---b-" },
     { "c------g---g----", "--g--g---g--g---" } },
-  // DNB - two-step: kick 1 and 3&, snare 2 and 4, tom and hat chops.
-  // Four bars: the chops move under the same two-step, bar 4 turns it
-  { { "a---------a-----a---------a-----a---------a-----a---------a---a-",
-      "a--a------a--a--a--a------a--a--a--a---a--a--a--a--a------a--a-a" },
-    { "----a-------a-------a-------a-------a-------a-A-----a---a---a-a-",
-      "----a--a---a--a-----a--a---a--a-----a--a---a--a-----a--a---a-a-a" },
-    { "a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-",
-      "AaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAAaA" },
-    { "c----------e--f-c----------e--f-c----------e--f-c--------e-f-e-f",
-      "--------e--f--e---------e--f--e---------e--f--e-------e--f--e--f" } },
+  // DNB - the Amen break (The Winstons, "Amen, Brother"; Gregory C. Coleman):
+  // ride / hat 8ths all the way through, kick on 1 and the & of 1 plus the
+  // double kick on the &/a of 3 before beat 4 (bars 1-2), snare on 2 and 4 with
+  // the a-of-2, e-of-3 and a-of-4 ghost pickups.  Bar 3 drops the a-of-3 kick
+  // and delays the beat-4 snare; bar 4 leaves beat 1 empty, enters on the e of
+  // 1, kicks from the & of 1 and crashes on the & of 3.  Line B is the jungle
+  // chop: the same break under 16th hats with the doubled kick
+  { { "a-a-------aa----" "a-a-------aa----"
+      "a-a-------a-----" "--aa------a-----",
+      "aaa-------aa----" "aaa-------aa----"
+      "a-a-------a-----" "--aa------a-----" },
+    { "----a--a-a--a--a" "----a--a-a--a--a"
+      "----a--a-a----a-" "-a--a--a-a----a-",
+      "----a--a-a--a-aa" "----a--a-a--a--a"
+      "----a--a-a----aa" "-a--a--a-a----a-" },
+    { "a-a-a-a-a-a-a-a-" "a-a-a-a-a-a-a-a-"
+      "a-a-a-a-a-a-a-a-" "a-a-a-a-a-d-a-a-",
+      "aaaaaaaaaaaaaaba" "aaaaaaaaaaaaaaba"
+      "aaaaaaaaaaaaaaba" "aaaaaaaaaaaaaaba" },
+    { "----------------" "----------------"
+      "----------------" "g-------------ef",
+      "----------------" "--------------ef"
+      "g---------------" "----------------" } },
   // GARAGE - 2-step shuffle: swung 8ths on the hats, skipped kick.
   // Four bars: the kick and snare ghost in, bar 4 shuffles the turnaround
   { { "a---------a-----a---------a-----a---------a--a--a---------a-a---",

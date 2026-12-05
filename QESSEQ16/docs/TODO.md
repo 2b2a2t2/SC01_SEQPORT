@@ -239,6 +239,73 @@ is queued in *Active*.
 
 ## ✅ Done (ticked items; prune occasionally)
 
+- [x] **KEYMODE4: `Xenakis` crosses its sieve stochastically** (user request: *"could we
+  now refine the Xenakis tool ?"* with the Synthtopia piece on *Xenos*, `nitsudnorz/Metastasia`
+  and Radna's DAFx23 paper *Dynamic Stochastic Wavetable Synthesis*). The tool had only
+  half of Xenakis: the sieve (which pitch classes exist), never the stochastic process
+  that crosses it. The engine now runs a **DSS pitch walk**: each new chord displaces one
+  breakpoint by a draw from `DIST` (`UNIF`/`CAUCHY`/`LOGIST`/`GAUSS`), scaled by `STRIDE`
+  (`OFF` keeps the old nearest-passing-class sweep, so nothing sounds different until the
+  knob moves), kept first- or second-order by `ORDER` (the second order carries the last
+  displacement as velocity), folded back inside `FENCE`'s **elastic barrier** (a mirror
+  fold, the paper's §2.3 reflection, in 1–4 octaves around the register centre) and then
+  **quantised by the sieve** — the root is the sieving class nearest the breakpoint in
+  pitch space, which is the part a Scala scale plays in *Xenos*. `OCT`'s `ALT` stops
+  alternating once `STRIDE` is up (a walked root already carries its breakpoint's
+  register, and `UP`/`DOWN` still transpose it an octave while the `FORM` arc climbs and
+  falls), and the walk's window is fitted inside `CEIL`, so `FENCE` stops at the ceiling
+  instead of being folded back down an octave at a time. Every draw hashes from the
+  pattern seed, so `M3` replays a walk and `F1` deals a new one. The four slots sit on the
+  `M2` base row (slots 32–35, which no bank shows — every one of the 32 bank slots is
+  live or mirrored, and the panel's four-bank ceiling is baked into `ENC_XEN_S1..S4`):
+  `SIEVE · PHASE · STEP · GENRE · STRIDE · ORDER · FENCE · DIST` — `CPX`, `ERA` and
+  `SURP` moved back to `HARMONY`, `CLASS` stayed on `SIEVE`. `Key4.cpp/.h`
+  (`sXen` at 36, `xenMax`/`xenNames`/`xenBaseMap`, `k4SetSlots()` guards, the fitted
+  window and the `xenLabel` guard that had left the four values reading `--`),
+  `XenWalk.h` (new: the draws, the fold, the sieve read and the octave clamp, extracted
+  from `Key4.cpp` so both the engine and a host check run the same code),
+  `Bindings.cpp`, `docs/modes/keymode.md`, `docs/cheatsheet.md`, `CHANGELOG.md`;
+  `tools/xen_walk_test.cpp` (new: 93 checks, 0 failures — reflection at both walls, every
+  `DIST` law finite/bounded/centred, the sieve read returning a passing class at the
+  nearest grid line with its own octave, and the octave clamps keeping the pitch class;
+  it found that the read's `(int)(c + 0.5f)` mis-rounded negative pitches, now an integer
+  octave); compiled (`FLASH: code:772527`, 58 %, RAM 235124 / 71 %),
+  `tools/header_lint.py` 0 findings; **not yet auditioned** (no board attached);
+  2026-12-04
+
+- [x] **DRUM: BREAKS is Think + Apache, JUNGLE chops the Winstons' other bars**
+  (user report: *"give JUNGLE and BREAKS the same treatment FUNK and DNB just got:
+  author them from the actual breaks (Think, Apache, the Winstons' other sections)"*).
+  Both rows were generic chop grids. BREAKS is now the two breaks end to end: bars 1-2
+  the Think break (Lyn Collins, *Think (About It)*, Jabo Starks, 1972 — one kick on the
+  ONE plus the &-of-2 skip, the backbeat entered by two-in-a-row 16th snares, the open
+  hat on beat 1 of its second bar, the tambourine as maracas on the hat B line) and bars
+  3-4 the Apache break (Incredible Bongo Band, 1973 — low bongo on the 1 / &1 / a2, high
+  bongo answering on the e3, over the kit backbeat). JUNGLE chops the Amen's other bars
+  (bar 3's snare delayed onto the 4&, bar 4's empty downbeat, e-of-1 pickup and early
+  crash on the & of 3) against the Think 16th snare doubles and &-of-2 skip, with the
+  Apache bongos on the perc lane. Line B holds each break's other section, so A / B /
+  OFF still change the feel at FILL 0. Verified on the host with the shipped `Drum.cpp`
+  and stub headers (table + both transcriptions asserted cell by cell, 16→64 raise,
+  player-32 respected, OFF lane silent, one-bar repeat); SC01 compile exit 0 (772687 B
+  flash / 58 %, RAM 235124 / 71 %); **not yet auditioned** (no board attached).
+  `Drum.cpp`, `docs/generators/drum-styles.md`, `docs/status.md`, `CHANGELOG.md`;
+  2026-12-05
+
+- [x] **DRUM: FUNK is the real Funky Drummer, DNB is the Amen break** (user
+  report: *"the funk beat is not really funky (funky drummer), the DNB pattern
+  is not an AMENBREAK"*). Both rows were generic break grids. FUNK now carries
+  Clyde Stubblefield's *Funky Drummer* (one-handed 16th hats, the open hats on
+  the e of 2 and the e of 4 with the kick, kick on 1 / &1 / &3 / e4, snare on 2
+  and 4 with the a-of-2 and a-of-3 ghost pickups) and DNB the Amen break
+  (hat/ride 8ths, kick on 1 / &1 plus the double kick before beat 4, snare on 2
+  and 4 with the a-of-2, e-of-3 and a-of-4 pickups, the bar-3 delay and the
+  bar-4 crash). Line B is the bonus-beat reprise / the jungle chop, and the
+  perc lane carries each phrase's turn (cowbell + hi/mid-tom run), so A / B /
+  OFF still change what you hear at FILL 0. `Drum.cpp`,
+  `docs/generators/drum-styles.md`, `CHANGELOG.md`; host checks assert the
+  transcription cells; SC01 compiles. 2026-12-04
+
 - [x] **DRUM: four-bar phrases and 64 steps by default** (user request: *"could we make
   all beats 64 steps by default, this would allow some more dynamic and rich patterns
   (especially for breaks, jungle, funk, jazz, latin, DNB, Garage and reggae)"*). The

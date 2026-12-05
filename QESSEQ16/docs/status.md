@@ -59,7 +59,7 @@ A blank means the feature predates the initial import or cannot be attributed to
 | SKANK walking voicings | SEQ, POLY/SKANK | Stable | 2026-10-22 | Eight knobs + per-step locks (RAM only) |
 | DRIFT derived progression (feeder chords → second progression) | SEQ, POLY/DRIFT | **Beta** | 2026-11-24 | Compiled, not yet auditioned on hardware; page settings RAM only |
 | HAND strum zone | KEY, POLY/HAND | Stable | 2026-10-07 | Pink→seagreen string gradient, black keys are option toggles |
-| 18 preset drum styles | SEQ, DRUM | Stable | 2026-10-25 | Style list is independent of the progression genre; HOUSE/TECHNO/DISCO/REGGAE accent every beat kick; the eight dynamic styles are four-bar phrases and a default 16-step drum track grows to 64 on its first bake |
+| 18 preset drum styles | SEQ, DRUM | Stable | 2026-10-25 | Style list is independent of the progression genre; HOUSE/TECHNO/DISCO/REGGAE accent every beat kick; the eight dynamic styles are four-bar phrases and a default 16-step drum track grows to 64 on its first bake; FUNK / DNB / BREAKS / JUNGLE are transcriptions (Funky Drummer, the Amen break, Think + Apache, the Winstons' other bars chopped) |
 
 ## Encoder, I/O, persistence
 

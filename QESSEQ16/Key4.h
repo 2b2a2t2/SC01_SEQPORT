@@ -139,12 +139,15 @@ const char* k4ComposeName();                // M2 base row: COMPOSITION /
 // same bytes seen twice.  While that tool's M2 page is open, F1..F4 open ITS
 // banks instead of the shared TONAL/CHROMA/VOICE/ARC sets; Viterbi (tool 0)
 // keeps the shared banks, and any tool without banks falls back to them.
-//   Xenakis  SIEVE   REGISTER  HARMONY  FORM
+//   Xenakis  SIEVE   REGISTER  HARMONY  FORM (+ four walk slots on its base
+//            row: the DSS pitch walk, which no bank shows)
 //   Operads PATTERN CELLS     COMPOSE  FORM
 //   Markov   CASCADE REGISTER  HARMONY  FORM
 // Mirrored slots (GENRE / MOOD / TENS / MOTION / CPX / ERA / SURP / KEY /
 // SCALE / FSCALE) forward the turn - nothing is stored twice.
-#define K4_SET_SLOTS 32
+// Xenakis carries 36: its four 32-byte banks plus the four DSS walk slots its
+// base row reads (ORDER / STRIDE / FENCE / DIST).  Operads and Markov keep 32.
+#define K4_SET_SLOTS 36
 bool        k4ToolBanks(uint8_t tool);   // 1..3 own four sets, 0 = shared
 uint8_t     k4Set(uint8_t tool, uint8_t sl);
 uint8_t     k4SetMirror(uint8_t tool, uint8_t sl);   // 0 stored, else mirror

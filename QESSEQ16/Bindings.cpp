@@ -47,7 +47,7 @@ static const char* encLabels[ENC_SET_COUNT][8] = {
   /* ENC_KEY2         */ { "OCT", "SCALE", "KEY", "FSCALE", "BASS", "SPRD", "DENS", "LATCH" },
   /* ENC_KEY3         */ { "OCT", "SCALE", "ENCOD", "KBOARD", "--", "--", "--", "--" },
   /* ENC_KEY4         */ { "GENRE", "MOOD", "TENS", "MOTION", "CAD", "CPX", "PHRASE", "SURP" },
-  /* ENC_KEY4_XEN     */ { "SIEVE", "PHASE", "STEP", "CLASS", "GENRE", "CPX", "ERA", "SURP" },
+  /* ENC_KEY4_XEN     */ { "SIEVE", "PHASE", "STEP", "GENRE", "STRIDE", "ORDER", "FENCE", "DIST" },
   /* ENC_XEN_S1       */ { "SIEVE", "PHASE", "STEP", "CLASS", "MODUL", "SHIFT", "COMPL", "RESET" },
   /* ENC_XEN_S2       */ { "OCT", "OFFS", "LEAP", "SPREAD", "SHAPE", "SIZE", "INV", "CEIL" },
   /* ENC_XEN_S3       */ { "QUAL", "GENRE", "CPX", "ERA", "SURP", "KEY", "SCALE", "FSCALE" },

@@ -273,13 +273,20 @@ int16_t encDrain(int16_t counts, int16_t *res) {
 #define ENC_STEP_COUNTS 4     // one detent
 #endif
 
-int16_t encStep(int16_t counts, int16_t *res) {
+int16_t encStepN(int16_t counts, int16_t *res, int16_t width) {
+  if (width < 1) width = 1;
+  if (counts > 96) counts = 96;           // one poll is never worth more
+  if (counts < -96) counts = -96;         // than a whole turn
   int32_t acc = (int32_t)*res + (int32_t)counts;
   int16_t s = 0;
-  while (acc >= ENC_STEP_COUNTS) { acc -= ENC_STEP_COUNTS; s++; }
-  while (acc <= -ENC_STEP_COUNTS) { acc += ENC_STEP_COUNTS; s--; }
+  while (acc >= width) { acc -= width; s++; }
+  while (acc <= -width) { acc += width; s--; }
   *res = (int16_t)acc;                    // always below one step
   return s;
+}
+
+int16_t encStep(int16_t counts, int16_t *res) {
+  return encStepN(counts, res, ENC_STEP_COUNTS);
 }
 
 // ENCMODE3: channel of the encoder CCs
