@@ -55,10 +55,10 @@
 <table>
   <tr><th>band</th><th>y</th><th>what the firmware draws there</th></tr>
   <tr><td>header</td><td>0..35</td><td>page name 16 px at x12/y8, persistent note 12 px right-aligned to x468/y12, accent rule at y34</td></tr>
-  <tr><td>step lane</td><td>37..64</td><td>16 squares 25&times;22 at x10 + k&times;29, pad numbers inside: encoder channel edged, sequence channel filled, keyboard channel number underlined, playhead bar at the square's bottom</td></tr>
-  <tr><td>cell card</td><td>66..195</td><td>one rounded card, 4 &times; 117 &times; 65 cells, caption 10 px on +7 over value 16 px on +21 (wraps to +38); vertical hairlines are dropped on a curve row so the ADSR / LFO / filter can span two cells</td></tr>
-  <tr><td>help row</td><td>197..234</td><td>pictogram at x22/y205, divider at x108, page name 12 px at x118/y201, one line 10 px at x118/y218; the transient message would sit right-aligned at x462 in cyan</td></tr>
-  <tr><td>legend</td><td>236..313</td><td>3 + 3 + 4 chips: wide 150/9 apart on rows 0-1, narrow 111/8 apart on row 2, armed slot filled cyan and printed dark; row 0's third column is an outline with no slot</td></tr>
+  <tr><td>cell card</td><td>37..166</td><td>one rounded card directly under the header, 4 &times; 117 &times; 65 cells, caption 10 px on +7 over value 16 px on +21 (wraps to +38); vertical hairlines are dropped on a curve row so the ADSR / LFO / filter can span two cells</td></tr>
+  <tr><td>step lane</td><td>168..195</td><td>16 squares 25&times;22 at x10 + k&times;29, pad numbers inside: encoder channel edged, sequence channel filled, keyboard channel number underlined, playhead bar at the square's bottom</td></tr>
+  <tr><td>help row</td><td>197..234</td><td>icon column at x22: the pictogram 12 px tall on the first line (y+5) and the bars readout on the second (y+20), divider at x108, page name 12 px at x118/y+4, one line 10 px at x118/y+21; the transient message would sit right-aligned at x462 in cyan</td></tr>
+  <tr><td>legend</td><td>236..313</td><td>3 + 3 + 4 chips: wide 150/9 apart on rows 0-1, narrow 111/8 apart on row 2, armed slot filled cyan and printed dark; row 0's third column has no button and is the keyboard legend (<code>KEYS</code> over NOTES / CHORDS / DRUMS / CHANNEL)</td></tr>
 </table>
 
 <script>
@@ -69,20 +69,25 @@
  * ========================================================================= */
 const BG = "#000000", GRIDBG = "#000000", CARD = "#1c1c1c", GRID = "#292929",
       EDGE = "#4a4a4a", BTN = "#1c1c1c", DIM = "#8c8c8c", CAPTION = "#c6c6c6",
-      TEXT = "#ffffff", RING = "#626262", ACCENT = "#00ffff";
+      TEXT = "#ffffff", RING = "#626262", ACCENT = "#00ffff", TEAL = "#00b0b0";
 
 const PANEL_W = 480, PANEL_H = 320, PAD = 1;
 const HEADER_H = 36, HEADER_TEXT_Y = 8, STATUS_TEXT_Y = 12, STATUS_X0 = 240;
-const LANE_Y = HEADER_H + PAD, LANE_H = 28, LANE_BAR_Y = LANE_Y + 3,
-      LANE_BAR_H = 22, LANE_SLOTS = 16, LANE_W = 25, LANE_GAP = 4, LANE_X0 = 10;
-const GRID_X = 6, GRID_Y = LANE_Y + LANE_H + PAD, GRID_W = 468, GRID_R = 6,
+const LANE_H = 28, LANE_BAR_H = 22,
+      LANE_SLOTS = 16, LANE_W = 27, LANE_GAP = 3, LANE_X0 = 1;
+const GRID_X = 0, GRID_Y = HEADER_H + PAD, GRID_W = 480, GRID_R = 6,
       CELL_W = GRID_W / 4, CELL_H = 65;
-const PAD_X = 8, TEXT_W = CELL_W - PAD_X * 2, CAP_H = 11, LABEL_Y = 7,
+const PAD_X = 6, TEXT_W = CELL_W - PAD_X * 2, CAP_H = 11, LABEL_Y = 7,
       VALUE_Y = 21, VAL_H = 17;
-const INFO_Y = GRID_Y + CELL_H * 2 + PAD, INFO_H = 38;
+const LANE_Y = GRID_Y + CELL_H * 2 + PAD, LANE_BAR_Y = LANE_Y + 3;   // 168
+const INFO_Y = LANE_Y + LANE_H + PAD, INFO_H = 38;                    // 197
 const INFO_MSG_X0 = 300, INFO_MSG_R = GRID_X + GRID_W - 12, INFO_MSG_Y = INFO_Y + 4;
-const LEGEND_Y = INFO_Y + INFO_H + PAD, LEGEND_SLOT_H = 26, BTN_H = 24, BTN_R = 5;
-const LEG_WIDE_W = 150, LEG_WIDE_GAP = 9, LEG_NARROW_W = 111, LEG_NARROW_GAP = 8;
+const HELP_ICON_X = GRID_X + 16, HELP_ICON_W = 80, HELP_ICON_Y = INFO_Y + 5,
+      HELP_ICON_H = 12, HELP_BAR_Y = INFO_Y + 20, HELP_BAR_SQ = 11, HELP_BAR_GAP = 6,
+      HELP_BAR_R = 2;
+const LEGEND_Y = LANE_Y + LANE_H + PAD, LEGEND_SLOT_H = 26, BTN_H = 24, BTN_R = 5;
+const LEG_WIDE_W = (GRID_W - 2 * 9) / 3, LEG_WIDE_GAP = 9,
+      LEG_NARROW_W = (GRID_W - 3 * 8) / 4, LEG_NARROW_GAP = 8;
 const DIAL_CY = 30, DIAL_R = 24, DIAL_CAPTION_Y = 52;
 const BAR_Y = 24, BAR_H = 16, BAR_NUM_Y = 50;
 const ENV_TOP = 6, ENV_H = 30, ENV_BAR_Y = ENV_TOP + ENV_H + 3, ENV_BAR_H = 5,
@@ -615,46 +620,78 @@ function drawCell(spec, i) {
 /* =========================================================================
  * Help row: pictogram, divider, the page's name and one line about it.
  * ========================================================================= */
+// The bars readout, on the icon column's second line: always four rounded
+// squares, the ones the thing really has outlined bright and the rest dim, a
+// bar that already holds something carrying the lane's inner ring, the played
+// one filled, and the armed take's bar drawn lit (the firmware blinks it).
+function drawBarsRow(bars, play, written, recBar) {
+  g.fillStyle = BG;
+  g.fillRect(HELP_ICON_X, HELP_BAR_Y, HELP_ICON_W, HELP_BAR_SQ);
+  if (!bars) return;
+  const n = Math.min(4, bars), run = 4 * HELP_BAR_SQ + 3 * HELP_BAR_GAP;
+  let x = HELP_ICON_X + ((HELP_ICON_W - run) >> 1);
+  for (let k = 0; k < 4; k++) {
+    const real = k < n, on = real && k === play, rec = real && k === recBar,
+          wrote = real && (written & (1 << k)) !== 0;
+    roundFill(x, HELP_BAR_Y, HELP_BAR_SQ, HELP_BAR_SQ, HELP_BAR_R,
+              (on || rec) ? ACCENT : BG);
+    roundStroke(x, HELP_BAR_Y, HELP_BAR_SQ, HELP_BAR_SQ, HELP_BAR_R,
+                (on || rec) ? ACCENT : (real ? EDGE : GRID));
+    if (wrote)
+      roundStroke(x + 2, HELP_BAR_Y + 2, HELP_BAR_SQ - 4, HELP_BAR_SQ - 4, 1,
+                  (on || rec) ? GRIDBG : TEAL);
+    x += HELP_BAR_SQ + HELP_BAR_GAP;
+  }
+}
+
 function drawHelpIcon(icon) {
-  const x0 = GRID_X + 16, y0 = INFO_Y + 8, cy = y0 + 10;
+  const x0 = HELP_ICON_X, y0 = HELP_ICON_Y, cy = y0 + (HELP_ICON_H >> 1);
   g.strokeStyle = ACCENT;
   g.fillStyle = ACCENT;
   g.lineWidth = 1;
 
   if (icon === HICON.PULSE) {
-    const top = y0 + 2, bot = y0 + 19;
-    const pts = [[0,bot],[6,bot],[6,top],[20,top],[20,bot],[28,bot],[28,top],
-                 [42,top],[42,bot],[50,bot],[50,cy],[72,cy]];
+    const top = y0 + 1, bot = y0 + HELP_ICON_H - 1;
+    const pts = [[0,bot],[8,bot],[8,top],[24,top],[24,bot],[36,bot],[36,top],
+                 [52,top],[52,bot],[60,bot],[60,cy],[72,cy]];
     g.beginPath();
     g.moveTo(x0 + pts[0][0] + 0.5, pts[0][1] + 0.5);
     for (let i = 1; i < pts.length; i++) g.lineTo(x0 + pts[i][0] + 0.5, pts[i][1] + 0.5);
     g.stroke();
   } else if (icon === HICON.STEP) {
-    for (let k = 0; k < 4; k++) {
-      const x = x0 + k * 18;
-      if (k === 2) roundFill(x, y0 + 3, 14, 14, 3, ACCENT);
-      roundStroke(x, y0 + 3, 14, 14, 3, k === 2 ? ACCENT : EDGE);
+    // the step grid itself: eight steps over three rows, a few lit
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 8; c++) {
+        const x = x0 + c * 6, y = y0 + 1 + r * 4;
+        const on = (r === 2 && (c === 0 || c === 3 || c === 6)) ||
+                   (r === 1 && (c === 2 || c === 5)) ||
+                   (r === 0 && (c === 4 || c === 7));
+        g.fillStyle = on ? ACCENT : BG;
+        g.fillRect(x, y, 3, 3);
+        g.strokeStyle = on ? ACCENT : EDGE;
+        g.strokeRect(x + 0.5, y + 0.5, 2, 2);
+      }
     }
   } else if (icon === HICON.KNOB) {
     g.beginPath();
-    g.arc(x0 + 34 + 0.5, cy + 0.5, 10, 0, Math.PI * 2);
+    g.arc(x0 + 34 + 0.5, cy + 0.5, 5, 0, Math.PI * 2);
     g.stroke();
     g.beginPath();
     g.moveTo(x0 + 34 + 0.5, cy + 0.5);
-    g.lineTo(x0 + 41 + 0.5, y0 + 3 + 0.5);
+    g.lineTo(x0 + 39 + 0.5, y0 + 1 + 0.5);
     g.stroke();
   } else if (icon === HICON.KEY) {
-    g.strokeRect(x0 + 0.5, y0 + 2 + 0.5, 42 - 1, 17 - 1);
-    vline(x0 + 14, y0 + 2, 17, ACCENT);
-    vline(x0 + 28, y0 + 2, 17, ACCENT);
-    g.fillRect(x0 + 10, y0 + 2, 7, 9);
-    g.fillRect(x0 + 24, y0 + 2, 7, 9);
+    g.strokeRect(x0 + 0.5, y0 + 1 + 0.5, 36 - 1, 11 - 1);
+    vline(x0 + 12, y0 + 1, 11, ACCENT);
+    vline(x0 + 24, y0 + 1, 11, ACCENT);
+    g.fillRect(x0 + 9, y0 + 1, 6, 5);
+    g.fillRect(x0 + 21, y0 + 1, 6, 5);
   } else if (icon === HICON.SPARK) {
     g.beginPath();
     g.moveTo(x0 + 24 + 0.5, cy + 0.5); g.lineTo(x0 + 44 + 0.5, cy + 0.5);
-    g.moveTo(x0 + 34 + 0.5, cy - 10 + 0.5); g.lineTo(x0 + 34 + 0.5, cy + 10 + 0.5);
-    g.moveTo(x0 + 28 + 0.5, cy - 6 + 0.5); g.lineTo(x0 + 40 + 0.5, cy + 6 + 0.5);
-    g.moveTo(x0 + 28 + 0.5, cy + 6 + 0.5); g.lineTo(x0 + 40 + 0.5, cy - 6 + 0.5);
+    g.moveTo(x0 + 34 + 0.5, y0 + 0.5); g.lineTo(x0 + 34 + 0.5, y0 + HELP_ICON_H + 0.5);
+    g.moveTo(x0 + 28 + 0.5, cy - 4 + 0.5); g.lineTo(x0 + 40 + 0.5, cy + 4 + 0.5);
+    g.moveTo(x0 + 28 + 0.5, cy + 4 + 0.5); g.lineTo(x0 + 40 + 0.5, cy - 4 + 0.5);
     g.stroke();
   }
 }
@@ -669,6 +706,10 @@ function drawHelp(spec) {
   roundStroke(GRID_X, INFO_Y, GRID_W, INFO_H, GRID_R, GRID);
 
   drawHelpIcon(h ? h.icon : HICON.NONE);
+  drawBarsRow(spec.bars === undefined ? 1 : spec.bars,
+              spec.barPlay === undefined ? -1 : spec.barPlay,
+              spec.barWritten === undefined ? 1 : spec.barWritten,
+              spec.barRec === undefined ? -1 : spec.barRec);
   vline(GRID_X + 102, INFO_Y + 6, INFO_H - 12, GRID);
 
   textTop(name, 12, GRID_X + 112, INFO_Y + 4, TEXT);
@@ -680,8 +721,9 @@ function drawHelp(spec) {
 
 /* =========================================================================
  * Legend: three rows, 3 + 3 + 4 columns.  An empty slot keeps its column
- * standing as an outline, row 0's third column has no slot at all, and one
- * chip can be ARMED — filled with the accent and printed dark.
+ * standing as an outline, row 0's third column has no button and carries the
+ * keyboard legend, and one chip can be ARMED — filled with the accent and
+ * printed dark.
  * ========================================================================= */
 const legendX = (row, col) => row < 2
   ? GRID_X + col * (LEG_WIDE_W + LEG_WIDE_GAP)
@@ -705,7 +747,11 @@ function drawLegendBand(spec) {
   g.fillRect(0, LEGEND_Y, PANEL_W, PANEL_H - LEGEND_Y);
   const legends = spec.legends.map(fullName);   // scrLegend() applies fullName
   drawLegendRow(0, 0, 2, legends, spec.sel);
-  roundStroke(legendX(0, 2), LEGEND_Y, legendW(0), BTN_H, BTN_R, EDGE);
+  // the third cell has no button: the keyboard legend
+  const kx = legendX(0, 2);
+  roundStroke(kx, LEGEND_Y, legendW(0), BTN_H, BTN_R, EDGE);
+  textMid("KEYS", 10, kx + 32, LEGEND_Y + 8, CAPTION);
+  textMid(spec.keys || "NOTES", 12, kx + 100, LEGEND_Y + 6, TEXT);
   drawLegendRow(1, 2, 3, legends, spec.sel);
   drawLegendRow(2, 5, 4, legends, spec.sel);
 }

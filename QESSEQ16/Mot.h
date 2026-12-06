@@ -39,6 +39,15 @@ bool        motArmToggle(uint8_t ch);   // REC tap (SEQ 1/2): true = now armed
 bool        motArmed(uint8_t ch);       // channel armed (1..16)
 int8_t      motBarValue(uint8_t ei);    // 0..127 for the cell bar, -1 = none
 
+// the lane's own cycle, for the panel's bars readout: its LEN (1..64) and the
+// phase it is on (0..LEN-1; frozen while the transport is stopped).  The lane
+// keeps a clock of its own, so these are NOT the note pattern's numbers
+uint8_t     motLaneLen(uint8_t ch, uint8_t lane);
+uint8_t     motLanePhase(uint8_t ch, uint8_t lane);
+// bit per bar of that cycle: 1 = the bar already holds values (the panel's
+// bars readout rings those, so a written bar reads apart from an empty one)
+uint8_t     motLaneWritten(uint8_t ch, uint8_t lane);
+
 // --- record / playback -----------------------------------------------------
 void        motCapture(uint8_t ch, uint8_t ei, uint8_t v);  // a knob moved
 void        motPoll(void);              // loop context (pollSeqClock)

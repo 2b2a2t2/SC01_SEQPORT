@@ -20,10 +20,10 @@
 <h1>SC01 panel 480 &times; 320 &mdash; toward the mockup, at 2&times;</h1>
 <p class="note">
   Rough render, not the firmware. Geometry is the panel's real estate, not the mockup's
-  3&times; picture: header 0..35, step lane 37..64 (sixteen squares numbered 1..16 on black &mdash;
-  the encoder channel's square edged in cyan, the sequencer's filled, the keyboard's number
-  underlined), cells
-  66..195 in two 65 px rows, the help row 197..234, legend 236..313 in three 26 px rows,
+  3&times; picture: header 0..35, cells 37..166 in two 65 px rows directly under it, the step
+  lane 168..195 (sixteen squares numbered 1..16 on black &mdash; the encoder channel's square
+  edged in cyan, the sequencer's filled, the keyboard's number underlined), the help row
+  197..234, legend 236..313 in three 26 px rows,
   with one pixel of air (plain background, no line) between the bands.
   Glyphs are a monospace stand-in for the Nasalization bitmaps (16 px values, 10 px captions),
   and there is no glow: the TFT draws flat 16-bit colour only.
@@ -33,10 +33,10 @@
 
 <table>
   <tr><td>header</td><td>0..35</td><td>title 16 px, status 12 px, accent rule at 34</td></tr>
-  <tr><td>step lane</td><td>37..64</td><td>16 squares 25 &times; 22 on black, 3 px of air, pad numbers 1..16: encoder channel edged, sequence channel filled, keyboard channel underlined, playhead at the bottom</td></tr>
-  <tr><td>cells</td><td>66..195</td><td>2 &times; 65, caption 10 px over value 16 px</td></tr>
-  <tr><td>help row</td><td>197..234</td><td>icon | name + one-line explanation | temporary message on the right of the name</td></tr>
-  <tr><td>legend</td><td>236..313</td><td>3 + 3 + 4 columns, 6 px left under it</td></tr>
+  <tr><td>cells</td><td>37..166</td><td>2 &times; 65, caption 10 px over value 16 px, directly under the header</td></tr>
+  <tr><td>step lane</td><td>168..195</td><td>16 squares 25 &times; 22 on black, 3 px of air, pad numbers 1..16: encoder channel edged, sequence channel filled, keyboard channel underlined, playhead at the bottom</td></tr>
+  <tr><td>help row</td><td>197..234</td><td>pictogram over the four bars readout | name + one-line explanation | temporary message on the right of the name</td></tr>
+  <tr><td>legend</td><td>236..313</td><td>3 + 3 + 4 columns, 6 px left under it; row 0's third column is the keyboard legend</td></tr>
 </table>
 
 <script>
@@ -46,10 +46,11 @@
 const PANEL_W = 480, PANEL_H = 320;
 const PAD = 1;                       // air between the vertical elements
 const HDR_H = 36;                    // title + status, accent rule on its bottom
-const LANE_Y = HDR_H + PAD, LANE_H = 28;                 // 37..64
-const GRID_X = 6, GRID_W = 468, CELL_H = 65, CELL_W = 117;
-const GRID_Y = LANE_Y + LANE_H + PAD;                    // 66
-const INFO_Y = GRID_Y + CELL_H * 2 + PAD, INFO_H = 38;   // 197..234
+const LANE_H = 28;                                       // 168..195
+const GRID_X = 0, GRID_W = 480, CELL_H = 65, CELL_W = 120;
+const GRID_Y = HDR_H + PAD;                              // 37
+const LANE_Y = GRID_Y + CELL_H * 2 + PAD;                // 168
+const INFO_Y = LANE_Y + LANE_H + PAD, INFO_H = 38;       // 197..234
 const LEG_Y = INFO_Y + INFO_H + PAD;                     // 236
 const LEG_ROW_H = 26, LEG_BTN_H = 24;
 
@@ -94,7 +95,7 @@ g.fillRect(0, HDR_H - 2, PANEL_W, 1);
    Set SEQ = ENC = KEY to see the KEYMODE3 locked square: fill, edge and
    underline all land on the same pad.                                             */
 {
-  const slotW = 25, gap = 4, x0 = 10, barY = LANE_Y + 3, barH = 22;
+  const slotW = 27, gap = 3, x0 = 1, barY = LANE_Y + 3, barH = 22;
   const SEQ = 5, ENC = 11, KEY = 14, NOTES = 8, PLAY = 3;
   for (let i = 0; i < STEPS; i++) {
     const x = x0 + i * (slotW + gap);
@@ -125,7 +126,7 @@ g.fillRect(0, HDR_H - 2, PANEL_W, 1);
   // the cell's own insets from ScreenPanel.cpp: text top-left at 8 / 7 / 21,
   // one line of the 16 px face is 17 px, so a wrapped value's second line
   // lands 17 px under the first ("Harmonic Minor" over two lines)
-  const PAD_X = 8, LABEL_Y = 7, VALUE_Y = 21, VAL_H = 17;
+  const PAD_X = 6, LABEL_Y = 7, VALUE_Y = 21, VAL_H = 17;
   const cells = [["OCTAVE", "0"], ["LISTEN", "CHORD"], ["PLAY", "GATE"], ["OVERDUB", "OFF"],
                  ["GATE", "49%"], ["VELOCITY", "53"], ["ACCENT", "101"],
                  ["SCALE", "Harmonic\nMinor"]];
@@ -185,23 +186,25 @@ function btn(x, y, w, text, on) {
 }
 
 {
-  // the fixed grid of ScreenPanel.cpp: 150 px wide chips 9 apart, 111 px ones
-  // 8 apart, both rows starting at the card's left edge (6)
-  const wide = 150, narrow = 111;
+  // the fixed grid of ScreenPanel.cpp: 154 px wide chips 9 apart, 114 px ones
+  // 8 apart, both rows starting at the screen's left edge (0)
+  const wide = (PANEL_W - 2 * 9) / 3, narrow = (PANEL_W - 3 * 8) / 4;
   const y1 = LEG_Y, y2 = LEG_Y + LEG_ROW_H, y3 = LEG_Y + LEG_ROW_H * 2;
+  const w1 = wide + 9, w2 = (wide + 9) * 2;
+  const n1 = narrow + 8, n2 = (narrow + 8) * 2, n3 = (narrow + 8) * 3;
 
-  btn(6, y1, wide, "PREV");
-  btn(165, y1, wide, "NEXT");
-  round(324, y1, wide, LEG_BTN_H, 5, null, EDGE);   // empty slot keeps the column
+  btn(0, y1, wide, "PREV");
+  btn(w1, y1, wide, "NEXT");
+  round(w2, y1, wide, LEG_BTN_H, 5, null, EDGE);   // empty slot keeps the column
 
-  btn(6, y2, wide, "EDIT", true);
-  btn(165, y2, wide, "BASS");
-  btn(324, y2, wide, "GENERATE");
+  btn(0, y2, wide, "EDIT", true);
+  btn(w1, y2, wide, "BASS");
+  btn(w2, y2, wide, "GENERATE");
 
-  btn(6, y3, narrow, "TIE");
-  btn(125, y3, narrow, "GLIDE");
-  btn(244, y3, narrow, "ACCENT");
-  btn(363, y3, narrow, "PROBABILITY");
+  btn(0, y3, narrow, "TIE");
+  btn(n1, y3, narrow, "GLIDE");
+  btn(n2, y3, narrow, "ACCENT");
+  btn(n3, y3, narrow, "PROBABILITY");
 }
 </script>
 </body>

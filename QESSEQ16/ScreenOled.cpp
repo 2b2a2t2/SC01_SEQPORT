@@ -99,6 +99,11 @@ void scrModeRow(uint8_t) {}   // 128x64: the family is named in the header
 // The panel's step lane has no counterpart here: the strip is 128 px wide and
 // the pads are already the step picture.
 void scrStepLane(uint16_t, uint8_t) {}
+void scrBarChips(uint8_t, uint8_t, uint8_t, uint8_t) {}
+
+// The strip's 5 + 4 slots leave no third column in the top row, and the key row
+// is the pads themselves there: the keyboard legend is a panel-only cell.
+void scrKeyLegend(const char*) {}
 
 static int cellX(uint8_t i) { return (i & 3) * SCR_COL_W + 1; }
 static int cellLabelY(uint8_t i) { return (i >> 2) ? 38 : 22; }

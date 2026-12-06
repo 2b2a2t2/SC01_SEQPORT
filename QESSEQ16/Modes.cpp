@@ -119,6 +119,19 @@ static bool fBlinkOn = false;
 static uint16_t encTraffic = 0;
 static bool encTrafficPad(uint8_t i) { return (encTraffic >> i) & 1u; }
 
+// the traffic flash is a background meter, not a highlight: the encoder's own
+// channel (or the step edit's voice) flashes full green, the rest sit dim so
+// the selected pad stays the one the eye lands on.  A muted channel keeps
+// blinking - mute gates the USB output only, the track still plays inside, so
+// there IS traffic - but in the mute colour (orange-red), never green
+#define TRAFFIC_DIM 64
+static CRGB trafficColor(bool selected, bool muted) {
+  if (muted) return CRGB::OrangeRed;
+  CRGB c = CRGB::Green;
+  if (!selected) c.nscale8(TRAFFIC_DIM);
+  return c;
+}
+
 // the pixels a flash may repaint: the 12 keyboard keys and the four F pads,
 // plus the 16 step pads when the ENC traffic screen owns them.  A flash is a
 // small targeted show, never a full-board refresh
@@ -289,7 +302,12 @@ static CRGB modeLedHook(uint8_t pad, bool isTouched, CRGB defaultColor) {
     // orange-red = playing, bright orange-red = muted (wins over the
     // variant-3 channel selector while the overlay is up)
     if (encMuteActive()) {
-      if (encTrafficPad((uint8_t)led)) return CRGB::Green;   // channel traffic
+      // channel traffic: while the channel sounds.  A muted channel still
+      // plays internally (mute = USB output gate), so it keeps its flash, in
+      // orange-red - the same colour as the muted pad it sits on
+      if (encTrafficPad((uint8_t)led))
+        return trafficColor(led == (int8_t)(encChannel() - 1),
+                            seqIsMuted((uint8_t)led));
       CRGB c = CRGB::OrangeRed;
       if (!seqIsMuted((uint8_t)led)) c.nscale8(32);
       return c;
@@ -297,7 +315,10 @@ static CRGB modeLedHook(uint8_t pad, bool isTouched, CRGB defaultColor) {
     // ENCMODE drum-voice mute (hold M1): pad N = drum note 36+N, dim
     // orange-red = voice playing, bright = muted (all drum channels)
     if (drumVoiceMuteActive()) {
-      if (encTrafficPad((uint8_t)led)) return CRGB::Green;   // voice traffic
+      // voice traffic, same rule: a muted voice flashes in the mute colour
+      if (encTrafficPad((uint8_t)led))
+        return trafficColor((uint8_t)(36 + led) == drumPartNote(),
+                            drumVoiceMuted((uint8_t)(36 + led)));
       CRGB c = CRGB::OrangeRed;
       if (!drumVoiceMuted((uint8_t)(36 + led))) c.nscale8(32);
       return c;
@@ -346,7 +367,8 @@ static CRGB modeLedHook(uint8_t pad, bool isTouched, CRGB defaultColor) {
       // pad flashes green while its channel plays, then falls back to the
       // yellow idle / selected colour.  KEYMODE3 and SEQMODE3 stay plain
       if (modeBase == MODE_ENC && modeVariant == 1 && encTrafficPad((uint8_t)led))
-        return CRGB::Green;
+        return trafficColor(led == (int8_t)(encChannel() - 1),
+                            seqIsMuted((uint8_t)led));
       uint8_t sel = (modeBase == MODE_KEY) ? keyChannel() :
                      (modeBase == MODE_SEQ) ? seqEditChannel() : encChannel();
       if (led == (int8_t)(sel - 1)) return CRGB::Yellow;

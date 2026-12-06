@@ -6,13 +6,102 @@ de-facto version marker is the size of the saved-settings block (see
 
 ## Unreleased
 
+### The panel goes full bleed
+
+- **The 6 px gutters are gone.** The knob card, the info stripe and the legend now run from x = 0 to
+  x = 479 instead of sitting between two 6 px margins, and the step lane's sixteen squares grew to
+  27 px with 3 px gaps so the band uses the width the gutter gave back. Each band gains 12 px: a
+  cell goes 117 → 120 px wide, its text box 101 → 108, the legend's wide chips 150 → 154 and its
+  narrow ones 111 → 114 — both derived from the grid's width, so the strip can never drift off the
+  card's edge again.
+- **DUBTECHNO fits on one line.** The cell inset drops 8 → 6 px, so the 16 px value column is
+  108 px, and the longest genre name in the KEYMODE4 edit row measures 105 px from the font's own
+  advances (the LVGL outputs' 1/16 px widths, which also reproduce PROBABILITY's 83 px) — it reads
+  as one word instead of breaking mid-name.
+
+### The bars readout gets the lane's manners
+
+- **The sequencer has a pictogram of its own.** The four chips that stood for it were the same
+  drawing as the bars readout two lines below, so the help row now shows the **step grid**: eight
+  steps across three rows, a handful lit like a drum machine's page. `HICON_STEP` is redrawn in place
+  (it also serves DRUM PATTERN, EMBED and PROBABILITY, where a step grid fits at least as well).
+- **Rounded like a lane chip**: `HELP_BAR_R` = 2 on the 11 px square, so the readout speaks the same
+  shape language as the pad row it counts (the lane's 3 on 22, scaled down).
+- **A bar with something written in it carries the lane's inner ring** — one bit per bar, from the
+  stored chords (`stepChordAtCh()` in SEQMODE / KEYMODE) or from the lane's own cycle (new
+  `motLaneWritten()`), so a written bar is told from an empty one at a glance; the ring is
+  **teal** (`COL_TEAL` `#00B0B0`) while that bar is not the one playing, and black on the accent fill
+  when it is, exactly as the lane's locked ring does — an inventory mark, not a live one.
+- **The bar an armed live take will record into pulses.** `seqRecState()` (0 off / 1 armed /
+  2 recording) picks it: recording marks the playhead's bar, an armed take the next bar the transport
+  reaches (wrapping onto the pattern's head), and a stopped transport the head. The panel blinks it
+  on a 250 ms half period from `scrUpdate()`, the one square on the panel that repaints on a clock
+  rather than on an event. `scrBarChips()` gained `written` and `recBar` (and keeps repainting only
+  on a change).
+- **KEYMODE shows the bars too, in every variant**: the key row writes sequence N, so the readout
+  follows the **keyboard channel's own** pattern length, written bars and playhead instead of the
+  edit track's — `seqPatLenOf()` / `seqHeadStep()` on `keyChannel()`.
+
+### The lane goes above the info stripe, the bars move into its icon, and the spare legend cell names the keys
+
+- **The step lane sits between the knob card and the help row** (168–195), and the help row and the
+  legend are back on the coordinates they had before the last move (197–234, 236–313): header 0–35,
+  card 37–166, lane 168–195, help 197–234, legend 236–313, still one pixel of page background between
+  the bands. `ScreenPanel.cpp` derives each band from the one above it (`GRID_Y` from the header,
+  `LANE_Y` from the card, `INFO_Y` from the lane, `LEGEND_Y` from the help row), so only the macro
+  block and its comments changed.
+- **The help row's icon column is two lines**: the page's pictogram 12 px tall on the first, the bars
+  readout on the second. The pictograms kept their shapes and horizontal extents and lost half their
+  height to make the room (`HELP_ICON_Y` 202, `HELP_ICON_H` 12; the bars at `HELP_BAR_Y` 217).
+- **The bars readout is always four squares**, and it moved out of the legend's third column into the
+  icon column (`scrBarChips()`): the bars the thing under the hand really has are outlined bright and
+  the rest stay dim (`COL_GRID`), so a 16-step note pattern reads as one real square beside three dim
+  ones and a 64-step CC lane as four without the row ever changing size; the played bar is filled cyan
+  and a page with no bar count leaves the line empty. The count rule is untouched — SEQMODE counts the
+  edit track's note pattern, the ENCMODE lane page the selected lane's own `LEN`, never mixed.
+- **The first legend row's third column is the keyboard legend** — the cell that has no button
+  (`scrKeyLegend()`, a no-op on the 128×64 strip): a dim `KEYS` caption over `NOTES` / `CHORDS` /
+  `DRUMS` / `CHANNEL`, read from `keyDrumTrack()`, the KEYMODE3 picker and `keyChordMode()`, so the one
+  cell without a button finally says what the pads are doing. It is up on every page, settings
+  included, because the key row is live on every page.
+
+### The page's card moves up, the pads' stripe moves down
+
+- **The encoder grid now sits directly under the header**, and the **step lane sits under the info
+  stripe**, just above the legend rows. The card is the page — it belongs with the title, not one
+  band away from it — and the lane is the pads' own picture, so it reads beside the legend that names
+  the same buttons instead of splitting the header from the page. Nothing changed size: header
+  0–35, cells 37–166, help row 168–205, lane 207–234, legend 236–313, the same 1 px of air between
+  bands and the same 6 px under the legend. `ScreenPanel.cpp` derives the bands from each other
+  (`INFO_Y` from the card, `LANE_Y` from the info stripe, `LEGEND_Y` from the lane), so the two
+  previews (`tools/screen_states_preview.html`, `tools/panel_redesign_preview.html`) were moved with
+  it.
+
+### The legend's empty cell shows the bar you are in
+
+- **The top legend row's third column was the one slot with no button under it** (the row reads
+  `PREV NEXT ·`), so it now carries a **bar readout**: up to four little squares, one per bar the
+  thing under the hand has, with the **played bar filled**. The count is what separates the two
+  lengths — in **SEQMODE** it shows the edit track's **note pattern** (`LEN`), so a 16-step pattern
+  is one square and a 64-step one four; on the **lane page** (`ENCMODE3`) it shows the selected
+  **CC lane's own `LEN`**, which is independent of the pattern and can be 4 steps inside a 64-step
+  pattern. The squares stay while the transport is stopped and only the fill goes out. New
+  `scrBarChips()` (a no-op on the 128x64 strip) and `motLaneLen()` / `motLanePhase()` for the lane's
+  own clock.
+
 ### ENCMODE1 shows channel traffic, and the blink no longer costs the clock
 
 - **Plain ENCMODE's step pads double as a traffic meter.** The 16 channel pads (dim
   yellow / selected bright yellow) now flash **green** for a step whenever their channel
-  sounds, and the same flash runs in the two mute overlays — per channel while `M2` is
-  held (a muted channel is silent, so its pad simply stops flashing) and per drum voice
-  while `M1` is held (only the voices the drum tracks are sounding). KEYMODE3 and
+  sounds — full green on the encoder's own channel, a dim green (`TRAFFIC_DIM` 64) on the
+  other fifteen so the selection stays the brightest pad. A **muted channel keeps flashing,
+  in orange-red instead of green**: mute gates the USB output only, so the track keeps
+  playing internally and its traffic is real — the flash just wears the mute colour, which
+  also separates it from a live channel at a glance. The same flash runs in the two mute
+  overlays — per channel while `M2` is
+  held (a muted channel is silent, so its pad simply stops flashing) and per drum   voice while `M1` is held (only the voices the drum tracks are sounding, bright on the
+  step edit's voice and dim on the rest), a muted voice likewise flashing orange-red.
+  KEYMODE3 and
   SEQMODE3 pickers keep their plain yellow and the Ableton clip overlay keeps its states.
 - **The flash is one small targeted repaint instead of four full-board refreshes per
   step.** The step-edge blinks called `refreshAllLeds()` for the keyboard on and off and

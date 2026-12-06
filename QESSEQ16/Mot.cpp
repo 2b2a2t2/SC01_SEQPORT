@@ -85,6 +85,35 @@ static uint8_t motLenOf(const MotLane &L) {
   return (L.len > MOT_STEPS) ? (uint8_t)MOT_STEPS : L.len;
 }
 
+// The panel's bars readout reads the same clock the sends do: a lane's own LEN
+// and where its phase sits.  A 4-step lane lives inside a 16-step pattern, so
+// the pattern's length is not the number to show for it
+uint8_t motLaneLen(uint8_t ch, uint8_t lane) {
+  if (ch < 1 || ch > 16 || lane >= MOT_LANES) return (uint8_t)MOT_LEN_DEF;
+  return motLenOf(mot[ch - 1][lane]);
+}
+
+uint8_t motLanePhase(uint8_t ch, uint8_t lane) {
+  if (ch < 1 || ch > 16 || lane >= MOT_LANES) return 0;
+  uint8_t n = motLenOf(mot[ch - 1][lane]);
+  uint8_t p = motPos[ch - 1][lane];
+  return (p < n) ? p : 0;
+}
+
+// Which bars of the lane's own cycle already hold values (bit per bar, up to
+// four) - the panel rings the bars that have something written in them.  The
+// entries are the lane's cycle, so bar k covers k*16..k*16+15 clipped to LEN: a
+// 4-step lane fills bar 0 and leaves the rest empty.
+uint8_t motLaneWritten(uint8_t ch, uint8_t lane) {
+  if (ch < 1 || ch > 16 || lane >= MOT_LANES) return 0;
+  const MotLane &L = mot[ch - 1][lane];
+  const uint8_t n = motLenOf(L);
+  uint8_t mask = 0;
+  for (uint8_t i = 0; i < n && i < MOT_STEPS; i++)
+    if (L.val[i] != MOT_NONE) mask |= (uint8_t)(1u << (i / 16));
+  return mask;
+}
+
 // One entry per step of the channel, wrapped at the lane's own LEN.  Called for
 // every channel whether or not the sends have budget left, so a lane never
 // skips a step because another channel used the pass up.

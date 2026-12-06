@@ -19,15 +19,21 @@ pads switch it.
 | Band | y | |
 |---|---|---|
 | header | 0–35 | the page's name at 16 px; the right slot at 12 px carries the persistent note, and the temporary message no longer takes it |
-| step lane | 37–64 | sixteen chips, 25 × 22 with the pad's own number (1–16) inside, 3 px of air above and below: the encoder bank's channel edged in cyan, the edited track's channel filled in cyan, the keyboard's channel underlined, a white number where the step carries notes, the playhead marked inside its square |
-| cells | 66–195 | one rounded black card: 4 × 117 by two rows of 65, a 10 px caption over a 16 px value |
-| help row | 197–234 | pictogram, the page's name and one line saying what the page is for, with the temporary message on the right of the name line |
-| legend | 236–313 | three rows of chips, 3 + 3 + 4 columns |
+| cells | 37–166 | one rounded black card directly under the header: 4 × 120 by two rows of 65, a 10 px caption over a 16 px value |
+| step lane | 168–195 | sixteen chips, 27 × 22 with the pad's own number (1–16) inside, 3 px of air above and below: the encoder bank's channel edged in cyan, the edited track's channel filled in cyan, the keyboard's channel underlined, a white number where the step carries notes, the playhead marked inside its square |
+| help row | 197–234 | the page's pictogram over the bars readout in the icon column, the page's name and one line saying what the page is for, with the temporary message on the right of the name line |
+| legend | 236–313 | three rows of chips, 3 + 3 + 4 columns; the first row's third column has no button and is the keyboard legend (`scrKeyLegend()`): a dim `KEYS` caption over one word saying what the key row is doing |
+
+Every band runs **full bleed**: the knob card, the step lane, the help row and the legend all use
+x 0–479 instead of sitting inside a margin, so the 12 px the gutters used to take go to the content
+(a cell is 120 px wide with a 108 px text box, the legend chips 154 and 114 px). Text keeps its own
+inset inside the elements; only their borders reach the screen's edge.
 
 The panel keeps the pre-redesign theme: **white values on black**, dark grey cards and chips
 (`#1C1C1C`), crisp hairlines, light grey captions, and cyan reserved for what is live — the
 accented chip, the lane's channel marks, the playhead, the dial pointer, the curves and the temporary
-message on the info stripe.
+message on the info stripe. One **teal** sits beside it for inventory rather than activity: the inner
+ring that says a bar already holds something.
 
 A knob turn's announcement belongs to the **info stripe**, not the header: its right side carries
 the temporary message right-aligned on the page name's line, so the header's persistent note stays
@@ -46,6 +52,30 @@ bottom of its own square. The help row's information strip is black as well, dra
 as its hairline outline only, so the pictogram and the page description sit on the page rather
 than on a second grey card. The legend's chips follow it: an unarmed chip is black inside its
 `#4A4A4A` outline, so the grey `#1C1C1C` is left only to the level-bar tracks.
+
+The help row's icon column is two lines in an 80 px slot: the page's pictogram 12 px tall on the
+first, the bars readout on the second (`scrBarChips()`: four rounded 11 px squares 6 apart, radius
+2 — the lane chips' rounding, scaled down). The readout is always **four** squares, drawn like a
+lane chip: the bars the thing under the hand really has are outlined bright and the rest stay dim
+(`#292929`), so a 16-step note pattern reads as one real square beside three dim ones and a 64-step
+lane as four, and the row never changes size. A bar with **something written in it carries the
+lane's inner ring in teal** (`#00B0B0`; black on the accent fill, so it stays visible while that bar
+plays), the bar the playhead is in is **filled cyan**, and the bar an armed live take
+will record into **pulses** (250 ms half period): recording marks the playhead's bar, an armed take
+the next one the transport reaches — wrapping onto the pattern's head — and a stopped transport
+starts at the head. What it counts depends on the family: in **SEQMODE** it is the edit track's
+**note pattern** (`LEN`), in **every KEYMODE variant** it is the **keyboard channel's own sequence**
+(the key row writes sequence N, so the bars follow the keyboard's channel), and on the **lane page**
+(`ENCMODE3`) it is the selected **CC lane's own `LEN`**, which is independent of the pattern (a
+4-step lane shows one real square even inside a 64-step pattern). Only the fill follows the
+transport — stopped, no square is lit — and a page with no bar count (plain ENCODER 1/2/4, the
+device settings page) leaves the line empty.
+
+The **top legend row's third column** has no button, so it is the **keyboard legend**: a dim `KEYS`
+caption over one word saying what the key row is doing — `NOTES` for free keys, `CHORDS` while the
+chord engine runs (KEYMODE2 and KEYMODE4 share it), `DRUMS` when the keyboard channel is a DRUM
+track, `CHANNEL` while the KEYMODE3 picker owns the pads. The key row is live on every page, so the
+cell follows the keyboard's own state rather than the page's.
 
 A step costs two lane chips, not the screen: `scrStepLane()` compares against what is already
 drawn and is a no-op on the 128x64 strip. The lane re-reads the three channels on every pass, so an

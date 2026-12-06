@@ -255,7 +255,12 @@ is queued in *Active*.
   (`blinkRequest`/`blinkPoll`, `BLINK_SHOW_MS` = 30 ms budget, the page-pulse rate) now
   covers the keyboard flash, the F-row flash and the traffic; the flash itself is still
   60 ms on the step edge and clears at once on the off edge. A screen-kind guard clears
-  the traffic bits when the pads change meaning (channels ↔ drum voices). `Buttons.h/cpp`,
+  the traffic bits when the pads change meaning (channels ↔ drum voices), and the traffic is a
+  background meter rather than a highlight: the encoder channel / step-edit voice flashes
+  full green, the rest dim green (`TRAFFIC_DIM` 64), and a muted channel or voice flashes
+  **orange-red** (`seqIsMuted()` / `drumVoiceMuted()`) — mute is only the USB output gate, so
+  the track keeps playing inside and its traffic stays real.
+  `Buttons.h/cpp`,
   `Modes.cpp`, `docs/modes/encmode.md`, `docs/reference/leds.md`, `CHANGELOG.md`; SC01
   compile exit 0 (778 863 B flash / 59 %, RAM 235 796 B / 71 %); **not flashed or heard**
   (no board attached) — check the 1 Hz `seqDiagNote` line stays under 3 ms while playing.

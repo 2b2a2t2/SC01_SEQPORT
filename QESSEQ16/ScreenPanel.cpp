@@ -27,14 +27,18 @@ PanelSC01 tft;
    y  0..15  header strip   ->  y   0..35   header (36 px): the page's name
                                             at 16 px and the persistent note
                                             at 12 px, accent rule under it
-   (no OLED counterpart)    ->  y  37..64   step lane: sixteen squares numbered
+   y 16..47  two knob rows  ->  y  37..166  one card: 4 x 2 cells of 117x65,
+                                            directly under the header - the
+                                            card is the page
+   (no OLED counterpart)    ->  y 168..195  step lane: sixteen squares numbered
                                             1..16, the encoder channel outlined,
                                             the sequencer's lit, the keyboard's
                                             underlined, the playhead marked
-   y 16..47  two knob rows  ->  y  66..195  one card: 4 x 2 cells of 117x65
-   y 48..63  control legend ->  y 197..234  help row: a pictogram, the page's
-                                            name and one line about it
-                             ->  y 236..313  legend: 3 rows, 3 + 3 + 4 chips
+   y 48..63  control legend ->  y 197..234  help row: a pictogram over the bars
+                                            readout, the page's name and one
+                                            line about it
+                             ->  y 236..313  legend: 3 rows, 3 + 3 + 4 chips,
+                                            row 0's third the keyboard legend
 
  PAD (1 px) separates every band; the bottom 6 px stay dark.
 
@@ -47,7 +51,7 @@ PanelSC01 tft;
  the rest, font 1 (8 px) for the small print.
 
  A cell reads caption over value: the caption at 10 px on y+7, the value at
- 16 px on y+21, and a value too wide for the 101 px column is wrapped onto a
+ 16 px on y+21, and a value too wide for the 108 px column is wrapped onto a
  second line at y+38 instead of being abbreviated or allowed to run into the
  next cell - so a scale name is read as "Harmonic Minor" over two lines, not as
  "HarmMin".
@@ -64,10 +68,11 @@ PanelSC01 tft;
 // cards and chips, grey hairlines, WHITE for every value and name, a light grey
 // for the captions read second, and cyan only where something is live - the
 // accented chip, the lane's three channel marks, the playhead, the curves and
-// the transient message.  The lane sits apart from the other chips: a square's
-// fill is the page's black, so the row reads as sixteen pads on the page and
-// not as a grey band, and the three marked squares are the only thing that
-// draws the eye.
+// the transient message, plus one teal for the ring that says a bar already
+// holds something (quiet on purpose: it is an inventory mark, not a live one).
+// The lane sits apart from the other chips: a square's fill is the page's black,
+// so the row reads as sixteen pads on the page and not as a grey band, and the
+// three marked squares are the only thing that draws the eye.
 // White-on-black is what the panel had before the mockup
 // restyle; it is the more comfortable of the two to read at 16 px.  Hex in the
 // comments is the 8-bit colour these 565 words were rounded from.
@@ -82,6 +87,7 @@ static const uint16_t COL_CAPTION = 0xC618; // caption:   #C6C6C6
 static const uint16_t COL_TEXT = 0xFFFF;    // value:     white
 static const uint16_t COL_RING = 0x630C;    // dial ring, unfilled
 static const uint16_t COL_ACCENT = 0x07FF;  // live:      cyan
+static const uint16_t COL_TEAL = 0x0596;    // written:   #00B0B0 (a bar's inner ring)
 
 // ---------------------------------------------------------------------------
 // Type: one family, two fixed sizes, and nothing shrinks to fit.
@@ -90,8 +96,11 @@ static const uint16_t COL_ACCENT = 0x07FF;  // live:      cyan
 // string drop a size, which is why ACCENT and PROBABILITY - the same legend row
 // - came out in different fonts and sizes.  Nothing scales any more; the size
 // is part of the role, and the boxes were sized for the face: at 10 px the
-// widest caption (INPUT CHANNEL) is 87 px inside the 101 px text box, at 12 px
-// the widest legend (PROBABILITY) is 83 px inside a 111 px chip.
+// widest caption (INPUT CHANNEL) is 87 px inside the 108 px text box, at 12 px
+// the widest legend (PROBABILITY) is 83 px inside a 114 px chip.  The 16 px
+// values were measured the same way (the LVGL outputs' 1/16 px advances,
+// scaled): the widest of them, the KEYMODE4 genre name DUBTECHNO, is 105 px
+// and so reads on one line in the 108 px column.
 // ---------------------------------------------------------------------------
 #define FONT_NOTE  1   // 8 px: the 10 px face's stand-in
 #define FONT_BIG   4   // 26 px: the 16 px face's stand-in
@@ -114,7 +123,7 @@ static const uint16_t COL_ACCENT = 0x07FF;  // live:      cyan
 //
 // The caption face is the smaller one because the caption is read second: the
 // value is the number the hand is on.  A 12 px caption would also put INPUT
-// CHANNEL at 104 px, which still leaves only 8 px of air in the 117 px cell;
+// CHANNEL at 104 px inside the 108 px box - only 4 px of air in a 120 px cell;
 // at 10 px it is 87 px and the cell breathes.
 //
 // loadFont() parses the tables into RAM once, from scrBegin().  A failed load
@@ -156,8 +165,12 @@ static void useCaption() {
 }
 
 // ---------------------------------------------------------------------------
-// Layout: header 0..35, step lane 37..64, cells 66..195, help row 197..234,
-// legend 236..313 - one pixel of page background between the bands.
+// Layout, top to bottom: header 0..35, cells 37..166, step lane 168..195, help
+// row 197..234, legend 236..313 - one pixel of page background between the
+// bands.  The knob card is the page itself, so it sits directly under the
+// header; the lane follows the card and the help row sits under the lane, so
+// the pads' picture lands between the page and the row that describes it, and
+// the legend rows that name the same buttons stay at the foot of the page.
 // ---------------------------------------------------------------------------
 #define PANEL_W       480
 #define PANEL_H       320
@@ -176,28 +189,28 @@ static void useCaption() {
 // channel's filled in the accent, the keyboard channel's number underlined -
 // with the playhead marked inside its own square.  With the number inside
 // instead of under a 13 px bar, the band is the squares plus 3 px of air above
-// and below.  The squares are 22 px tall: a chip, not a tile - the row is the
-// strip along the top of the page, and the knob card under it is the page
-// itself.
-#define LANE_Y        (HEADER_H + PAD)          // 37
+// and below.  The squares are 22 px tall: a chip, not a tile - the row sits
+// directly under the card, with the help row following it, so the pads' picture
+// reads before the line that describes the page.
 #define LANE_H         28
-#define LANE_BAR_Y    (LANE_Y + 3)              // 40
 #define LANE_BAR_H     22                      // a square: the number fits inside
 #define LANE_SLOTS     16
-#define LANE_W         25                      // 16 x (25 + 4) = 460, 10..469
-#define LANE_GAP        4
-#define LANE_X0        10
+#define LANE_W         27                      // 16 x (27 + 3) = 477, 1..477
+#define LANE_GAP        3
+#define LANE_X0         1
 // The knob grid is ONE rounded card with hairline dividers inside it: four
-// columns of 117 px and two rows of 65, inset 6 px from the panel's edges.
-#define GRID_X          6
-#define GRID_Y        (LANE_Y + LANE_H + PAD)   // 66
-#define GRID_W        468
+// columns of 120 px and two rows of 65, full bleed - the card runs edge to
+// edge (0..479), and the legend below it does the same, so the bands use the
+// whole panel instead of leaving a 6 px gutter on either side.
+#define GRID_X          0
+#define GRID_Y        (HEADER_H + PAD)          // 37
+#define GRID_W        PANEL_W
 #define GRID_R          6
-#define CELL_W        (GRID_W / 4)              // 117
+#define CELL_W        (GRID_W / 4)              // 120
 #define CELL_H         65
 #define MAIN_Y        GRID_Y
-#define PAD_X           8                       // cell left inset
-#define TEXT_W        (CELL_W - PAD_X * 2)      // 101
+#define PAD_X           6                       // cell text inset
+#define TEXT_W        (CELL_W - PAD_X * 2)      // 108
 // A cell reads caption over value: the 10 px caption at +7, the 16 px value at
 // +21 and its wrapped second line at +38 - all inside the 65 px cell.
 #define CAP_H          11                       // one line of the 10 px face
@@ -205,9 +218,9 @@ static void useCaption() {
 #define VALUE_Y        21
 #define VAL_H          17                       // one line of the 16 px face
 
-// The help row: a card with a pictogram, the page's name and one line saying
-// what that page is for.
-#define INFO_Y        (GRID_Y + CELL_H * 2 + PAD)     // 197
+// The help row: a card with a pictogram over the bars readout, the page's name
+// and one line saying what that page is for.
+#define INFO_Y        (LANE_Y + LANE_H + PAD)     // 197
 #define INFO_H         38
 
 // The info stripe's right side carries the temporary message: the announcement
@@ -219,22 +232,28 @@ static void useCaption() {
 #define INFO_MSG_R    (GRID_X + GRID_W - 12)    // 462: its right edge
 #define INFO_MSG_Y    (INFO_Y + 4)              // the name's own line
 
+// The step lane, directly under the card and above the help row.
+#define LANE_Y        (GRID_Y + CELL_H * 2 + PAD)     // 168
+#define LANE_BAR_Y    (LANE_Y + 3)                    // 171
+
 #define LEGEND_Y      (INFO_Y + INFO_H + PAD)         // 236
 #define LEGEND_ROWS     3
 #define LEGEND_SLOT_H  26
 
 // The legend is 3 + 3 + 4 columns, the mockup's split: the first two rows are
-// wider (150 px, 9 apart = 468) because PREV / NEXT and the three menus read
-// as one group, the last row is four (111 px, 8 apart = 468) because the
+// wider (154 px, 9 apart = 480) because PREV / NEXT and the three menus read
+// as one group, the last row is four (114 px, 8 apart = 480) because the
 // attributes are short words.  Every chip is 24 px tall in its 26 px row, 5 px
-// radius, and an empty slot keeps its column standing as an outline.
+// radius, and an empty slot keeps its column standing as an outline.  Both
+// widths are derived from the grid's, so the strip is always exactly as wide
+// as the card above it.
 #define BTN_H          24
 #define BTN_R           5
-#define LEG_WIDE_W    150
+#define LEG_WIDE_W    ((GRID_W - 2 * LEG_WIDE_GAP) / 3)     // 154
 #define LEG_WIDE_GAP    9
-#define LEG_NARROW_W  111        // row 2
+#define LEG_NARROW_W  ((GRID_W - 3 * LEG_NARROW_GAP) / 4)   // 114
 #define LEG_NARROW_GAP  8
-#define LEG_X0          6
+#define LEG_X0          0
 
 // Dial geometry inside a cell (ring outer radius 24, caption in the notch).
 // The cell is 65 tall: centred at 30 the 29 px repaint box starts one pixel
@@ -253,7 +272,7 @@ static void useCaption() {
 #define DIAL_CLR_DOWN   22              // the pointer's lowest end is 20
 #define DIAL_CLR        (DIAL_R + 5)    // 29: the ring and the pointer's reach
 
-// Bar cell (FLAVOR = BARS): a 101 px track across the cell with the level in
+// Bar cell (FLAVOR = BARS): a 108 px track across the cell with the level in
 // it, the CC number above and the number itself under the track.
 #define BAR_Y          24
 #define BAR_H          16
@@ -274,13 +293,13 @@ static void useCaption() {
 #define ENV_HALF_W    (PANEL_W / 2)             // 240: filter | envelope
 #define ENV_SLOT_W    (ENV_HALF_W / 4)          // 60: one ADSR value's column
 // The filter graph fills ENC1's cell: a rectangle the size of the container
-// (117 x 65, inset two pixels) with the curve drawn inside it, so the graph
+// (120 x 65, inset two pixels) with the curve drawn inside it, so the graph
 // reads as its own instrument panel instead of a curve floating in the row.
 // It is the shape its two dials are about, so it gets the whole cell and the
 // taller plot that comes with it - nearly twice the ADSR's 30 px band.
 #define ENV_FLT_BOX_X   2                       // inset from the cell's edges
 #define ENV_FLT_BOX_Y   2
-#define ENV_FLT_BOX_W  (CELL_W - 4)             // 113
+#define ENV_FLT_BOX_W  (CELL_W - 4)             // 116
 #define ENV_FLT_BOX_H  (CELL_H - 4)             // 61
 #define ENV_FLT_PAD     4          // air on the left only: the passband starts clear
 #define ENV_FLT_PLOT_X (ENV_FLT_BOX_X + ENV_FLT_PAD)      // 6
@@ -294,7 +313,7 @@ static void useCaption() {
 // way to the frame's right side.  A maxed cutoff has to END on that right edge,
 // so the axis cannot stop at the inset plot's edge and leave a 4 px gap under
 // the fall - the wall would hang in the middle of the rectangle.
-#define ENV_FLT_CURVE_W (ENV_FLT_BOX_W - ENV_FLT_PAD - 1)  // 108: x 6..113
+#define ENV_FLT_CURVE_W (ENV_FLT_BOX_W - ENV_FLT_PAD - 1)  // 111: x 6..116
 // The filter curve, in dB (see filterLevel).  The passband is 0 dB, the peak
 // sits FLT_DB_PEAK above it, and the window ends FLT_DB_BOT below it.
 //
@@ -678,7 +697,7 @@ static void drawDial(int cellX, int cellY, uint8_t val) {
 // Bands
 // ---------------------------------------------------------------------------
 // The note slot's own box: it starts well right of the longest page name
-// (`CHANNEL SELECT` is 150 px at 16 px) so a note repaint never touches it.
+// (`CHANNEL SELECT` is 152 px at 16 px) so a note repaint never touches it.
 #define STATUS_X0     240
 
 static void drawStatus() {
@@ -832,51 +851,119 @@ static const HelpLine* helpFor(const char* label) {
   return NULL;
 }
 
-// The pictograms, drawn on an 80 x 22 box at (GRID_X + 16, INFO_Y + 8).
+// The help row's icon column: 80 px wide, two lines - the page's pictogram on
+// the first, the four bar squares on the second.  Both fit inside the 38 px
+// card, which is why the pictograms are drawn 12 px tall instead of 22.
+#define HELP_ICON_X   (GRID_X + 16)   // 16: the column starts here
+#define HELP_ICON_W    80             // ..and the divider is at 108
+#define HELP_ICON_Y   (INFO_Y + 5)    // 202: the pictogram's line
+#define HELP_ICON_H    12
+#define HELP_BAR_Y    (INFO_Y + 20)   // 217: the bars' line
+#define HELP_BAR_SQ    11
+#define HELP_BAR_GAP    6
+#define HELP_BAR_R      2    // the lane chip's rounding, scaled to the 11 px square
+
+// The bars readout: four rounded squares, one per bar, drawn like the lane's
+// chips (round corners, a fill and an outline).  The bars the thing under the
+// hand actually has are outlined bright and the rest stay dim, so a 16-step
+// pattern reads as one real square beside three dim ones and a 64-step lane as
+// four - the row never changes size.  A bar with anything written in it carries
+// the lane's own inner ring, in teal while that bar is not the one playing (it
+// goes black on the accent fill), so a written bar is told apart from an empty
+// one at a glance; the bar the playhead is in is filled; and the bar an armed live pass
+// will record into pulses, because an armed take has nothing else to show until
+// it lands.  `barChips` = 0 (a page with no bar count) leaves the line empty, so
+// the column never shows a meaningless row.
+#define BAR_CHIPS_MAX  4
+#define BAR_BLINK_MS  250      // the REC bar's half period
+static uint8_t barChips = 0;        // bars that exist (0 = none)
+static uint8_t barChipPlay = 0xFF;  // the playing bar, 0xFF = none
+static uint8_t barWritten = 0;      // bit per bar: 1 = something is written in it
+static uint8_t barRec = 0xFF;       // the bar the armed take lands in, 0xFF = none
+static bool barBlinkOn = false;     // which half of the blink is showing
+
+static bool barBlinkPhase() { return ((millis() / BAR_BLINK_MS) & 1) != 0; }
+
+static void drawBarChips() {
+  tft.fillRect(HELP_ICON_X, HELP_BAR_Y, HELP_ICON_W, HELP_BAR_SQ, COL_BG);
+  if (!barChips) return;
+  const uint8_t n = (barChips > BAR_CHIPS_MAX) ? BAR_CHIPS_MAX : barChips;
+  const int run = BAR_CHIPS_MAX * HELP_BAR_SQ + (BAR_CHIPS_MAX - 1) * HELP_BAR_GAP;
+  int x = HELP_ICON_X + (HELP_ICON_W - run) / 2;
+  for (uint8_t k = 0; k < BAR_CHIPS_MAX; k++) {
+    const bool real = (k < n);
+    const bool on = real && (k == barChipPlay);
+    const bool wrote = real && ((barWritten & (uint8_t)(1u << k)) != 0);
+    const bool rec = real && (k == barRec) && barBlinkOn;
+    const uint16_t edge = (on || rec) ? COL_ACCENT : (real ? COL_EDGE : COL_GRID);
+    tft.fillRoundRect(x, HELP_BAR_Y, HELP_BAR_SQ, HELP_BAR_SQ, HELP_BAR_R,
+                      (on || rec) ? COL_ACCENT : COL_BG);
+    tft.drawRoundRect(x, HELP_BAR_Y, HELP_BAR_SQ, HELP_BAR_SQ, HELP_BAR_R, edge);
+    if (wrote) {          // the lane's inner ring, so a written bar reads as one
+      tft.drawRoundRect(x + 2, HELP_BAR_Y + 2, HELP_BAR_SQ - 4, HELP_BAR_SQ - 4,
+                        1, (on || rec) ? COL_GRIDBG : COL_TEAL);
+    }
+    x += HELP_BAR_SQ + HELP_BAR_GAP;
+  }
+}
+
+// The pictograms, drawn on the icon column's first line (80 x 12 at
+// (GRID_X + 16, INFO_Y + 5)): same shapes and the same horizontal extents as the
+// 22 px versions, half the height, so the bars get the second line.
 static void drawHelpIcon(uint8_t icon) {
-  const int x0 = GRID_X + 16;          // 22
-  const int y0 = INFO_Y + 8;           // 207
-  const int cy = y0 + 10;
+  const int x0 = HELP_ICON_X;          // 22
+  const int y0 = HELP_ICON_Y;          // 202
+  const int cy = y0 + HELP_ICON_H / 2; // 208
   tft.startWrite();
   switch (icon) {
     case HICON_PULSE: {                // two held notes and the air between
-      const int top = y0 + 2, bot = y0 + 19;
-      tft.drawLine(x0, bot, x0 + 6, bot, COL_ACCENT);
-      tft.drawLine(x0 + 6, bot, x0 + 6, top, COL_ACCENT);
-      tft.drawLine(x0 + 6, top, x0 + 20, top, COL_ACCENT);
-      tft.drawLine(x0 + 20, top, x0 + 20, bot, COL_ACCENT);
-      tft.drawLine(x0 + 20, bot, x0 + 28, bot, COL_ACCENT);
-      tft.drawLine(x0 + 28, bot, x0 + 28, top, COL_ACCENT);
-      tft.drawLine(x0 + 28, top, x0 + 42, top, COL_ACCENT);
-      tft.drawLine(x0 + 42, top, x0 + 42, bot, COL_ACCENT);
-      tft.drawLine(x0 + 42, bot, x0 + 50, bot, COL_ACCENT);
-      tft.drawLine(x0 + 50, bot, x0 + 50, cy, COL_ACCENT);
-      tft.drawLine(x0 + 50, cy, x0 + 72, cy, COL_ACCENT);
+      const int top = y0 + 1, bot = y0 + HELP_ICON_H - 1;
+      tft.drawLine(x0, bot, x0 + 8, bot, COL_ACCENT);
+      tft.drawLine(x0 + 8, bot, x0 + 8, top, COL_ACCENT);
+      tft.drawLine(x0 + 8, top, x0 + 24, top, COL_ACCENT);
+      tft.drawLine(x0 + 24, top, x0 + 24, bot, COL_ACCENT);
+      tft.drawLine(x0 + 24, bot, x0 + 36, bot, COL_ACCENT);
+      tft.drawLine(x0 + 36, bot, x0 + 36, top, COL_ACCENT);
+      tft.drawLine(x0 + 36, top, x0 + 52, top, COL_ACCENT);
+      tft.drawLine(x0 + 52, top, x0 + 52, bot, COL_ACCENT);
+      tft.drawLine(x0 + 52, bot, x0 + 60, bot, COL_ACCENT);
+      tft.drawLine(x0 + 60, bot, x0 + 60, cy, COL_ACCENT);
+      tft.drawLine(x0 + 60, cy, x0 + 72, cy, COL_ACCENT);
       break;
     }
-    case HICON_STEP:                   // four chips, the third one lit
-      for (uint8_t k = 0; k < 4; k++) {
-        const int x = x0 + k * 18;
-        if (k == 2) tft.fillRoundRect(x, y0 + 3, 14, 14, 3, COL_ACCENT);
-        tft.drawRoundRect(x, y0 + 3, 14, 14, 3, k == 2 ? COL_ACCENT : COL_EDGE);
+    case HICON_STEP: {                 // the step grid itself, not four chips
+      // Four chips sat directly above four bar squares and read as the same
+      // thing twice, so the sequencer's pictogram is the pattern: eight steps
+      // over three rows, a handful of them lit like a drum machine's page.
+      for (uint8_t r = 0; r < 3; r++) {
+        for (uint8_t c = 0; c < 8; c++) {
+          const int x = x0 + c * 6;
+          const int y = y0 + 1 + r * 4;
+          const bool on = (r == 2 && (c == 0 || c == 3 || c == 6)) ||
+                          (r == 1 && (c == 2 || c == 5)) ||
+                          (r == 0 && (c == 4 || c == 7));
+          if (on) tft.fillRect(x, y, 3, 3, COL_ACCENT);
+          tft.drawRect(x, y, 3, 3, on ? COL_ACCENT : COL_EDGE);
+        }
       }
       break;
+    }
     case HICON_KNOB:                   // a ring with its pointer
-      tft.drawCircle(x0 + 34, cy, 10, COL_ACCENT);
-      tft.drawLine(x0 + 34, cy, x0 + 41, y0 + 3, COL_ACCENT);
+      tft.drawCircle(x0 + 34, cy, 5, COL_ACCENT);
+      tft.drawLine(x0 + 34, cy, x0 + 39, y0 + 1, COL_ACCENT);
       break;
     case HICON_KEY:                    // three white keys, two black
-      tft.drawRect(x0, y0 + 2, 42, 17, COL_ACCENT);
-      tft.drawFastVLine(x0 + 14, y0 + 2, 17, COL_ACCENT);
-      tft.drawFastVLine(x0 + 28, y0 + 2, 17, COL_ACCENT);
-      tft.fillRect(x0 + 10, y0 + 2, 7, 9, COL_ACCENT);
-      tft.fillRect(x0 + 24, y0 + 2, 7, 9, COL_ACCENT);
+      tft.drawRect(x0, y0 + 1, 36, 11, COL_ACCENT);
+      tft.drawFastVLine(x0 + 12, y0 + 1, 11, COL_ACCENT);
+      tft.drawFastVLine(x0 + 24, y0 + 1, 11, COL_ACCENT);
+      tft.fillRect(x0 + 9, y0 + 1, 6, 5, COL_ACCENT);
+      tft.fillRect(x0 + 21, y0 + 1, 6, 5, COL_ACCENT);
       break;
     case HICON_SPARK: {                // an eight-point spark
       tft.drawLine(x0 + 24, cy, x0 + 44, cy, COL_ACCENT);
-      tft.drawLine(x0 + 34, cy - 10, x0 + 34, cy + 10, COL_ACCENT);
-      tft.drawLine(x0 + 28, cy - 6, x0 + 40, cy + 6, COL_ACCENT);
-      tft.drawLine(x0 + 28, cy + 6, x0 + 40, cy - 6, COL_ACCENT);
+      tft.drawFastVLine(x0 + 34, y0, HELP_ICON_H, COL_ACCENT);
+      tft.drawLine(x0 + 28, cy - 4, x0 + 40, cy + 4, COL_ACCENT);
+      tft.drawLine(x0 + 28, cy + 4, x0 + 40, cy - 4, COL_ACCENT);
       break;
     }
     default: break;
@@ -915,6 +1002,7 @@ static void drawHelp() {
   tft.drawRoundRect(GRID_X, INFO_Y, GRID_W, INFO_H, GRID_R, COL_GRID);
 
   drawHelpIcon(h ? h->icon : HICON_NONE);
+  drawBarChips();          // second line of the icon column: the bars readout
   tft.drawFastVLine(GRID_X + 102, INFO_Y + 6, INFO_H - 12, COL_GRID);
 
   tft.setTextDatum(lgfx::textdatum_t::top_left);
@@ -1004,7 +1092,7 @@ static void drawCell(uint8_t i) {
   drawGridFrame();
 }
 
-// One bar cell: the CC number above, a 101 px track filled to the value, and
+// One bar cell: the CC number above, a 108 px track filled to the value, and
 // the number itself under the track (FLAVOR = BARS).
 static void drawBarCell(uint8_t i) {
   const int x = cellX(i);
@@ -1372,15 +1460,16 @@ static void drawDialOnly(uint8_t i) {
 //
 // The OLED's 5 + 4 slots are split 2 + 3 + 4 here so PREV / NEXT have a row to
 // themselves above the two control rows, and the mockup's column split does the
-// grouping: the first two rows are wide chips (150 px, 9 apart) because
+// grouping: the first two rows are wide chips (154 px, 9 apart) because
 // PREV / NEXT and the three menus read as one group, the last row is four
-// narrow ones (111 px, 8 apart) because the attributes are short words.  Rows
-// start at the cell captions' left edge (6) and fill the 468 px, so the strip
-// lines up with the card above it and never re-flows when a label changes.
+// narrow ones (114 px, 8 apart) because the attributes are short words.  Rows
+// start at the screen's left edge (0) and fill the 480 px, so the strip is
+// full bleed under the card and never re-flows when a label changes.
 //
 // An empty slot keeps its column standing as an outline instead of pulling the
-// row left, and the first row's third column has no slot at all - it gets the
-// same outline, which is what makes the top two rows read as one grid.
+// row left, and the first row's third column has no button at all: it carries
+// the keyboard legend, on the same outline, which is what makes the top two
+// rows read as one grid.
 //
 // One button can be ARMED: the chosen F radio, or the M button whose menu is
 // open.  It is filled with the accent and printed dark, so the band says what
@@ -1396,6 +1485,29 @@ static int legendX(uint8_t row, uint8_t col) {
 }
 static int legendW(uint8_t row) {
   return (row < 2) ? LEG_WIDE_W : LEG_NARROW_W;
+}
+
+// The top row's third column has no button, so it is the keyboard legend: a
+// dim caption over the one word that says what the key row is doing right now.
+// The key row is live on every page, so this cell follows the keyboard's own
+// state rather than the page's - the chord engine (KEYMODE2 and KEYMODE4), a
+// DRUM track's drum notes, or the KEYMODE3 picker's channel pads.
+static char keyLegendText[18] = "";
+
+static void drawKeyLegend() {
+  const int bx = legendX(0, 2);
+  const int w = legendW(0);
+  tft.fillRect(bx, LEGEND_Y, w, BTN_H, COL_BG);
+  tft.drawRoundRect(bx, LEGEND_Y, w, BTN_H, BTN_R, COL_EDGE);
+  if (!keyLegendText[0]) return;
+  tft.setTextDatum(lgfx::textdatum_t::middle_left);
+  useCaption();
+  tft.setTextColor(COL_CAPTION, COL_BG);
+  tft.drawString("KEYS", bx + 10, LEGEND_Y + BTN_H / 2);
+  useGrid();
+  tft.setTextColor(COL_TEXT, COL_BG);
+  tft.drawString(keyLegendText, bx + 46, LEGEND_Y + BTN_H / 2);
+  tft.setTextColor(COL_CAPTION, COL_BG);  // back to the default for later draws
 }
 
 static void drawLegendRow(uint8_t row, uint8_t first, uint8_t count) {
@@ -1423,7 +1535,7 @@ static void drawLegendRow(uint8_t row, uint8_t first, uint8_t count) {
 static void drawLegendBand() {
   tft.fillRect(0, LEGEND_Y, PANEL_W, PANEL_H - LEGEND_Y, COL_BG);
   drawLegendRow(0, 0, 2);
-  tft.drawRoundRect(legendX(0, 2), LEGEND_Y, legendW(0), BTN_H, BTN_R, COL_EDGE);
+  drawKeyLegend();         // third column: the keyboard legend draws its own box
   drawLegendRow(1, 2, 3);
   drawLegendRow(2, 5, 4);
 }
@@ -1557,6 +1669,43 @@ void scrStepLane(uint16_t used, uint8_t play) {
     laneDirty = true;
   }
   lanePlay = play;
+}
+
+// SC01 only: the bars readout on the help row's second line.  `bars` is how
+// many bars the thing under the hand really has (the panel's caller decides:
+// the note pattern of the edit or keyboard channel, or the selected CC lane's
+// own LEN), `play` the bar the playhead is in (0xFF when nothing is running),
+// `written` a bit per bar for the ones that already hold something, and `recBar`
+// the bar an armed live pass will record into (0xFF = no take armed).  All four
+// squares are always drawn - the ones past the count stay dim - and only a
+// change repaints the line; the help row draws it with the pictogram too.
+void scrBarChips(uint8_t bars, uint8_t play, uint8_t written, uint8_t recBar) {
+  if (bars > BAR_CHIPS_MAX) bars = BAR_CHIPS_MAX;
+  if (play >= bars) play = 0xFF;
+  if (recBar >= bars) recBar = 0xFF;
+  written = (bars >= BAR_CHIPS_MAX) ? written
+                                    : (uint8_t)(written & ((1u << bars) - 1u));
+  const bool blink = (recBar < BAR_CHIPS_MAX) ? barBlinkPhase() : false;
+  if (bars == barChips && play == barChipPlay && written == barWritten &&
+      recBar == barRec && blink == barBlinkOn)
+    return;
+  barChips = bars;
+  barChipPlay = play;
+  barWritten = written;
+  barRec = recBar;
+  barBlinkOn = blink;
+  drawBarChips();
+}
+
+// SC01 only: the keyboard legend in the top legend row's third column.  The
+// caller passes a whole word (NOTES / CHORDS / DRUMS / CHANNEL) and "" leaves
+// the column's plain box; nothing is abbreviated here, the caption comes first.
+void scrKeyLegend(const char* text) {
+  char buf[sizeof(keyLegendText)];
+  copyText(buf, sizeof(buf), text ? text : "");
+  if (strcmp(buf, keyLegendText) == 0) return;
+  memcpy(keyLegendText, buf, sizeof(buf));
+  drawKeyLegend();
 }
 
 void scrCellLabel(uint8_t i, const char* text) {
@@ -1735,6 +1884,16 @@ void scrLegendSel(uint8_t i, bool on) {
 // crawl, so the frame goes out in one pass again and the dispatch in between is
 // what keeps the beat on time (one region of latency, not one frame).
 void scrUpdate() {
+  // An armed live pass has nothing else to show until it lands, so the bar it
+  // will record into pulses: the one square on the panel that repaints on a
+  // clock rather than on an event.
+  if (barRec < BAR_CHIPS_MAX) {
+    const bool on = barBlinkPhase();
+    if (on != barBlinkOn) {
+      barBlinkOn = on;
+      drawBarChips();
+    }
+  }
   // The lane goes first: its playhead is the one thing that moves without an
   // event of its own, and a full lane is sixteen chips.
   if (laneDirty) {

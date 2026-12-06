@@ -52,7 +52,7 @@ void scrHeaderNote(const char* text);
 // - the family is named in the header - but the panel keeps it, because the
 // help row falls back on it when the header carries a page name instead.
 void scrModeRow(uint8_t active);
-// SC01 only: the step lane under the header, one numbered square per pad of the
+// SC01 only: the step lane under the knob card, one numbered square per pad of the
 // edit window, each square carrying its own pad number (1..16).  Every mode
 // marks the same three channels at once: the encoder bank's channel is outlined
 // in cyan, the sequence's edit channel is lit, the keyboard's channel is
@@ -62,6 +62,26 @@ void scrModeRow(uint8_t active);
 // inside the panel, so an encoder or keyboard channel move repaints the lane
 // too.  No-op on the 128x64 strip: there the pads themselves are the picture.
 void scrStepLane(uint16_t used, uint8_t play);
+
+// SC01 only: the help row's second line - the bars readout under the page's
+// pictogram.  Four rounded squares, one per bar, drawn like the lane's chips:
+// the `bars` the thing under the hand actually has are outlined bright and the
+// rest stay dim, so the row is always four wide (SEQMODE: the edit track's note
+// pattern; every KEYMODE variant: the keyboard channel's own sequence; the lane
+// page: the selected CC lane's own LEN, which is independent of the pattern),
+// `play` is the played bar (0xFF = none, stopped), filled in, `written` has a bit
+// per bar that already holds something (it gets the lane's inner ring), and
+// `recBar` is the bar an armed live take will record into (0xFF = none) - that
+// one blinks.  A page with no bar count passes 0 and leaves the line empty.
+// No-op on the 128x64 strip.
+void scrBarChips(uint8_t bars, uint8_t play, uint8_t written, uint8_t recBar);
+
+// SC01 only: the top legend row's third column - the cell with no button - is
+// the keyboard legend: a dim "KEYS" caption over what the key row is doing
+// ("NOTES", "CHORDS" for the shared chord engine, "DRUMS" on a DRUM track,
+// "CHANNEL" while the KEYMODE3 picker is up).  "" leaves the column's plain
+// box.  No-op on the 128x64 strip: a fifth column would not fit.
+void scrKeyLegend(const char* text);
 
 // Every cell's text is centred in its cell (label over value), on both
 // panels: a two-digit and a four-letter caption sit on the same axis

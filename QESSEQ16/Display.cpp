@@ -302,8 +302,89 @@ static void panelLaneFromPattern() {
 // no step counter to feed any more: the lane's playhead and the pads already
 // say which step is running, so the header's right side is left to the
 // persistent note.
+// The bars readout on the help row's second line: how many bars the thing under
+// the hand spans, which one the playhead is in, which ones already hold
+// something, and which one an armed take will record into.  SEQMODE counts the
+// edit track's NOTE pattern; every KEYMODE variant counts the keyboard channel's
+// own sequence (the key row writes sequence N, so KEYMODE has bars too); the
+// lane page counts the selected CC lane, whose LEN is its own - a 4-step lane
+// repeats four times inside a 16-step pattern, so the two lengths are
+// deliberately never mixed.  Only the FILL depends on the transport: stopped,
+// the squares stay (the pattern still has that many bars) and none is lit.
+#define PANEL_BAR_STEPS 16
+
+// bit per bar: the bars of a note pattern that already hold a chord
+static uint8_t panelBarsWritten(uint8_t ch, int L, uint8_t bars) {
+  uint8_t mask = 0;
+  for (uint8_t b = 0; b < bars; b++) {
+    const int lo = (int)b * PANEL_BAR_STEPS;
+    const int hi = lo + PANEL_BAR_STEPS;
+    for (int i = lo; i < hi && i < L; i++) {
+      uint8_t n = 0;
+      stepChordAtCh(ch, (uint8_t)i, &n);
+      if (n) { mask |= (uint8_t)(1u << b); break; }
+    }
+  }
+  return mask;
+}
+
+// The bar an armed live take lands in: a running take marks the bar the playhead
+// is in, an armed one the next bar it reaches (wrapping onto the pattern's
+// head), and a stopped or silent transport starts at the head.
+static uint8_t panelRecBar(uint8_t bars) {
+  const uint8_t st = seqRecState();          // 0 off, 1 armed, 2 recording
+  if (!st || !bars) return 0xFF;
+  const uint8_t bar = seqPlayBar();
+  if (bar == 0xFF) return 0;
+  if (st >= 2) return (bar < bars) ? bar : 0xFF;
+  const uint8_t next = (uint8_t)(bar + 1u);
+  return (next < bars) ? next : 0;
+}
+
+static void panelBarChips() {
+  uint8_t bars = 0;
+  uint8_t play = 0xFF;
+  uint8_t written = 0;
+  if (modeBase == MODE_SEQ || modeBase == MODE_KEY) {
+    // SEQMODE: the edit track.  KEYMODE: the keyboard's own sequence, since the
+    // key row feeds sequence N - the pads' pattern, not the edit focus's
+    const uint8_t ch = (modeBase == MODE_KEY) ? keyChannel() : seqEditChannel();
+    const int L = (int)seqPatLenOf((uint8_t)(ch - 1));
+    if (L > 0) {
+      bars = (uint8_t)((L + PANEL_BAR_STEPS - 1) / PANEL_BAR_STEPS);
+      written = panelBarsWritten(ch, L, bars);
+    }
+    if (seqIsRunning())
+      play = (uint8_t)(seqHeadStep((uint8_t)(ch - 1)) / PANEL_BAR_STEPS);
+  } else if (modeBase == MODE_ENC) {
+    const uint8_t ch = encChannel();
+    const uint8_t lane = motPageLane();
+    const uint8_t L = motLaneLen(ch, lane);
+    bars = (uint8_t)((L + PANEL_BAR_STEPS - 1) / PANEL_BAR_STEPS);
+    written = motLaneWritten(ch, lane);
+    if (seqIsRunning())
+      play = (uint8_t)(motLanePhase(ch, lane) / PANEL_BAR_STEPS);
+  }
+  scrBarChips(bars, play, written, panelRecBar(bars));
+}
+
+// The keyboard legend (the legend's button-less third cell): the key pads are
+// live on every page, so this follows the keyboard's own state, not the page's.
+// A DRUM track's pads are drum notes, the KEYMODE3 picker's pads pick the
+// channel, and the chord engine is shared by KEYMODE2 and KEYMODE4 - so the one
+// cell that has no button finally says what the pads are doing.  It only
+// repaints when the word changes.
+static void panelKeyLegend() {
+  if (keyDrumTrack()) scrKeyLegend("DRUMS");
+  else if (modeBase == MODE_KEY && modeVariant == 3) scrKeyLegend("CHANNEL");
+  else if (keyChordMode()) scrKeyLegend("CHORDS");
+  else scrKeyLegend("NOTES");
+}
+
 static void panelChrome() {
   scrStepLane(laneUsed, seqStepPlayPad());
+  panelBarChips();
+  panelKeyLegend();
 }
 
 void refreshMainScreen() {
