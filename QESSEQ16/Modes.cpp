@@ -48,6 +48,8 @@ static const int8_t kbPitchIdx[17] = {
 
 #define PULSE_PERIOD_MS 1000  // variant 2: breathing pulse
 #define BLINK_MS        250   // variant 4: on/off half-period
+#define BLINK_FLASH_MS  60    // one step's playback/attribute flash length
+#define BLINK_SHOW_MS   30    // blink repaint budget (one paint per 30 ms)
 
 // last non-momentary variant per family (index = ModeBase), default 1
 static uint8_t familyMem[4] = { 0, 1, 1, 1 };
@@ -109,6 +111,45 @@ static bool kbBlinkOn = false;
 // same driver for the F-row: while the playhead reads an attributed step
 // of the MONO edit channel, the F1-F4 LEDs flash dim green
 static bool fBlinkOn = false;
+
+// ENC step-pad traffic: bit n = that pad's channel (plain ENCMODE picker and
+// the hold-M2 channel mute) or drum voice (hold M1) is sounding on the step
+// the playhead just entered.  Read by modeLedHook while one of those screens
+// is up, so choosing a channel or muting one shows which channels are alive
+static uint16_t encTraffic = 0;
+static bool encTrafficPad(uint8_t i) { return (encTraffic >> i) & 1u; }
+
+// the pixels a flash may repaint: the 12 keyboard keys and the four F pads,
+// plus the 16 step pads when the ENC traffic screen owns them.  A flash is a
+// small targeted show, never a full-board refresh
+static uint64_t blinkPadMask(bool stepPads) {
+  uint64_t m = 0;
+  for (uint8_t i = 0; i < KEYBOARD_NUM_G; i++)
+    m |= (uint64_t)1 << groupKeyboard[i];
+  for (uint8_t i = 5; i <= 8; i++)
+    m |= (uint64_t)1 << groupControls[i];
+  if (stepPads)
+    for (uint8_t i = 0; i < STEPS_NUM_G; i++)
+      m |= (uint64_t)1 << groupSteps[i];
+  return m;
+}
+
+// one shared flash painter, budgeted: a step edge wants a green frame and
+// 60 ms later the normal one, and a fast pattern asks for both on every step.
+// At most one paint per BLINK_SHOW_MS keeps the strip work at the rate the
+// page pulses already run at - four full refreshAllLeds() per step starved
+// usbMIDI.read(), and clockMe() only runs from it, so the clock lagged
+static bool     blinkPending = false;
+static uint32_t blinkShownAt = 0;
+static void blinkRequest() { blinkPending = true; }
+static void blinkPoll(uint64_t mask) {
+  if (!blinkPending) return;
+  uint32_t now = millis();
+  if (blinkShownAt != 0 && (uint32_t)(now - blinkShownAt) < BLINK_SHOW_MS) return;
+  blinkPending = false;
+  blinkShownAt = now;
+  refreshLedsMasked(mask);
+}
 
 // is the playhead sounding this exact note on the keyboard channel?
 // (drums match note for note - the pitch-class form below would light a
@@ -248,6 +289,7 @@ static CRGB modeLedHook(uint8_t pad, bool isTouched, CRGB defaultColor) {
     // orange-red = playing, bright orange-red = muted (wins over the
     // variant-3 channel selector while the overlay is up)
     if (encMuteActive()) {
+      if (encTrafficPad((uint8_t)led)) return CRGB::Green;   // channel traffic
       CRGB c = CRGB::OrangeRed;
       if (!seqIsMuted((uint8_t)led)) c.nscale8(32);
       return c;
@@ -255,6 +297,7 @@ static CRGB modeLedHook(uint8_t pad, bool isTouched, CRGB defaultColor) {
     // ENCMODE drum-voice mute (hold M1): pad N = drum note 36+N, dim
     // orange-red = voice playing, bright = muted (all drum channels)
     if (drumVoiceMuteActive()) {
+      if (encTrafficPad((uint8_t)led)) return CRGB::Green;   // voice traffic
       CRGB c = CRGB::OrangeRed;
       if (!drumVoiceMuted((uint8_t)(36 + led))) c.nscale8(32);
       return c;
@@ -299,6 +342,11 @@ static CRGB modeLedHook(uint8_t pad, bool isTouched, CRGB defaultColor) {
     // SEQ3 only until an encoder moves: the pads then show the sequencer.
     // plain ENCMODE keeps it up for the whole variant (locked picker)
     if (chSelOverlay()) {
+      // plain ENCMODE (the locked picker) also shows the channel traffic: a
+      // pad flashes green while its channel plays, then falls back to the
+      // yellow idle / selected colour.  KEYMODE3 and SEQMODE3 stay plain
+      if (modeBase == MODE_ENC && modeVariant == 1 && encTrafficPad((uint8_t)led))
+        return CRGB::Green;
       uint8_t sel = (modeBase == MODE_KEY) ? keyChannel() :
                      (modeBase == MODE_SEQ) ? seqEditChannel() : encChannel();
       if (led == (int8_t)(sel - 1)) return CRGB::Yellow;
@@ -934,39 +982,112 @@ void pollModeLeds() {
     }
   }
 
-  // playback blink driver: flash the keys the playhead sounds on the
-  // keyboard channel (edge on/off repaints immediately - a finished chord
-  // never keeps its green; the phase flip drives the flashing)
-  static bool kbActive = false;
-  static unsigned long kbFlip = 0;
+  // playback + attribute flash, one shared paint: the keyboard row flashes on
+  // every step the keyboard channel sounds and the F row on every attributed
+  // step the edit channel reads.  Both are step-edge triggered, so they are
+  // computed together and painted once (a green frame, then the normal one
+  // 60 ms later) instead of four full-board refreshes per step - that was
+  // loop time the USB-MIDI pump (and with it the clock) could not spare
+  static bool kbSounding = false;
+  static uint8_t kbHead = 0xFF;
+  static bool fOn = false;
+  static uint8_t fHead = 0xFF;
+  static uint32_t kbOff = 0, fOff = 0;
+  bool flashChanged = false;
+
   bool kbNow = (seqSoundingCount(keyChannel()) > 0);
-  if (kbNow != kbActive) {
-    kbActive = kbNow;
-    if (!kbActive) kbBlinkOn = false;
-    refreshAllLeds();
+  uint8_t kbStep = seqHeadStep((uint8_t)(keyChannel() - 1));
+  if (!kbNow) {
+    if (kbSounding) {                 // finished: no green may linger
+      kbSounding = false;
+      kbBlinkOn = false;
+      flashChanged = true;
+    }
+    kbHead = kbStep;                  // next run starts on a fresh edge
+  } else if (!kbSounding || kbStep != kbHead) {
+    kbSounding = true;
+    kbHead = kbStep;
+    kbBlinkOn = true;
+    kbOff = millis() + BLINK_FLASH_MS;
+    flashChanged = true;
   }
-  if (kbActive && (long)(millis() - kbFlip) >= 0) {
-    kbFlip = millis() + BLINK_MS;
-    kbBlinkOn = !kbBlinkOn;
-    refreshAllLeds();
+  if (kbBlinkOn && (long)(millis() - kbOff) >= 0) {
+    kbBlinkOn = false;
+    flashChanged = true;
   }
 
-  // F-row attribute blink driver (same cadence as the keyboard blink):
-  // mask comes from the playhead, edge on/off repaints immediately so a
-  // finished attributed step never keeps its green
-  static bool fActive = false;
-  static unsigned long fFlip = 0;
   bool fNow = (seqFMask() != 0);
-  if (fNow != fActive) {
-    fActive = fNow;
-    if (!fActive) fBlinkOn = false;
-    refreshAllLeds();
+  uint8_t fStep = seqHeadStep((uint8_t)(seqEditChannel() - 1));
+  if (!fNow) {
+    if (fOn) {                        // step without attributes: green off
+      fOn = false;
+      fBlinkOn = false;
+      flashChanged = true;
+    }
+    fHead = fStep;
+  } else if (!fOn || fStep != fHead) {
+    fOn = true;
+    fHead = fStep;
+    fBlinkOn = true;
+    fOff = millis() + BLINK_FLASH_MS;
+    flashChanged = true;
   }
-  if (fActive && (long)(millis() - fFlip) >= 0) {
-    fFlip = millis() + BLINK_MS;
-    fBlinkOn = !fBlinkOn;
-    refreshAllLeds();
+  if (fBlinkOn && (long)(millis() - fOff) >= 0) {
+    fBlinkOn = false;
+    flashChanged = true;
   }
+
+  // ENC step pads = channels (plain ENCMODE picker, hold M2) or the 16 drum
+  // voices (hold M1): each flashes green on a step edge while its channel /
+  // voice sounds, so picking a channel or muting one shows the traffic.  The
+  // Ableton overlay owns the row (its clip states come from the script) and
+  // KEYMODE3 / SEQMODE3 pickers keep their plain yellow
+  static uint8_t trHead[16] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+                                0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+  static uint32_t trOff = 0;
+  static bool trVoice = false;      // the traffic bits are drum voices, not
+                                    // channels (M1 overlay)
+  bool wantVoice = drumVoiceMuteActive();
+  bool trafficScreen = (encMuteActive() || wantVoice ||
+                        (modeBase == MODE_ENC && modeVariant == 1 && !abltOn()));
+  if (trafficScreen && wantVoice != trVoice) {  // pads changed meaning: the
+    trVoice = wantVoice;                       // old flash bits are wrong
+    encTraffic = 0;
+    flashChanged = true;
+  }
+  bool tick = false;
+  for (uint8_t c = 0; c < 16; c++) {
+    uint8_t h = seqHeadStep(c);
+    if (h != trHead[c]) { trHead[c] = h; tick = true; }
+  }
+  if (tick && trafficScreen) {
+    uint16_t hits = 0;
+    if (wantVoice) {
+      for (uint8_t c = 0; c < 16; c++) {
+        if (seqTrackOf(c) != SEQ_TRACK_DRUM) continue;
+        uint8_t n = seqSoundingCount((uint8_t)(c + 1));
+        for (uint8_t i = 0; i < n; i++) {
+          uint8_t note = seqSoundingNote((uint8_t)(c + 1), i);
+          if (note >= 36 && note < 52) hits |= (uint16_t)(1u << (note - 36));
+        }
+      }
+    } else {
+      for (uint8_t c = 0; c < 16; c++)
+        if (seqSoundingCount((uint8_t)(c + 1)) > 0) hits |= (uint16_t)(1u << c);
+    }
+    if (hits) { encTraffic = hits; trOff = millis() + BLINK_FLASH_MS; flashChanged = true; }
+  }
+  if (encTraffic && (long)(millis() - trOff) >= 0) {
+    encTraffic = 0;
+    flashChanged = true;
+  }
+  if (!trafficScreen && encTraffic) {   // left the picker: back to its colours
+    encTraffic = 0;
+    flashChanged = true;
+  }
+
+  if (flashChanged) blinkRequest();
+  blinkPoll(blinkPadMask(trafficScreen));
 
   // live-record edge: repaint the REC LED on every state change and show
   // the one-shot message when a record pass finished by itself

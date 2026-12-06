@@ -172,6 +172,22 @@ void refreshAllLeds() {
   if (changed) ledsShow();
 }
 
+// repaint only the listed LED pixels (bit n = strip pixel n), one show.
+// Same per-pad rule as refreshAllLeds(), but the pads the mask does not name
+// are skipped before their hook runs - the blink rows paint at step rate and
+// walking all 42 hooks there cost the loop time the USB-MIDI pump needs
+void refreshLedsMasked(uint64_t mask) {
+  bool changed = false;
+  for (uint8_t p = 0; p < 48; p++) {
+    int8_t led = ledForPad[p];
+    if (led < 0 || !(mask & ((uint64_t)1 << led))) continue;
+    CRGB c = padTouched[p] ? CRGB::White : CRGB::Black;
+    if (ledColorHook) c = ledColorHook(p, padTouched[p], c);
+    if (leds[led] != c) { leds[led] = c; changed = true; }
+  }
+  if (changed) ledsShow();
+}
+
 void initButtons() {
 #ifdef use_SC01Plus
   FastLED.addLeds<NEOPIXEL, DATA_PIN>(leds, NUM_LEDS);

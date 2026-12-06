@@ -239,6 +239,42 @@ is queued in *Active*.
 
 ## ✅ Done (ticked items; prune occasionally)
 
+- [x] **ENCMODE1 channel traffic + the blink's clock cost** (user requests: *"the played
+  step blinking should also happen in ENCMODE1 when selecting channel or when holding M1
+  or M2 (the blinking should show the channel traffic)"*, then *"the previous new blinking
+  is very nice but it seems it introduced a random midi clock lag"*). Two changes.
+  (1) **Traffic**: the ENC step pads flash green for a step while their channel sounds —
+  in the plain-ENCMODE locked picker and in the hold-M2 channel mute (per channel; a muted
+  channel is silent and stops flashing), and per drum voice while M1 is held (scan of the
+  sounding notes of every `SEQ_TRACK_DRUM` channel). KEYMODE3 / SEQMODE3 pickers and the
+  Ableton clip overlay untouched. (2) **Cost**: the step flashes used to call
+  `refreshAllLeds()` up to four times per step (keyboard on/off, F row on/off) — ~32 full
+  repaints/s at speed 1 and more with `SPEED`, which starved the USB-MIDI pump `clockMe()`
+  depends on and showed as clock lag. New **`refreshLedsMasked()`** (Buttons) repaints only
+  the listed LED pixels with one `ledsShow()`, and a single shared painter
+  (`blinkRequest`/`blinkPoll`, `BLINK_SHOW_MS` = 30 ms budget, the page-pulse rate) now
+  covers the keyboard flash, the F-row flash and the traffic; the flash itself is still
+  60 ms on the step edge and clears at once on the off edge. A screen-kind guard clears
+  the traffic bits when the pads change meaning (channels ↔ drum voices). `Buttons.h/cpp`,
+  `Modes.cpp`, `docs/modes/encmode.md`, `docs/reference/leds.md`, `CHANGELOG.md`; SC01
+  compile exit 0 (778 863 B flash / 59 %, RAM 235 796 B / 71 %); **not flashed or heard**
+  (no board attached) — check the 1 Hz `seqDiagNote` line stays under 3 ms while playing.
+  2026-12-06
+
+- [x] **Blink cadence: keyboard and F1–F4 flash once per step** (user report: *"the
+  blinking is too long : if i set active step for all 16 steps read at speed 1, the keyboard
+  only blinks 4 times (i found out it is the same behavior/bug when setting tie/slide/
+  accents/probability : F1-4 buttons are not blinking fast enough to show the actual
+  recorded attributes)"*). Both drivers in `Modes.cpp pollModeLeds()` ran a **250 ms**
+  on/off square wave (`BLINK_MS`), unrelated to the step clock, so a 16-step bar at speed 1
+  (16 steps ≈ 2 s) fitted four flashes. They now flash for `BLINK_FLASH_MS` (60 ms) on
+  every step edge — `seqHeadStep()` of the keyboard / edit channel — while notes sound /
+  the step carries attributes, so the count follows the pattern at any tempo; the edge off
+  still clears the green immediately. `Modes.cpp`, `docs/reference/leds.md`,
+  `docs/modes/keymode.md`, `docs/modes/seqmode.md`, `CHANGELOG.md`; SC01 compile exit 0
+  (776 383 B flash / 59 %, RAM 235 764 B / 71 %); **not viewed on the panel** (no board
+  attached). 2026-12-06
+
 - [x] **DRUM: step pads edit the selected voice in KEYMODE too** (user report: *"i cannot
   edit properly the step sequencer of a drum track in KEYMODE : i select a voice input
   notes, change voice when i press a step that was written in another voice, the pressed

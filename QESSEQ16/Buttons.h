@@ -74,6 +74,12 @@ void setLedColorHook(LedColorHook hook);
 
 void initButtons();
 void refreshAllLeds();   // repaint every pad via hook; shows only on change
+// repaint only the listed LED pixels (bit n = strip pixel n), one show.  The
+// playback / attribute / channel-traffic flashes use this: refreshAllLeds()
+// walks all 42 pad hooks and is too much loop time per sequencer step (the
+// USB MIDI pump and the clock phase-lock share this loop)
+void refreshLedsMasked(uint64_t mask);
+
 void handleTouches(uint8_t chip, uint16_t currtouched, uint16_t &lasttouched);
 void btnUpdate();
 bool popEvent(uint8_t &pad, uint8_t &ev);

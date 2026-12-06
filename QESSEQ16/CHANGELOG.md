@@ -6,6 +6,41 @@ de-facto version marker is the size of the saved-settings block (see
 
 ## Unreleased
 
+### ENCMODE1 shows channel traffic, and the blink no longer costs the clock
+
+- **Plain ENCMODE's step pads double as a traffic meter.** The 16 channel pads (dim
+  yellow / selected bright yellow) now flash **green** for a step whenever their channel
+  sounds, and the same flash runs in the two mute overlays — per channel while `M2` is
+  held (a muted channel is silent, so its pad simply stops flashing) and per drum voice
+  while `M1` is held (only the voices the drum tracks are sounding). KEYMODE3 and
+  SEQMODE3 pickers keep their plain yellow and the Ableton clip overlay keeps its states.
+- **The flash is one small targeted repaint instead of four full-board refreshes per
+  step.** The step-edge blinks called `refreshAllLeds()` for the keyboard on and off and
+  again for the F row, which at speed 1 meant ~32 full repaints a second and more as
+  `SPEED` rose. `loop()` is the only place `usbMIDI.read()` runs and `clockMe()` only runs
+  from it, so that loop time surfaced as random MIDI-clock lag. A new
+  `refreshLedsMasked()` paints only the pads that carry a flash (the keyboard, the F row,
+  and the ENC pads on the traffic screens) and one shared painter budgets it to a single
+  paint per 30 ms — the rate the page pulses already run at. The blink itself is unchanged:
+  60 ms per step, cleared at once when the chord or step ends.
+- `Buttons.h/cpp` (`refreshLedsMasked`), `Modes.cpp` (one flash driver + the traffic mask),
+  `docs/modes/encmode.md`, `docs/reference/leds.md`; compiled for the SC01 target
+  (`FLASH: code:778863`, 59 %, RAM 235796 / 71 %) — **not yet flashed or heard** (no board
+  attached here). On the board, watch the 1 Hz `seqDiagNote` line while a busy pattern
+  plays: the touch/inputs+LED section must stay under 3 ms.
+
+### Playback and attribute blinks follow the step, not a 250 ms timer
+
+- **A bar of active steps blinks once per step.** The keyboard's playback flash and the
+  F1–F4 attribute flash ran on a 250 ms on/off wave, so a 16-step bar at speed 1 only
+  fitted four flashes — a full row of steps read as a slow pulse, and a tied / glided /
+  accented / probability step could pass without F1–F4 ever lighting for it. Both now
+  flash green for 60 ms on every step the playhead advances, so the number of flashes is
+  the number of steps at any tempo and the F row shows each attributed step as it plays.
+  A finished chord or step still clears the green at once.
+- Compiled for the SC01 target (`FLASH: code:776383`, 59 %, RAM 235764 / 71 %); the LEDs
+  were **not viewed** (no board attached here).
+
 ### DRUM: step pads edit the selected voice in KEYMODE too
 
 - **A step press no longer erases the voice already on it.** On a DRUM edit track the step
