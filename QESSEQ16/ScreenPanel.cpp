@@ -816,7 +816,8 @@ static void drawLanePlay() {
 // same way the caption table above is: the 128x64 strip has no room for them.
 // ---------------------------------------------------------------------------
 enum HelpIcon : uint8_t { HICON_NONE = 0, HICON_PULSE, HICON_STEP, HICON_KNOB,
-                          HICON_KEY, HICON_SPARK };
+                          HICON_KEY, HICON_SPARK, HICON_CHORD, HICON_WRENCH,
+                          HICON_DECK };
 struct HelpLine { const char* match; const char* line; uint8_t icon; };
 static const HelpLine kHelp[] = {
   // pages that own the header's left slot
@@ -838,9 +839,19 @@ static const HelpLine kHelp[] = {
   { "ERASE",     "Hold to clear this track",         HICON_NONE },
   // ...and the one family variant with a page editing gesture of its own
   // (before its family, which is a prefix of this label)
+  // ...and the pages whose family pictogram said the wrong thing, keyed on the
+  // header they actually carry: the KEYMODE4 progression is not a keyboard
+  // being played, it is two chords and the step between them; the ENCMODE3 lane
+  // page (whose header is "MOTION Ch n Lane c", never "ENCODER 3") is not a
+  // knob being turned but the lane's settings, so it gets the wrench; and
+  // SEQMODE4's tempo row is the jog bend, not a step grid.
+  { "MOTION",    "Lane length, speed and destination", HICON_WRENCH },
+  { "EDIT",      "Genre, mood, tool and step type",    HICON_CHORD },
   { "ENCODER 4", "Hold F1-F4 to flavor each CC page", HICON_KNOB },
   { "ENCODER",   "Knobs send CCs, F picks the bank", HICON_KNOB },
+  { "SEQUENCER 4", "Tempo, nudge and the jog bend",  HICON_DECK },
   { "SEQUENCER", "Steps, page and track config",     HICON_STEP },
+  { "KEYBOARD 4", "Play, chord or genre page",       HICON_CHORD },
   { "KEYBOARD",  "Play, chord or genre page",        HICON_KEY },
 };
 
@@ -964,6 +975,46 @@ static void drawHelpIcon(uint8_t icon) {
       tft.drawFastVLine(x0 + 34, y0, HELP_ICON_H, COL_ACCENT);
       tft.drawLine(x0 + 28, cy - 4, x0 + 40, cy + 4, COL_ACCENT);
       tft.drawLine(x0 + 28, cy + 4, x0 + 40, cy - 4, COL_ACCENT);
+      break;
+    }
+    case HICON_CHORD: {                // a chord, the step, the next chord
+      // The progression pictogram: two three-note chords with an arrow between
+      // them, the notes staggered two pixels each like a strummed voicing so a
+      // block reads as a chord and not as three ruled lines.
+      for (uint8_t k = 0; k < 2; k++) {
+        const int x = x0 + 14 + k * 32;
+        for (uint8_t r = 0; r < 3; r++)
+          tft.fillRect(x + r * 2, y0 + 1 + r * 4, 16, 3, COL_ACCENT);
+      }
+      tft.drawLine(x0 + 34, cy, x0 + 42, cy, COL_ACCENT);
+      tft.drawLine(x0 + 42, cy, x0 + 38, cy - 3, COL_ACCENT);
+      tft.drawLine(x0 + 42, cy, x0 + 38, cy + 3, COL_ACCENT);
+      break;
+    }
+    case HICON_WRENCH: {               // a spanner: open jaw, angled handle
+      // The lane page's settings mark: a jaw whose mouth opens to the
+      // top-right and a two-pixel handle running down to the bottom-left, so
+      // it reads as a tool and never as another ring round a knob.
+      const int hx = x0 + 30, hy = y0 + 1;
+      tft.drawFastVLine(hx, hy, 6, COL_ACCENT);           // the jaw's spine
+      tft.drawFastHLine(hx, hy, 3, COL_ACCENT);           // its top lip
+      tft.drawFastHLine(hx, hy + 5, 7, COL_ACCENT);       // its floor
+      tft.drawFastVLine(hx + 6, hy + 3, 3, COL_ACCENT);   // the outer lip
+      tft.drawLine(hx, hy + 5, x0 + 20, y0 + 11, COL_ACCENT);
+      tft.drawLine(hx - 1, hy + 5, x0 + 19, y0 + 11, COL_ACCENT);
+      break;
+    }
+    case HICON_DECK: {                 // a platter beside a two-fader strip
+      // SEQMODE4 is the tempo page - the jog bend, its faders - so its mark is
+      // a record and a mixer strip, not the sequencer's step grid.
+      const int px = x0 + 10;
+      tft.drawCircle(px, cy, 4, COL_ACCENT);
+      tft.drawPixel(px, cy, COL_ACCENT);
+      for (uint8_t k = 0; k < 2; k++) {
+        const int fx = x0 + 30 + k * 12;
+        tft.drawFastVLine(fx, y0 + 1, 11, COL_ACCENT);
+        tft.fillRect(fx - 3, y0 + (k ? 2 : 7), 7, 3, COL_ACCENT);
+      }
       break;
     }
     default: break;

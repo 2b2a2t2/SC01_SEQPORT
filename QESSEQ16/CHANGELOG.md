@@ -6,6 +6,26 @@ de-facto version marker is the size of the saved-settings block (see
 
 ## Unreleased
 
+### Three pages get a pictogram that says what they are
+
+- **KEYMODE4 draws the chord progression** (`HICON_CHORD`): two three-note chords with an arrow
+  between them, each triad staggered two pixels a note like a strummed voicing, instead of the
+  keyboard the KEYBOARD family lent it — the page is the progression, not the keys.
+- **ENCMODE3 draws a wrench** (`HICON_WRENCH`): a jaw whose mouth opens to the top-right with a
+  two-pixel handle running down to the bottom-left, so the lane page reads as settings rather than
+  as one more knob.
+- **SEQMODE4 draws a platter and a mixer strip** (`HICON_DECK`): a 9 px record with its hub pixel
+  beside two fader rails with their knobs at different heights, because that variant is the tempo
+  row — `NUDGE` (the CDJ-style jog bend), `BPM` and the tempo's decimals — and not another step
+  grid. All three go in the help row's 80 px icon column, 12 px tall, above the bars readout.
+- **They are keyed on the header the page really carries**, which is neither family name: ENCMODE3
+  reads `MOTION Ch n Lane c` and KEYMODE4's default page reads `EDIT` (the M1 edit row), so the
+  rows match `MOTION` and `EDIT`, with `KEYBOARD 4` kept for the page with the menu closed;
+  SEQMODE4 keeps its `SEQUENCER 4` label, so that row matches the whole variant. The lane page's
+  line also drops the CC-send wording it inherited, which was untrue there: it reads `Lane length,
+  speed and destination`, the edit row `Genre, mood, tool and step type`, and the tempo row `Tempo,
+  nudge and the jog bend`.
+
 ### The panel goes full bleed
 
 - **The 6 px gutters are gone.** The knob card, the info stripe and the legend now run from x = 0 to

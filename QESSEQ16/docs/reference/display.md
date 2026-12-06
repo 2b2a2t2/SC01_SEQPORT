@@ -54,7 +54,11 @@ than on a second grey card. The legend's chips follow it: an unarmed chip is bla
 `#4A4A4A` outline, so the grey `#1C1C1C` is left only to the level-bar tracks.
 
 The help row's icon column is two lines in an 80 px slot: the page's pictogram 12 px tall on the
-first, the bars readout on the second (`scrBarChips()`: four rounded 11 px squares 6 apart, radius
+first (a page that needs its own mark gets one: **two three-note chords and the arrow between
+ them** for the KEYMODE4 progression on the `EDIT` row and on `KEYBOARD 4` (`HICON_CHORD`), a
+**wrench** for the ENCMODE3 lane page, whose header reads `MOTION Ch n Lane c` (`HICON_WRENCH`),
+and a **platter beside a two-fader strip** for the SEQMODE4 tempo row, whose header reads
+`SEQUENCER 4` (`HICON_DECK`)), the bars readout on the second (`scrBarChips()`: four rounded 11 px squares 6 apart, radius
 2 — the lane chips' rounding, scaled down). The readout is always **four** squares, drawn like a
 lane chip: the bars the thing under the hand really has are outlined bright and the rest stay dim
 (`#292929`), so a 16-step note pattern reads as one real square beside three dim ones and a 64-step

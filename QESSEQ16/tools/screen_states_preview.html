@@ -338,7 +338,7 @@ function lfoSyncedWave(u, rate, shape, sync) {
 /* =========================================================================
  * kHelp[] — the help row's table, matched the firmware's way (strstr).
  * ========================================================================= */
-const HICON = { NONE: 0, PULSE: 1, STEP: 2, KNOB: 3, KEY: 4, SPARK: 5 };
+const HICON = { NONE: 0, PULSE: 1, STEP: 2, KNOB: 3, KEY: 4, SPARK: 5, CHORD: 6, WRENCH: 7, DECK: 8 };
 const K_HELP = [
   ["DRUM PATTERN", "Kit and pattern of the drum track", HICON.STEP],
   ["CHANNEL SELECT", "Pick the MIDI channel to edit", HICON.KEY],
@@ -356,8 +356,13 @@ const K_HELP = [
   ["CC CONFIG", "What each knob sends", HICON.KNOB],
   ["ARP", "Arpeggiator order and options", HICON.SPARK],
   ["ERASE", "Hold to clear this track", HICON.NONE],
+  ["MOTION", "Lane length, speed and destination", HICON.WRENCH],
+  ["EDIT", "Genre, mood, tool and step type", HICON.CHORD],
+  ["ENCODER 4", "Hold F1-F4 to flavor each CC page", HICON.KNOB],
   ["ENCODER", "Knobs send CCs, F picks the bank", HICON.KNOB],
+  ["SEQUENCER 4", "Tempo, nudge and the jog bend", HICON.DECK],
   ["SEQUENCER", "Steps, page and track config", HICON.STEP],
+  ["KEYBOARD 4", "Play, chord or genre page", HICON.CHORD],
   ["KEYBOARD", "Play, chord or genre page", HICON.KEY]
 ];
 function helpFor(label) {
@@ -693,6 +698,41 @@ function drawHelpIcon(icon) {
     g.moveTo(x0 + 28 + 0.5, cy - 4 + 0.5); g.lineTo(x0 + 40 + 0.5, cy + 4 + 0.5);
     g.moveTo(x0 + 28 + 0.5, cy + 4 + 0.5); g.lineTo(x0 + 40 + 0.5, cy - 4 + 0.5);
     g.stroke();
+  } else if (icon === HICON.CHORD) {
+    // a chord, the step, the next chord: two staggered triads and an arrow
+    g.fillStyle = ACCENT;
+    for (let k = 0; k < 2; k++) {
+      const x = x0 + 14 + k * 32;
+      for (let r = 0; r < 3; r++) g.fillRect(x + r * 2, y0 + 1 + r * 4, 16, 3);
+    }
+    g.beginPath();
+    g.moveTo(x0 + 34 + 0.5, cy + 0.5); g.lineTo(x0 + 42 + 0.5, cy + 0.5);
+    g.moveTo(x0 + 42 + 0.5, cy + 0.5); g.lineTo(x0 + 38 + 0.5, cy - 3 + 0.5);
+    g.moveTo(x0 + 42 + 0.5, cy + 0.5); g.lineTo(x0 + 38 + 0.5, cy + 3 + 0.5);
+    g.stroke();
+  } else if (icon === HICON.WRENCH) {
+    // a spanner: open jaw at the top-right, handle down to the bottom-left
+    const hx = x0 + 30, hy = y0 + 1;
+    vline(hx, hy, 6, ACCENT);
+    g.beginPath();
+    g.moveTo(hx + 0.5, hy + 0.5); g.lineTo(hx + 3 + 0.5, hy + 0.5);
+    g.moveTo(hx + 0.5, hy + 5 + 0.5); g.lineTo(hx + 7 + 0.5, hy + 5 + 0.5);
+    g.moveTo(hx + 6 + 0.5, hy + 3 + 0.5); g.lineTo(hx + 6 + 0.5, hy + 6 + 0.5);
+    g.moveTo(hx + 0.5, hy + 5 + 0.5); g.lineTo(x0 + 20 + 0.5, y0 + 11 + 0.5);
+    g.moveTo(hx - 1 + 0.5, hy + 5 + 0.5); g.lineTo(x0 + 19 + 0.5, y0 + 11 + 0.5);
+    g.stroke();
+  } else if (icon === HICON.DECK) {
+    // a platter beside a two-fader strip
+    const px = x0 + 10;
+    g.beginPath();
+    g.arc(px + 0.5, cy + 0.5, 4, 0, Math.PI * 2);
+    g.stroke();
+    g.fillRect(px, cy, 1, 1);
+    for (let k = 0; k < 2; k++) {
+      const fx = x0 + 30 + k * 12;
+      vline(fx, y0 + 1, 11, ACCENT);
+      g.fillRect(fx - 3, y0 + (k ? 2 : 7), 7, 3);
+    }
   }
 }
 
