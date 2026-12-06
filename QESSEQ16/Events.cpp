@@ -2957,6 +2957,10 @@ void handleEncoderEvents() {
       refreshAllLeds();
       k4Announce();
       headerShow(hb);
+      // REST -> REST END is a direction, so either half of the pair announces
+      // the pair ("Rest 0 > 40") instead of its own value - the MOOD rule
+      if (k4IsRestSlot(tool, slot))
+        headerAnnounce("Rest", k4RestArcName(tool));
       refreshMainScreen();
       if (logRoom(64)) { Serial.print("  "); Serial.println(hb); }
       any = true;
@@ -3039,7 +3043,7 @@ void handleEncoderEvents() {
         k4Regenerate();
         refreshAllLeds();
         k4Announce();
-        headerAnnounce("Mood", k4MoodName());
+        headerAnnounce("Mood", k4MoodArcName());   // this end is the arc's start
       } else if (ei == 6) {
         k4ToolAdjust(ed);
         k4Regenerate();
@@ -3185,9 +3189,13 @@ void handleEncoderEvents() {
       any = true;
     }
 
-    // KEYMODE4: the main context row = ENC1 GENRE (1 count = 1 genre,
-    // wraps), ENC2..8 = MOOD/TENS/MOTION/CAD/CPX/PHRASE/SURP (1 count =
-    // 1 unit, clamped 0..100).  Every change re-ranks the proposals AND
+    // KEYMODE4: the main context row = ENC1 MOOD START / ENC2 MOOD END - the
+    // mood the phrase opens on and the one it closes on, ramped across the
+    // pattern by step index (both on 50 = the flat mood the row carried
+    // before) - then ENC3..8 = TENS/MOTION/CAD/CPX/PHRASE/SURP (1 count =
+    // 1 unit, clamped 0..100).  GENRE is not here any more: it is a set-up
+    // choice and lives on the M1 edit row's ENC5, next to the MOOD (ENC6) the
+    // ramp's start is made of.  Every change re-ranks the proposals AND
     // re-generates every unlocked step live, so the progression playing
     // in the sequencer follows the knobs in real time (locked steps are
     // never touched; the first count of a tweak burst claims the undo
@@ -3195,11 +3203,16 @@ void handleEncoderEvents() {
     if (modeBase == MODE_KEY && modeVariant == 4 && ed != 0 &&
         currentBinding().enc == ENC_KEY4) {
       if (ei == 0) {
-        k4GenreAdjust(ed);
-        headerAnnounce("Genre", k4GenreName());
+        k4KnobAdjust(0, ed);      // MOOD START = the MOOD knob's own byte
         if (logRoom(48)) {
-          Serial.print("  genre ");
-          Serial.println(k4GenreName());
+          Serial.print("  mood start ");
+          Serial.println(k4MoodStartName());
+        }
+      } else if (ei == 1) {
+        k4MoodEndAdjust(ed);      // MOOD END
+        if (logRoom(48)) {
+          Serial.print("  mood end ");
+          Serial.println(k4MoodEndName());
         }
       } else if (ei == 6) {
         // PHRASE took the ERA slot: the template is a word, not a 0..100
@@ -3226,9 +3239,12 @@ void handleEncoderEvents() {
       refreshAllLeds();   // the keyboard repaints the re-ranked proposals
       k4Announce();       // ...and the header names them (I V vi IV)
       // the word-valued knobs say the word LAST, so the proposals line
-      // cannot scroll it away: "Mood MIXED", "Cadence DECEPTIVE", "Phrase
-      // AABA" (the row keeps the short form: MIXED / V-vi / AABA)
-      if (ei == 1) headerAnnounce("Mood", k4MoodName());
+      // cannot scroll it away: "Mood DARK > LIGHT", "Cadence DECEPTIVE",
+      // "Phrase AABA" (the row keeps its own cell: MOODST / V-vi / AABA).
+      // Both mood slots announce the ARC, not the end that moved - the knob's
+      // cell names which end is under the hand, and the strip is where the
+      // shape of the pair has to read
+      if (ei == 0 || ei == 1) headerAnnounce("Mood", k4MoodArcName());
       else if (ei == 4) headerAnnounce("Cadence", k4CadenceName());
       else if (ei == 6) headerAnnounce("Phrase", k4PhraseName());
       any = true;
@@ -3305,6 +3321,23 @@ void handleEncoderEvents() {
         k4Announce();
         headerAnnounceInt("Era", (int)k4Knob(5));
         if (logRoom(48)) { Serial.print("  era "); Serial.println(k4Knob(5)); }
+      } else if (ei == 3) {
+        // OPEN: where the phrase may begin.  Generative like ERA, so the
+        // turn rewrites the take the way the plain row's knobs do
+        k4OpenAdjust(ed);
+        k4Regenerate();
+        refreshAllLeds();
+        k4Announce();
+        headerAnnounce("Open On", k4OpenName());
+        if (logRoom(48)) { Serial.print("  open "); Serial.println(k4OpenName()); }
+      } else if (ei == 4) {
+        // LAND: the planned landing as a constraint instead of a pull
+        k4LandAdjust(ed);
+        k4Regenerate();
+        refreshAllLeds();
+        k4Announce();
+        headerAnnounce("Landing", k4LandName());
+        if (logRoom(48)) { Serial.print("  land "); Serial.println(k4LandName()); }
       }
       any = true;
     }

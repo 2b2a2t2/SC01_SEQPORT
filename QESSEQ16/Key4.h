@@ -4,9 +4,13 @@
 
 // KEYMODE4: genre-driven chord proposals (double-click the KEY button).
 //
-// The 8 context encoders shape WHAT the machine suggests: GENRE picks the
-// transition/quality/inversion tables of genre_data.h, the seven knobs
-// (MOOD/TENS/MOTION/CAD/CPX/ERA/SURP, 0..100, boot 50) bias the scoring.
+// The 8 context encoders shape WHAT the machine suggests: MOOD START / MOOD
+// END are the brightness bias at the pattern's first and last step (the same
+// 0..100, boot 50 knob MOOD always was - the engine ramps between them), and
+// the rest (TENS/MOTION/CAD/CPX/PHRASE/SURP, 0..100, boot 50) bias the
+// scoring.  GENRE picks the transition/quality/inversion tables of
+// genre_data.h; it and MOOD sit on the M1 edit row (ENC5 / ENC6), because the
+// genre is a set-up choice and MOOD is what the two ramp ends are made of.
 // Holding PREV overlays the encoder row onto Oct/Scale/Root.
 //
 // The keyboard lays out the whole scored degree set: hue-mapped by key as
@@ -35,6 +39,16 @@ const char* k4GenreShort();                  // <= 7 chars (OLED value column)
 
 void    k4KnobAdjust(uint8_t idx, int16_t counts);  // 0..6 = MOOD..SURP
 uint8_t k4Knob(uint8_t idx);
+// MOOD END: the mood the phrase ramps TO across the pattern.  Its partner is
+// the MOOD byte itself (knob 0), which the plain row shows as MOOD START and
+// the edit row still shows as MOOD - one byte, so the two rows cannot
+// disagree, and equal ends (the boot 50/50) are the flat knob the engine had
+void    k4MoodEndAdjust(int16_t counts);   // clamps 0..100
+uint8_t k4MoodEnd();
+const char* k4MoodStartName();   // the ramp start's word (= k4MoodName)
+const char* k4MoodEndName();     // the ramp end's word
+const char* k4MoodArcName();     // "DARK > LIGHT" while the ends differ,
+                                 // one word when both sit in the same band
 const char* k4MoodName();        // DARK/COOL/MIXED/WARM/LIGHT (label on 0..100)
 const char* k4CadencePair();     // V-I / IV-I / V-vi / ii-V  (the CADENCE band)
 const char* k4CadenceName();     // AUTHENTIC / PLAGAL / DECEPTIVE / HALF
@@ -55,6 +69,22 @@ const char* k4EmbModeName();              // "OFF" / "PASS" / "P+S"
 void    k4EmbPlaceAdjust(int16_t counts); // CW = dist, CCW = odd
 uint8_t k4EmbPlace();                     // 0 odd, 1 distance
 const char* k4EmbPlaceName();             // "ODD" / "DIST"
+// OPEN / LAND: the phrase's hard start and end, the two constraints that give
+// a take a direction instead of a drift.  OPEN forces the first step's degree
+// (ANY / I / V / I-vi); LAND turns the PHRASE landing from a x8 pull into a
+// near-veto at every planned bar end, the last one included.  Both SCALE the
+// candidates in scorePc - never zero them - so a step whose whole set would be
+// blocked still speaks (soft score) rather than falling silent
+// Reach, stated so the docs and the row can agree: OPEN bites in Viterbi and
+// Markov (both score step 0 through pickPc); LAND bites in Viterbi only -
+// Xenakis takes its pitch from the sieve and Operads never asks the chain.
+// With no PHRASE template there is no bar-end plan, so HARD still governs the
+// LAST step (the armed cadence's goal); LAST, the tonic landing, overwrites
+// the final chord afterwards and therefore wins
+void    k4OpenAdjust(int16_t counts);     // four states, wrapped
+const char* k4OpenName();                 // "ANY" / "I" / "V" / "I-vi"
+void    k4LandAdjust(int16_t counts);     // SOFT / HARD, wrapped
+const char* k4LandName();                 // "SOFT" / "HARD"
 
 // --- PHRASE (encoder row ENC7: phrase template + cadence goal) -------------
 // The chain is causal - one weighted draw per step - so it has no goal.  A
@@ -107,7 +137,8 @@ uint8_t k4EmbColorAmt();
 
 // --- edit menu (M1 tap: sticky encoder row) --------------------------------
 // Eight knobs that shape the generator itself: OCT / SCALE / KEY / FSCALE /
-// GENRE / MOOD / TOOL / STEP.  M1 used to be the bare WRITE latch; the STEP
+// GENRE / MOOD / TOOL / STEP.  MOOD is the plain row's MOOD START (one
+// byte), so an arc set on the row shows here as its opening mood.  M1 used to be the bare WRITE latch; the STEP
 // latch now sits on ENC8 of this row (its pad reads dim red in AUDITION,
 // bright red in WRITE, cyan in MANUAL, white while the row is open), so the
 // menu can also
@@ -154,6 +185,12 @@ uint8_t     k4SetMirror(uint8_t tool, uint8_t sl);   // 0 stored, else mirror
 void        k4SetAdjust(uint8_t tool, uint8_t sl, int16_t counts);
 const char* k4SetName(uint8_t tool, uint8_t sl);     // long (header)
 const char* k4SetLabel(uint8_t tool, uint8_t sl);    // short (value column)
+// the rest DIRECTION every alternate engine now has: FORM's REST is where the
+// phrase opens, a second slot is where it closes, and the gate between them is
+// k4Ramp (the MOOD pair's line).  Both slots announce the pair, so a ramped
+// silence reads as one arc: "Rest 0 > 40"
+bool        k4IsRestSlot(uint8_t tool, uint8_t slot);  // half of the pair?
+const char* k4RestArcName(uint8_t tool);     // "0 > 40", or "0" when flat
 uint8_t     k4SetBaseSlot(uint8_t tool, uint8_t i);  // base row slot 0..7
 const char* k4SetBankNameAt(uint8_t tool, uint8_t b);
 const char* k4SetBankLongAt(uint8_t tool, uint8_t b);

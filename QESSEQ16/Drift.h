@@ -34,7 +34,15 @@
 enum DriftHow : uint8_t {
   DRIFT_HOW_SAME = 0,   // every step of a block plays the feeder chord
   DRIFT_HOW_WALK,       // land on the chord, then lead into the next one
-  DRIFT_HOW_REPLY       // (default) answer with a related chord (ANCHOR keeps some)
+  DRIFT_HOW_REPLY,      // (default) answer with a related chord (ANCHOR keeps some)
+  // PATH: REPLY's draw, but anchored at BOTH ends of the feeder's phrase -
+  // its first chord keeps block 0, its last keeps the final block - and every
+  // block in between is drawn toward a degree line joining the two (the
+  // shortest way round the 7-cycle, never more than one degree per block).
+  // Still a draw, not a plan: the grammar, ANCHOR and RATE's rings all apply.
+  // Falls back to REPLY when there is nothing to anchor: one block, or an
+  // anchor outside the key (a borrowed chord has no degree)
+  DRIFT_HOW_PATH
 };
 
 enum DriftRead : uint8_t {
@@ -52,9 +60,9 @@ enum DriftRhythm : uint8_t {
 };
 
 // --- F1 BASE ---------------------------------------------------------------
-void        driftHowAdjust(int16_t counts);   // SAME / WALK / REPLY, no wrap
+void        driftHowAdjust(int16_t counts);   // SAME / WALK / REPLY / PATH, no wrap
 uint8_t     driftHow();
-const char* driftHowName();                   // "SAME" / "WALK" / "REPLY"
+const char* driftHowName();                   // "SAME" / "WALK" / "REPLY" / "PATH"
 
 void        driftAnchorAdjust(int16_t counts);  // 0..100%, 1 count = 1
 uint8_t     driftAnchor();                      // chance to keep the feeder chord

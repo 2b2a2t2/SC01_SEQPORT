@@ -38,7 +38,7 @@
 
 namespace opd {
 
-enum { MAX_VOICES = 4, MAX_BEATS = 64, MAX_CELLS = 96 };
+enum { MAX_VOICES = 6, MAX_BEATS = 64, MAX_CELLS = 96 };
 
 struct Multi {
   uint8_t voices;                                 // V, the stacked voices
@@ -62,6 +62,7 @@ struct Params {
   uint8_t melody;    // 0..1   ALL rows walk, or only the TOP one
   uint8_t colour;    // 0..3   forbidden interval: 1 = 2nd, 2 = tritone
   uint8_t graft;     // 0..2   ALL / ODD / EVEN beats may take a rule
+  uint8_t mem;       // 0..1   1ST / 2ND: after a leap the walk turns back
   bool ruleMir;      // mirror each rule as it is drawn
   bool orderUp;      // synchronous composition: up or (paper) down
   bool full;         // synchronous (whole composition) or partial
@@ -71,7 +72,7 @@ struct Params {
 };
 
 inline Params defaults() {
-  Params p = { 3, 3, 2, 1, 0, 2, 7, 2, 0, 0, 1, 0,
+  Params p = { 3, 3, 2, 1, 0, 2, 7, 2, 0, 0, 1, 0, 0,
                false, false, false, false, 1, 1 };
   return p;
 }
@@ -216,10 +217,13 @@ inline void fit(Multi &x, uint16_t target) {
 
 // where the other voices sit above the melody's degree
 inline const int8_t *voxStack(uint8_t vox) {
-  static const int8_t v[3][4] = {
-    { 0, 2, 4, 6 },   // CLOSE - diatonic 1 3 5 7
-    { 0, 4, 7, 10 },  // OPEN  - 1 5 8 11
-    { 0, 4, 8, 12 },  // WIDE  - 1 5 9 13, stacked fifths
+  // one row per voice, up to MAX_VOICES: the first four are the old triad/7th
+  // stacks, the two extra rows only sound at VOICES 5-6 (the loop folds a
+  // degree above 12 back by 7, so a six-row stack stays a chord)
+  static const int8_t v[3][MAX_VOICES] = {
+    { 0, 2, 4, 6, 8, 10 },    // CLOSE - diatonic 1 3 5 7 9 11
+    { 0, 4, 7, 10, 12, 14 },  // OPEN  - 1 5 8 11 13 15
+    { 0, 4, 8, 12, 16, 20 },  // WIDE  - stacked fifths, 1 5 9 13 17 21
   };
   return v[vox % 3];
 }
@@ -264,8 +268,13 @@ inline void rule(Multi &r, const Params &p, uint8_t beats, uint32_t draw) {
   int8_t mel[MAX_BEATS];
   mel[0] = 0;
   int cur = 0;
+  int lastStep = 0;                  // the previous interval, signed
+  // the interval word is one row per beat length, and both indices are held
+  // inside the table: arity is 2..4 today, but the function takes any length
+  // and reading past the third interval was undefined behaviour
+  uint8_t ci = (beats > 4) ? 3 : (uint8_t)(beats - 1);
   for (uint8_t q = 1; q < beats; q++) {
-    int s = cellStep[set][beats - 1][q - 1];
+    int s = cellStep[set][ci][(uint8_t)((q - 1) % 3)];
     if (s < 0) s = -s;
     if ((draw >> (q - 1)) & 1u)       // this rule's own variant of the cell
       s += (s < (int)stepMax) ? 1 : -1;
@@ -276,7 +285,14 @@ inline void rule(Multi &r, const Params &p, uint8_t beats, uint32_t draw) {
     else if (dir == 2) up = (q & 1) != 0;      // ZIG
     else if (dir == 3) up = (2 * q) < beats;   // ARCH
     else up = true;                            // UP
-    cur += up ? s : -s;
+    // WALK MEMORY (2ND order): once a cell has leapt three degrees or more,
+    // the next interval turns back - without this every interval is drawn
+    // independently and a rule can climb or fall in one direction forever,
+    // which is what makes a long chain sound like a scale rather than a line
+    if (p.mem && q >= 2 && (lastStep >= 3 || lastStep <= -3)) up = !up;
+    int step = up ? s : -s;
+    lastStep = step;
+    cur += step;
     if (cur > (int)span) cur = (int)span;
     if (cur < -(int)span) cur = -(int)span;
     mel[q] = (int8_t)cur;

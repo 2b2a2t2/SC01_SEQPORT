@@ -35,7 +35,7 @@ alive under its page or radio. Every code is expanded in the
 | **KEY 1** | OCT | SCALE | KEY | FSCALE | -- | -- | -- | -- |
 | **KEY 2** | OCT | SCALE | KEY | FSCALE | BASS | SPRD | DENS | LATCH |
 | **KEY 3** | OCT | SCALE | ENCOD | KBOARD | -- | -- | -- | -- |
-| **KEY 4** | GENRE | MOOD | TENS | MOTION | CAD | CPX | PHRASE | SURP |
+| **KEY 4** | MOODST | MOODEND | TENS | MOTION | CAD | CPX | PHRASE | SURP |
 
 In ENCMODE, `ENC5–8` print the live CC number of the armed bank: `CC1–CC4` in page group 1,
 `CC21–CC24` in group 2.
@@ -54,7 +54,7 @@ and **send no CC there** — the sends own `ENC 1/2/4`. See
 | **SEQ BAR** | a C–F bar pad held (SEQ 3 keyboard row) | OCT · TRANS · -- · -- · -- · -- · -- · -- |
 | **KEY 2 PREV** | `PREV` held in KEY 2 | OCT · SCALE · KEY · LATCH · KLOCK · PERF · -- · -- |
 | **KEY 4 PREV** | `PREV` held in KEY 4 | OCT · SCALE · KEY · FSCALE · SUB · INV · PAS · COL |
-| **KEY 4 EMB** | `NEXT` tapped in KEY 4 | EMB · PLACE · ERA · -- · -- · -- · -- · -- |
+| **KEY 4 EMB** | `NEXT` tapped in KEY 4 | EMB · PLACE · ERA · OPEN · LAND · -- · -- · -- |
 | **KEY 4 STEP** | a step pad held in KEY 4 | OCT · DEG · INV · VOICE · -- · -- · -- · -- |
 | **ENCABLETON** | `NEXT` tapped in ENCMODE | P1 · P2 · P3 · P4 · P5 · P6 · P7 · P8 |
 

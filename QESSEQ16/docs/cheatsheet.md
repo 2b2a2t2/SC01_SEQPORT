@@ -35,7 +35,7 @@ alive under its page or radio).
 | **KEY 1** | OCT | SCALE | KEY | FSCALE | -- | -- | -- | -- |
 | **KEY 2** | OCT | SCALE | KEY | FSCALE | BASS | SPRD | DENS | LATCH |
 | **KEY 3** | OCT | SCALE | ENCOD | KBOARD | -- | -- | -- | -- |
-| **KEY 4** | GENRE | MOOD | TENS | MOTION | CAD | CPX | PHRASE | SURP |
+| **KEY 4** | MOODST | MOODEND | TENS | MOTION | CAD | CPX | PHRASE | SURP |
 
 `ENC3` in **SEQ 3** reads `PAD` (`LIVE` / `SELECT`) on a DRUM track instead of `FOLLOW`,
 and `ENC6` reads `RATCH` (`2` / `3` / `4`) while the DRUM ratchet target is armed — a tap
@@ -63,23 +63,23 @@ number must stay in CC 1–36 (the size of the per-CC-per-channel value store).
 | **Step held**, POLY + SKANK | TES · MOT · SHP · THN · EXT · SUB · TES% · TRANS |
 | **PREV held**, KEY 2 | OCT · SCALE · KEY · LATCH · KLOCK · PERF · -- · -- |
 | **PREV held**, KEY 4 | OCT · SCALE · KEY · FSCALE · SUB · INV · PAS · COL |
-| **EMB menu**, KEY 4 | EMB · PLACE · PHRASE · -- · -- · -- · -- · -- |
+| **EMB menu**, KEY 4 | EMB · PLACE · ERA · OPEN · LAND · -- · -- · -- |
 | **M1 menu**, KEY 4 | OCT · SCALE · KEY · FSCALE · GENRE · MOOD · TOOL · STEP |
-| **M2 base** (Viterbi), KEY 4 | GENRE · MOOD · TENS · MOTION · CAD · CPX · PHRASE · SURP |
+| **M2 base** (Viterbi), KEY 4 | MOODST · MOODEND · TENS · MOTION · CAD · CPX · PHRASE · SURP |
 | **M2 base** (Xenakis), KEY 4 | SIEVE · PHASE · STEP · GENRE · STRIDE · ORDER · FENCE · DIST |
 | **Xenakis F1** SIEVE, KEY 4 | SIEVE · PHASE · STEP · CLASS · MODUL · SHIFT · COMPL · RESET |
 | **Xenakis F2** REGISTER, KEY 4 | OCT · OFFS · LEAP · SPREAD · SHAPE · SIZE · INV · CEIL |
 | **Xenakis F3** HARMONY, KEY 4 | QUAL · GENRE · CPX · ERA · SURP · KEY · SCALE · FSCALE |
-| **Xenakis F4** FORM, KEY 4 | RATE · REPEAT · CELL · REST · ARC · CLIMAX · LAST · END |
+| **Xenakis F4** FORM, KEY 4 | RATE · REPEAT · CELL · REST · REST END · ARC · LAST · END |
 | **M2 base** (Operads), KEY 4 | VOICES · DEPTH · ARITY · RHYTHM · SET · STEP · SPAN · DIR |
 | **Operads F1** PATTERN, KEY 4 | VOICES · DEPTH · ARITY · RHYTHM · MIRROR · STRETCH · DEGMULT · ALGO |
-| **Operads F2** CELLS, KEY 4 | SET · STEP · SPAN · DIR · COLOUR · VOICE · -- · -- |
-| **Operads F3** COMPOSE, KEY 4 | KEY · SCALE · FSCALE · RULEMIR · -- · MELODY · GRAFT · DOUBL |
+| **Operads F2** CELLS, KEY 4 | SET · STEP · SPAN · DIR · COLOUR · VOICE · -- · REST END |
+| **Operads F3** COMPOSE, KEY 4 | KEY · SCALE · FSCALE · RULEMIR · WALK MEM · MELODY · GRAFT · DOUBL |
 | **Operads F4** FORM, KEY 4 | RATE · REPEAT · CELL · REST · ARC · LAST · TAIL · LIFT |
-| **M2 base** (Markov), KEY 4 | LEVELS · DENS · GAMMA · RATE · GENRE · MOOD · TENS · SURP |
+| **M2 base** (Markov), KEY 4 | LEVELS · DENS · GAMMA · RATE · GENRE · REST END · TENS · SURP |
 | **Markov F1** CASCADE, KEY 4 | LEVELS · DENS · GAMMA · BARRIER · MULTIPLIERS · CLOCK · GHOST · REST |
 | **Markov F2** REGISTER, KEY 4 | OFFS · LEAP · SPREAD · SHAPE · SIZE · INV · CEIL · INTENS |
-| **Markov F3** HARMONY, KEY 4 | QUAL · GENRE · MOOD · TENS · CPX · ERA · SURP · KEY |
+| **Markov F3** HARMONY, KEY 4 | QUAL · GENRE · REST END · TENS · CPX · ERA · SURP · KEY |
 | **Markov F4** FORM, KEY 4 | RATE · REPEAT · CELL · ARC · LAST · END · FILL · MOTIF |
 | **M2 menu** 1 TONAL, KEY 4 | KEY · SCALE · GRAV · MOD · MODTGT · MODLEN · FSCALE · CADSTR |
 | **M2 menu** 2 CHROMA, KEY 4 | BORROW · PREP · SD · MIX · DIAT · UNRES · SURP · STRICT |

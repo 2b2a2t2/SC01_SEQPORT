@@ -31,6 +31,15 @@
 static uint8_t  sGenre = 0;                              // boot = genre 0
 static int16_t  sGenreRes = 0;                           // leftover counts
 static uint8_t  sKnob[7] = {50, 50, 50, 50, 50, 50, 50}; // MOOD..SURP
+// MOOD is the mood at the pattern's FIRST step (the plain row's MOOD START)
+// and sMoodEnd the mood at its LAST (MOOD END): the brightness bias ramps
+// between them by step index, so a progression can open dark and end light
+// (or the reverse).  Both on 50 is the flat knob the engine always had, so a
+// pattern generated after the pair existed sounds unchanged until one end
+// moves.  The genre left the plain row for the M1 edit row's ENC5 to make the
+// room - one byte, two labels, so the edit row's MOOD and the row's MOOD
+// START can never disagree.
+static uint8_t  sMoodEnd = 50;                           // MOOD END
 
 // --- TONALITY page (M2): four banks of eight ------------------------------
 // Each bank is one mental model - tonic centre, chromaticism, voice leading,
@@ -512,6 +521,41 @@ static void histRebuild() {
   if (prevContext(&d, &bass, &r, &q, &sd)) histPush(r, q);
 }
 
+// the MOOD ramp: the plain row's two first knobs are where the phrase's mood
+// STARTS and where it ENDS, and the bias the scoring sees at a step is the
+// straight line between them - `pos` is that step, so ranking (the focus) and
+// generation (M3) both read the arc, and a locked or held step is scored at
+// its own place in it
+static uint8_t k4Ramp(uint8_t pos, uint8_t a, uint8_t b) {
+  int L = seqPatLen();
+  if (L < 2 || a == b) return a;
+  if ((int)pos >= L) pos = (uint8_t)(L - 1);
+  int v = (int)a + ((int)b - (int)a) * (int)pos / (L - 1);
+  if (v < 0) v = 0;
+  if (v > 100) v = 100;
+  return (uint8_t)v;
+}
+
+// the MOOD pair is the ramp's first user: the plain row's two first knobs are
+// where the phrase's mood STARTS and where it ENDS, and the bias the scoring
+// sees at a step is the straight line between them - `pos` is that step, so
+// ranking (the focus) and generation (M3) both read the arc, and a locked or
+// held step is scored at its own place in it.  Xenakis, Operads and Markov
+// read their FORM REST / REST END pair through the same k4Ramp, so a ramped
+// parameter behaves identically in every engine
+static uint8_t moodAt(uint8_t pos) {
+  return k4Ramp(pos, sKnob[0], sMoodEnd);
+}
+
+// OPEN / LAND (the EMB row's two constraints, driven further down): the state
+// lives up here because scorePc reads it
+static uint8_t  sOpen = 0;        // 0 ANY, 1 I, 2 V, 3 I-vi
+static int16_t  sOpenRes = 0;
+static uint8_t  sLandHard = 0;    // 0 SOFT, 1 HARD
+static int16_t  sLandRes = 0;
+static const char* const openName[4] = { "ANY", "I", "V", "I-vi" };
+static const char* const landName[2] = { "SOFT", "HARD" };
+
 // ---------------------------------------------------------------------------
 // scoring: trans x MOTION x MOOD x CADENCE x SURP (all knobs 0..100),
 // plus phrase/pair cadence terms, a voice-leading term and the
@@ -606,6 +650,14 @@ static uint8_t planRollType() {
 const char* k4CadencePair() { return cadPair[planRollType()]; }
 const char* k4CadenceName() { return cadName[planRollType()]; }
 
+// the cadence the knob has armed, as a degree (I, I, vi, V).  It is the plan's
+// goal and, with LAND HARD, the last step's target even when no template
+// plans anything - which is the template the engine boots on
+static uint8_t cadenceGoal() {
+  static const uint8_t goalOf[4] = { 0, 0, 5, 4 };   // I, I, vi, V
+  return goalOf[planRollType() & 3];
+}
+
 // plan the phrase: the goal first (from the cadence type), then every
 // earlier bar end backward from the bar after it.  255 = no plan (FREE)
 static void planBuild(int L) {
@@ -615,25 +667,56 @@ static void planBuild(int L) {
   if (sPhrase == 0 || L < 16) return;
   buildFw();
   static const uint8_t leadOf[4] = { 4, 3, 4, 1 };   // V, IV, V, ii
-  static const uint8_t goalOf[4] = { 0, 0, 5, 4 };   // I, I, vi, V
   sPlanLead = leadOf[sPlanType];
-  sPlanGoal = goalOf[sPlanType];
+  sPlanGoal = cadenceGoal();
   int nb = L / 16;
   if (nb < 1) nb = 1;
   if (nb > 4) nb = 4;
-  sPlanDeg[nb - 1] = sPlanGoal;
+  // backward Viterbi: the goal is fixed for the last bar, and every earlier
+  // bar end is scored by the BEST PATH from it to that goal rather than by its
+  // own best next step - the old greedy loop could call each bar "reasonable"
+  // and still leave the progression without a line.  Weights are the genre
+  // transition cells plus the approach one bar out and the tonic opening
+  // preference; a degree repeated between adjacent bars is excluded outright,
+  // because a repeated bar end is the one thing the table cannot hear.
+  static int32_t pb[4][7];      // best score from bar b, degree d, to the goal
+  static int8_t  pn[4][7];      // ...and the degree that follows it
+  const int32_t NEG = -1000000;
+  for (uint8_t d = 0; d < 7; d++) {
+    pb[nb - 1][d] = (d == sPlanGoal) ? 0 : NEG;
+    pn[nb - 1][d] = -1;
+  }
   for (int b = nb - 2; b >= 0; b--) {
-    uint8_t nxt = sPlanDeg[b + 1];
-    uint8_t best = K4_PLAN_NONE;
-    uint32_t bestSc = 0;
     for (uint8_t d = 0; d < 7; d++) {
-      if (d == nxt) continue;                       // no repeat at a bar end
-      uint32_t sc = genreTable[sGenre].trans[d][nxt];
-      if (b == nb - 2 && d == sPlanLead) sc += 200u;  // the approach
-      if (b == 0 && d == 0) sc += 50u;                // open on the tonic
-      if (sc > bestSc) { bestSc = sc; best = d; }
+      int32_t sc = NEG;
+      int8_t pick = -1;
+      for (uint8_t nx = 0; nx < 7; nx++) {
+        if (nx == d) continue;                     // no repeat at a bar end
+        if (pb[b + 1][nx] <= NEG / 2) continue;    // that bar leads nowhere
+        int32_t cand = (int32_t)genreTable[sGenre].trans[d][nx] + pb[b + 1][nx];
+        if (cand > sc) { sc = cand; pick = (int8_t)nx; }
+      }
+      if (b == nb - 2 && d == sPlanLead) sc += 200;  // the approach bar
+      if (b == 0 && d == 0) sc += 50;                // open on the tonic
+      pb[b][d] = sc;
+      pn[b][d] = pick;
     }
-    sPlanDeg[b] = best;
+  }
+  // read the winning opening forward through the pointers.  A table with no
+  // reachable goal CLEARS the plan instead of landing on the goal at every
+  // bar: four identical landings are worse than the soft chain FREE runs
+  int8_t cur = -1;
+  int32_t top = NEG;
+  for (uint8_t d = 0; d < 7; d++)
+    if (pb[0][d] > top) { top = pb[0][d]; cur = (int8_t)d; }
+  if (top <= NEG / 2) {                            // no path reaches the goal
+    for (uint8_t i = 0; i < 4; i++) sPlanDeg[i] = K4_PLAN_NONE;
+    sPlanGoal = K4_PLAN_NONE;
+    return;
+  }
+  for (int b = 0; b < nb; b++) {
+    sPlanDeg[b] = (uint8_t)cur;
+    cur = pn[b][cur];
   }
 }
 
@@ -678,10 +761,21 @@ static uint32_t scorePc(uint8_t prev, uint8_t pc, uint8_t pos,
   uint32_t mot = (d == prev) ? (uint32_t)(150 - m) : (uint32_t)(50 + m);
   s = s * mot / 100u;
 
-  int32_t bias = (int32_t)sKnob[0] - 50;      // MOOD: bright vs dark degrees
+  int32_t bias = (int32_t)moodAt(pos) - 50;   // MOOD ramp: bright vs dark
   bool majDeg = (d == 0 || d == 3 || d == 4);
   int32_t mf = 100 + (majDeg ? bias : -bias) / 2;
   s = (uint32_t)((int32_t)s * mf / 100);
+
+  // OPEN (EMB row): the phrase's first step opens on a stable or a tense
+  // degree.  A degree outside the choice is demoted to a whisper, never to
+  // zero, so a step whose whole set is blocked still speaks
+  if (pos == 0 && sOpen) {
+    bool ok = (sOpen == 1) ? (in && d == 0)
+            : (sOpen == 2) ? (in && d == 4)
+                           : (in && (d == 0 || d == 5));
+    if (ok) s *= 6u;
+    else    s = s / 64u + 1u;
+  }
 
   // TONAL GRAVITY (bank 1): how hard the tonic and the dominant pull.  50 =
   // the plain genre grammar; 100 nearly doubles their weight, 0 halves it
@@ -719,8 +813,12 @@ static uint32_t scorePc(uint8_t prev, uint8_t pc, uint8_t pos,
 
   // PHRASE plan: this bar end is supposed to land on `plan` - a hard pull,
   // because the goal came from the backward pass and must actually win
-  if (plan != K4_PLAN_NONE && in && d == plan)
-    s = s * (uint32_t)(8u + sTona[26]);      // CADENCE WINDOW tightens it
+  if (plan != K4_PLAN_NONE) {
+    if (in && d == plan)
+      s = s * (uint32_t)(8u + sTona[26]);    // CADENCE WINDOW tightens it
+    else if (sLandHard)
+      s = s / 64u + 1u;                      // LAND HARD: the planned
+  }                                          // landing becomes the only choice
 
   // secondary-dominant resolution: the previous chord was a V/x - its
   // target degree gets pulled (scaled by SURP, the knob that opened the
@@ -851,7 +949,10 @@ static void deriveProposal(uint8_t prev, uint8_t pc, uint8_t prevBass,
     q = (hs % 100u) < (uint32_t)colorP ? CHORD_Q_SUS : fwQuality(d);
   } else if (in) q = fwQuality(d);
   else {
-    q = (sKnob[0] >= 50) ? CHORD_Q_MAJ : CHORD_Q_MIN;   // borrowed: MOOD
+    // borrowed: the MOOD ramp at this step (255 = the ranking pass, which
+    // scores at the focus)
+    q = (moodAt(step < 64 ? step : sFocus) >= 50) ? CHORD_Q_MAJ
+                                                  : CHORD_Q_MIN;
     // MODAL MIXTURE (bank 2): the chord borrowed from outside the scale can
     // come from the parallel mode instead of a colouring of the same one
     if (sTona[11]) {
@@ -1077,6 +1178,21 @@ void k4KnobAdjust(uint8_t idx, int16_t counts) {
 
 uint8_t k4Knob(uint8_t idx) { return idx < 7 ? sKnob[idx] : 0; }
 
+// MOOD END: the mood the phrase ramps TO.  Its partner is the MOOD byte the
+// edit row still writes, so the plain row's two knobs are one arc and an
+// untouched pair (50/50) is exactly the flat knob the engine had before
+void k4MoodEndAdjust(int16_t counts) {
+  int v = (int)sMoodEnd + (int)counts;
+  if (v < 0) v = 0;
+  if (v > 100) v = 100;
+  if ((uint8_t)v != sMoodEnd) {
+    sMoodEnd = (uint8_t)v;
+    k4Refresh();
+  }
+}
+
+uint8_t k4MoodEnd() { return sMoodEnd; }
+
 // --- TONALITY page accessors ----------------------------------------------
 uint8_t k4Tona(uint8_t i) { return i < 32 ? sTona[i] : 0; }
 uint8_t k4TonaMirror(uint8_t i) { return i < 32 ? tonaMir[i] : 0; }
@@ -1159,13 +1275,60 @@ const char* k4TonaLabel(uint8_t i) {
 }
 
 // MOOD reads out as a word.  The knob stays a continuous bright/dark bias in
-// scorePc - these bands are a LABEL on the same 0..100 value, not a selector
-const char* k4MoodName() {
+// scorePc - these bands are a LABEL on the same 0..100 value, not a selector.
+// The ramp's two ends read the same way, one word each, so MOOD START WARM >
+// MOOD END MIXED reads as "opens warm, closes neutral" on the row
+static const char* moodWord(uint8_t m) {
   static const char* const t[5] = { "DARK", "COOL", "MIXED", "WARM", "LIGHT" };
-  uint8_t m = sKnob[0];
   uint8_t b = (m >= 80) ? 4 : (m >= 60) ? 3 : (m >= 40) ? 2 : (m >= 20) ? 1 : 0;
   return t[b];
 }
+
+const char* k4MoodName()      { return moodWord(sKnob[0]); }
+const char* k4MoodStartName() { return moodWord(sKnob[0]); }
+const char* k4MoodEndName()   { return moodWord(sMoodEnd); }
+
+// the ramp as ONE readout for the header: two different ends read as an arc
+// ("DARK > LIGHT"), so a ramped phrase announces itself while it is being
+// dialled instead of naming just the end that moved.  The ends share a word
+// when they sit in the same band - a two-unit move is not an arc anyone can
+// hear - so that case stays the plain single word rather than "LIGHT >
+// LIGHT".  The buffer is static because the header copies the string it is
+// handed (headerAnnounce builds its own message)
+const char* k4MoodArcName() {
+  static char b[16];                    // "LIGHT > LIGHT" = 13 + NUL
+  const char* s = moodWord(sKnob[0]);
+  const char* e = moodWord(sMoodEnd);
+  if (strcmp(s, e) == 0) return s;
+  snprintf(b, sizeof(b), "%s > %s", s, e);
+  return b;
+}
+
+// ---------------------------------------------------------------------------
+// EMB row (NEXT tap): OPEN / LAND - where the phrase may begin and how hard
+// the planned landing is.  Both are SCALES in scorePc, never vetoes: a step
+// whose whole candidate set would be blocked falls back to the soft score
+// instead of falling silent, which is the one way a hard constraint can break
+// a generated pattern.  The state itself is declared beside moodAt, above
+// scorePc, which is what reads it
+// ---------------------------------------------------------------------------
+void k4OpenAdjust(int16_t counts) {
+  int16_t step = encStep(counts, &sOpenRes);
+  if (!step) return;
+  int v = ((int)sOpen + (int)step) & 3;      // four states, wrapped
+  if ((uint8_t)v == sOpen) return;
+  sOpen = (uint8_t)v;
+  k4Refresh();
+}
+const char* k4OpenName() { return openName[sOpen & 3]; }
+
+void k4LandAdjust(int16_t counts) {
+  int16_t step = encStepN(counts, &sLandRes, 24);   // two states, wrapped
+  if (!step) return;
+  sLandHard = (uint8_t)((sLandHard + step) & 1);
+  k4Refresh();
+}
+const char* k4LandName() { return landName[sLandHard & 1]; }
 
 // ---------------------------------------------------------------------------
 // embellish menu (NEXT tap opens it, the encoder row shows EMB / PLACE)
@@ -1398,7 +1561,7 @@ static const uint8_t xenMax[K4_SET_SLOTS] = {
   3, 15, 2, 2, 3, 11, 1, 2,
   3, 4, 6, 3, 2, 2, 3, 4,
   2, 0, 0, 0, 0, 0, 0, 0,
-  3, 4, 3, 100, 3, 3, 1, 1,
+  3, 4, 3, 100, 100, 3, 1, 1,
   1, 12, 3, 3       // walk: 1ST/2ND, 0-12 semitones, 1-4 octaves, 4 laws
 };
 // mirror id: 0 stored, 1 KEY, 2 SCALE, 3 FSCALE, 5 GENRE, 6 CPX, 7 ERA,
@@ -1418,7 +1581,7 @@ static const char* const xenNames[K4_SET_SLOTS] = {
   "Quality Source", "Genre", "Complexity", "Era", "Surprise", "Key",
   "Scale", "Force To Scale",
   "Harmonic Rate", "Bar Restatement", "Cell Length", "Rest Amount",
-  "Register Arc", "Arc Climax", "Land On Tonic", "Hold Last Chord",
+  "Rest End", "Register Arc", "Land On Tonic", "Hold Last Chord",
   "Walk Order", "Walk Step", "Elastic Barrier", "Distribution"
 };
 static const char* const xenBankNames[4] = { "SIEVE", "REGISTER", "HARMONY",
@@ -1486,10 +1649,9 @@ static const char* xenLabel(uint8_t i) {
                return n[v % 5]; }
     case 26: snprintf(b, sizeof(b), "%uB", (unsigned)(v + 1)); return b;
     case 27: snprintf(b, sizeof(b), "%u%%", (unsigned)v); return b;
-    case 28: { static const char* const n[4] = { "FLAT", "CLIMB", "FALL",
+    case 28: snprintf(b, sizeof(b), "%u%%", (unsigned)v); return b;
+    case 29: { static const char* const n[4] = { "FLAT", "CLIMB", "FALL",
                                                  "ARCH" };
-               return n[v & 3]; }
-    case 29: { static const char* const n[4] = { "Q1", "Q2", "Q3", "Q4" };
                return n[v & 3]; }
     case 30: return v ? "TONIC" : "OFF";
     case 31: return v ? "HOLD" : "OFF";
@@ -1506,9 +1668,10 @@ static const char* xenLabel(uint8_t i) {
 // two slots are idle: MOTION and TENS steer the Viterbi chain and this engine
 // never asks it, so they were knobs that changed nothing.
 static const uint8_t orpMax[32] = {
-  3, 5, 2, 3, 1, 3, 2, 2,             // PATTERN
-  3, 6, 11, 3, 3, 2, 0, 0,            // CELLS (last two idle)
-  0, 0, 0, 1, 0, 1, 2, 1,             // COMPOSE (KEY/SCALE/FSCALE mirror)
+  5, 5, 2, 3, 1, 3, 2, 2,             // PATTERN (1..6 voices)
+  3, 6, 11, 3, 3, 2, 0, 100,          // CELLS (slot 14 idle, 15 = REST END)
+  0, 0, 0, 1, 1, 1, 2, 1,             // COMPOSE (KEY/SCALE/FSCALE mirror,
+                                      // slot 20 = WALK MEM)
   1, 4, 3, 100, 3, 1, 4, 1            // FORM
 };
 static const uint8_t orpMir[32] = {
@@ -1521,8 +1684,8 @@ static const char* const orpNames[32] = {
   "Voices", "Graft Depth", "Rule Beats", "Rhythm Word", "Mirror Phrase",
   "Rest Stretch", "Degree Multiple", "Algorithm",
   "Cell Set", "Step Limit", "Degree Span", "Direction", "Colour Gate",
-  "Voice Stack", "--", "--",
-  "Key", "Scale", "Force To Scale", "Mirror Rules", "--",
+  "Voice Stack", "--", "Rest End",
+  "Key", "Scale", "Force To Scale", "Mirror Rules", "Walk Memory",
   "Melody Voice", "Graft Beats", "Double Bass",
   "Harmonic Rate", "Bar Restatement", "Cell Length", "Rest Amount",
   "Register Arc", "Land On Tonic", "Final Tail", "Final Lift"
@@ -1540,13 +1703,13 @@ static const uint8_t mrkMax[32] = {
                                       // barrier, multipliers, clock, ghost,
                                       // rest
   4, 6, 3, 2, 2, 3, 4, 3,             // REGISTER
-  2, 0, 0, 0, 0, 0, 0, 0,             // HARMONY (QUAL + mirrors)
+  2, 0, 100, 0, 0, 0, 0, 0,           // HARMONY (QUAL, REST END, mirrors)
   3, 4, 3, 3, 1, 1, 1, 2              // FORM
 };
 static const uint8_t mrkMir[32] = {
   0, 0, 0, 0, 0, 0, 0, 0,
   0, 0, 0, 0, 0, 0, 0, 0,
-  0, 5, 9, 10, 6, 7, 8, 1,
+  0, 5, 0, 10, 6, 7, 8, 1,
   0, 0, 0, 0, 0, 0, 0, 0
 };
 static const char* const mrkNames[32] = {
@@ -1554,7 +1717,7 @@ static const char* const mrkNames[32] = {
   "Multipliers", "MSM Clock", "Ghost Bias", "Rest Amount",
   "Octave Offset", "Leap Limit", "Register Spread", "Voicing Shape",
   "Voicing Size", "Inversion", "Octave Ceiling", "Intensity Spread",
-  "Quality Source", "Genre", "Mood", "Tension", "Complexity", "Era",
+  "Quality Source", "Genre", "Rest End", "Tension", "Complexity", "Era",
   "Surprise", "Key",
   "Harmonic Rate", "Bar Restatement", "Cell Length", "Register Arc",
   "Land On Tonic", "Hold Last Chord", "Final Fill", "Final Motif"
@@ -1566,7 +1729,8 @@ static const char* const mrkBankLong[4] = { "Cascade", "Register", "Harmony",
 static const uint8_t mrkBaseMap[8] = { 0, 1, 2, 24, 17, 18, 19, 22 };
 
 // mirrors: 1 KEY, 2 SCALE, 3 FSCALE, 4 MOTION, 5 GENRE, 6 CPX, 7 ERA,
-// 8 SURP, 9 MOOD, 10 TENS
+// 8 SURP, 10 TENS (9 was the MOOD mirror, retired when the plain row's
+// MOOD START / MOOD END took over)
 bool k4ToolBanks(uint8_t tool) { return tool >= 1 && tool <= 3; }
 
 // Xenakis holds 36 slots (its four banks plus the four DSS walk ones its base
@@ -1700,6 +1864,8 @@ static const char* orpLabel(uint8_t i) {
                return n[v & 3]; }
     case 13: { static const char* const n[3] = { "CLOSE", "OPEN", "WIDE" };
                return n[v % 3]; }
+    case 15: snprintf(b, sizeof(b), "%u%%", (unsigned)v); return b;
+    case 20: return v ? "2ND" : "1ST";
     case 21: return v ? "TOP" : "ALL";
     case 22: { static const char* const n[3] = { "ALL", "ODD", "EVEN" };
                return n[v % 3]; }
@@ -1747,6 +1913,7 @@ static const char* mrkLabel(uint8_t i) {
     case 15: snprintf(b, sizeof(b), "%uoct", (unsigned)(v & 3)); return b;
     case 16: { static const char* const n[3] = { "GENRE", "DIAT", "FLIP" };
                return n[v % 3]; }
+    case 18: snprintf(b, sizeof(b), "%u%%", (unsigned)v); return b;
     case 24: snprintf(b, sizeof(b), "%u", (unsigned)(v + 1)); return b;
     case 25: { static const char* const n[5] = { "FREE", "AABB", "ABAB",
                                                  "ABAC", "AABA" };
@@ -1776,13 +1943,36 @@ const char* k4SetLabel(uint8_t tool, uint8_t i) {
     case 6: snprintf(b, sizeof(b), "%u", (unsigned)k4Knob(4)); return b;
     case 7: snprintf(b, sizeof(b), "%u", (unsigned)k4Knob(5)); return b;
     case 8: snprintf(b, sizeof(b), "%u", (unsigned)k4Knob(6)); return b;
-    case 9: return k4MoodName();
     case 10: snprintf(b, sizeof(b), "%u", (unsigned)k4Knob(1)); return b;
     default: break;
   }
   if (tool == 1) return xenLabel(i);
   if (tool == 2) return orpLabel(i);
   return mrkLabel(i);
+}
+
+// the three engines' rest DIRECTION: FORM's REST is where the phrase opens,
+// and one more slot is where it closes - the same two-ended readout the MOOD
+// pair has, so a ramped silence reads as one arc instead of two numbers
+bool k4IsRestSlot(uint8_t tool, uint8_t slot) {
+  if (tool == 1) return slot == 27 || slot == 28;   // FORM REST / REST END
+  if (tool == 2) return slot == 27 || slot == 15;   // FORM REST / CELLS end
+  if (tool == 3) return slot == 7 || slot == 18;    // CASCADE REST / HARMONY
+  return false;
+}
+const char* k4RestArcName(uint8_t tool) {
+  static char b[12];                       // "100 > 100" = 9 + NUL
+  uint8_t a = 0, e = 0;
+  if (tool == 1)      { a = sXen[27]; e = sXen[28]; }
+  else if (tool == 2) { a = sOrp[27]; e = sOrp[15]; }
+  else if (tool == 3) { a = sMrk[7];  e = sMrk[18]; }
+  else return "";
+  if (a == e) {
+    snprintf(b, sizeof(b), "%u", (unsigned)a);
+    return b;
+  }
+  snprintf(b, sizeof(b), "%u > %u", (unsigned)a, (unsigned)e);
+  return b;
 }
 
 bool k4LeadToggle()  { sLead = !sLead; k4Refresh(); return sLead; }
@@ -2164,7 +2354,7 @@ static uint8_t opdChord(const opd::Multi &m, uint8_t beat, int oct,
 static int opdBody(int L) {
   // the knobs, in the operad's terms (Operads.h holds the law)
   opd::Params p;
-  p.voices  = (uint8_t)((sOrp[0] & 3) + 1);
+  p.voices  = (uint8_t)((sOrp[0] % 6) + 1);   // 1..6 stacked rows
   p.nest    = (uint8_t)(sOrp[1] % 6);
   p.arity   = (uint8_t)(sOrp[2] + 2);        // 2..4 beats
   p.fam     = sOrp[3] & 3;
@@ -2183,9 +2373,9 @@ static int opdBody(int L) {
   p.orderUp = algo == 2;
   p.melody  = sOrp[21] & 1;
   p.graft   = sOrp[22] % 3;
+  p.mem     = sOrp[20] & 1;      // WALK MEM: 1ST or 2ND order cells
   bool    doub  = (sOrp[23] & 1) != 0;
   uint8_t rate  = (uint8_t)(sOrp[24] + 1);
-  uint8_t restP = sOrp[27];
   uint8_t arc   = sOrp[28] & 3;
   uint8_t lastT = sOrp[29] & 1;
   uint8_t tail  = (uint8_t)(sOrp[30] % 5);
@@ -2214,8 +2404,11 @@ static int opdBody(int L) {
     if (cell >= (int)sMp.cells) cell = (int)sMp.cells - 1;   // the word ended
     int beat = opd::beatOfCell(sMp, cell);
     if (beat < 0) continue;                        // the word's lead-in rest
-    if (restP &&
-        (hash32(sSeed ^ ((uint32_t)st << 5) ^ 0x51ED270Bu) % 100u) < restP)
+    // REST -> REST END: the phrase's silence is a DIRECTION, read at this
+    // step's own place in the pattern (k4Ramp, the mood pair's line)
+    uint8_t restNow = k4Ramp((uint8_t)st, sOrp[27], sOrp[15]);
+    if (restNow &&
+        (hash32(sSeed ^ ((uint32_t)st << 5) ^ 0x51ED270Bu) % 100u) < restNow)
       continue;
     int oct = (int)keyOctave();
     if (arc == 1 && st >= L / 2) oct++;            // CLIMB
@@ -2303,9 +2496,7 @@ static int k4ToolBody(int L) {
     uint8_t ceilOct = (uint8_t)(4 + (sXen[15] % 5));
     uint8_t qsrc  = sXen[16] % 3;                 // GENRE / DIAT / FLIP
     uint8_t rate  = (uint8_t)(sXen[24] + 1);      // steps per chord
-    uint8_t restP = sXen[27];
-    uint8_t arc   = sXen[28] & 3;
-    uint8_t climax = sXen[29] & 3;
+    uint8_t arc   = sXen[29] & 3;
     uint8_t psh = (shape == 0) ? 1 : (shape == 1 ? 0 : 2);  // padShape layout
     // the walk's own state: one breakpoint in semitones, its velocity (ORDER
     // 2ND), the barrier's window round the register centre, and a draw counter
@@ -2332,7 +2523,7 @@ static int k4ToolBody(int L) {
     uint8_t lastN = 0, lastNotes[8];
     int qtr = L / 4;
     if (qtr < 1) qtr = 1;
-    int peak = (int)(climax + 1) * qtr;
+    int peak = 2 * qtr;              // the midpoint, as Operads and Markov do
     for (uint8_t st = 0; st < (uint8_t)L; st++) {
       if (k4Locked(st)) {                  // a kept chord carries the chain
         uint8_t ln = 0, lr = 0, lq = 0;
@@ -2352,8 +2543,11 @@ static int k4ToolBody(int L) {
         continue;
       }
       // REST: the form's silence draw (seeded, so M3 and F1 differ)
-      if (restP &&
-          (hash32(sSeed ^ ((uint32_t)st << 8) ^ 0x5A5A5A5Au) % 100u) < restP)
+      // REST -> REST END: the sieved phrase's silence ramps with the pattern
+      // instead of holding one amount for all of it
+      uint8_t restNow = k4Ramp((uint8_t)st, sXen[27], sXen[28]);
+      if (restNow &&
+          (hash32(sSeed ^ ((uint32_t)st << 8) ^ 0x5A5A5A5Au) % 100u) < restNow)
         continue;
       // the phase: RESET says where its clock starts
       uint8_t base = st;
@@ -2517,7 +2711,6 @@ static int k4ToolBody(int L) {
   float   m0   = mrkMul[sMrk[4] % 3];      // multipliers are {m0, 2-m0}
   uint8_t clock = sMrk[5] % 3;             // STEP / BEAT / BAR renewal
   uint8_t bias = sMrk[6];                  // ghosts on a gated step
-  uint8_t restP = sMrk[7];
   int     offs = (int)(sMrk[8] & 7) - 2;
   uint8_t leap = (uint8_t)(sMrk[9] % 7);
   uint8_t spread = sMrk[10] & 3;
@@ -2592,10 +2785,31 @@ static int k4ToolBody(int L) {
                       >= bias))
         continue;
     }
-    if (restP &&
-        (hash32(sSeed ^ ((uint32_t)st << 9) ^ 0x69696969u) % 100u) < restP)
+    // REST -> REST END: the cascade's silence is a direction too, so the
+    // breathing MSM can thin out (or thicken) toward the phrase end
+    uint8_t restNow = k4Ramp((uint8_t)st, sMrk[7], sMrk[18]);
+    if (restNow &&
+        (hash32(sSeed ^ ((uint32_t)st << 9) ^ 0x69696969u) % 100u) < restNow)
       continue;
-    uint8_t pc = pickPc(prev, st, prevRoot, prevQ, 255, K4_PLAN_NONE);
+    // PHRASE plan, shared with the Viterbi chain: a planned bar end pulls its
+    // landing, LAND HARD turns that into a near-veto, and with no template only
+    // the last step is constrained (the armed cadence's goal).  The letter-map
+    // restatement is still Viterbi-only - it copies bars, which the cascade
+    // does not write
+    uint8_t plan = K4_PLAN_NONE;
+    if (sPlanGoal != K4_PLAN_NONE &&
+        ((st % 16) == 15 || st == (uint8_t)(L - 1))) {
+      int bar = st / 16;
+      if (bar > 3) bar = 3;
+      plan = sPlanDeg[bar];
+      if (sTona[25] && st != (uint8_t)(L - 1) && plan != K4_PLAN_NONE) {
+        uint32_t he = hash32(sSeed ^ ((uint32_t)st << 8) ^ 0xA7u);
+        if ((he % 100u) < (uint32_t)sTona[25]) plan = K4_PLAN_NONE;
+      }
+    }
+    if (sLandHard && plan == K4_PLAN_NONE && st == (uint8_t)(L - 1))
+      plan = cadenceGoal();
+    uint8_t pc = pickPc(prev, st, prevRoot, prevQ, 255, plan);
     if (pc > 11) continue;
     if (leap && circDist(pc, prevPc) > leap) continue;
     uint8_t q = CHORD_Q_MAJ, ext = 0, inv0 = 0, sd = 255;
@@ -2662,6 +2876,11 @@ static int k4ToolBody(int L) {
       }
     }
   }
+  // a tool engine rewrote the pattern too, so the header re-anchors on the
+  // stored steps exactly as the Viterbi path below does - otherwise the walk
+  // and the proposals kept describing the pattern that was just replaced
+  histRebuild();
+  k4Refresh();
   return written;
 }
 
@@ -2671,8 +2890,12 @@ static int k4ApplyBody() {
   if (L <= 0) return 0;
   sChain = false;                         // the pattern itself is the context
   buildFw();
+  // PHRASE: goal + bar-end landings.  Built BEFORE the engine dispatch: the
+  // Viterbi chain used to be its only reader, but MARKOV scores through the
+  // same chain (pickPc), so a planned bar end belongs there as well.  Xenakis
+  // (sieve pitch) and Operads (no chain at all) ignore it and keep LAST
+  planBuild(L);
   if (sTool) return k4ToolBody(L);        // M1 menu ENC7 picked another engine
-  planBuild(L);                           // PHRASE: goal + bar-end landings
   uint8_t prev = 0;                       // start: the tonic
   uint8_t prevBass = sFw[0];
   uint8_t prevRoot = sFw[0];              // voice-leading context
@@ -2809,6 +3032,12 @@ static int k4ApplyBody() {
         if ((he % 100u) < (uint32_t)sTona[25]) plan = K4_PLAN_NONE;
       }
     }
+    // LAND HARD: with no template there is no bar-end plan, so the armed
+    // cadence still governs the LAST step - otherwise the knob is inert in the
+    // template the engine boots on.  SOFT is untouched, and LAST (the tonic
+    // landing) still overwrites the final chord after generation
+    if (sLandHard && plan == K4_PLAN_NONE && st == (uint8_t)(L - 1))
+      plan = cadenceGoal();
     uint8_t pPrev = prev, pRoot = prevRoot, pQ = prevQ, pSd = prevSd;
     uint8_t pc = pickPc(prev, st, prevRoot, prevQ, prevSd, plan);
     if (pc > 11) continue;
@@ -3480,7 +3709,12 @@ void k4Announce() {
 }
 
 // the WRITTEN progression: the pattern's chords in order, first four
-// numerals + how many follow ("I V vi IV +8") - what M3/F1/undo produced
+// numerals + how many follow ("I V vi IV +8") - what M3/F1/undo produced.
+// It takes the PERSISTENT header slot, not the info stripe: the header is
+// where the progression lives, and announcing on the stripe left the walk +
+// proposals of the pattern it had just replaced sitting above it, so the two
+// progressions on screen disagreed.  A knob turn or a focus move re-ranks
+// the slot as usual
 void k4AnnouncePattern() {
   char buf[24];
   int off = 0;
@@ -3493,20 +3727,23 @@ void k4AnnouncePattern() {
     if (n == 0) continue;
     uint8_t root, q;
     decodeChord(nt, n, &root, &q);
-    if (shown < 4) {
-      char sym[8];
-      numeral(root, q, sym, sizeof(sym));
-      if (off) off += snprintf(buf + off, sizeof(buf) - (size_t)off, " ");
-      off += snprintf(buf + off, sizeof(buf) - (size_t)off, "%s", sym);
-      if (off >= (int)sizeof(buf) - 1) { shown++; break; }
-      shown++;
-    } else {
-      rest++;
-    }
+    if (shown >= 4) { rest++; continue; }
+    char sym[8], piece[10];
+    numeral(root, q, sym, sizeof(sym));
+    snprintf(piece, sizeof(piece), " %s", sym);
+    // annAppend never cuts a numeral, so a long `sus`/`dim` chord is left out
+    // whole (and counted in the tail) instead of being spelled as another one
+    int next = annAppend(buf, off, sizeof(buf), piece);
+    if (next == off) { rest++; continue; }
+    off = next;
+    shown++;
   }
-  if (off && rest && off < (int)sizeof(buf) - 5)
-    snprintf(buf + off, sizeof(buf) - (size_t)off, " +%u", (unsigned)rest);
-  headerShow(buf[0] ? buf : "No Chords");
+  if (off && rest) {
+    char tail[8];
+    snprintf(tail, sizeof(tail), " +%u", (unsigned)rest);
+    annAppend(buf, off, sizeof(buf), tail);         // dropped when full
+  }
+  headerSetStick(buf[0] ? buf : "No Chords");
 }
 
 // ---------------------------------------------------------------------------

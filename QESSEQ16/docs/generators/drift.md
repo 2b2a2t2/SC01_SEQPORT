@@ -31,8 +31,8 @@ _Docs home: [Teensy2048](../README.md) · [Cheat sheet](../cheatsheet.md) · [Gl
   - **F1 BASE** — `ENC1 = OCT` (the track's own octave shift: the register the answer is voiced
     in, so the knob moves the whole progression up and down and the written chords follow), `ENC2 = FILL` (how many of the
     track's steps get a chord when `M3` writes, under `RHYTHM = FILL`), `ENC3 = HOW` (`SAME` /
-    `WALK` / `REPLY`, default `REPLY`; `REPLY` draws through the current `KEYMODE4` genre's
-    grammar), `ENC4 = ANCHOR` (0–100 %: how often `REPLY` keeps the
+    `WALK` / `REPLY` / `PATH`, default `REPLY`; `REPLY` and `PATH` draw through the current
+    `KEYMODE4` genre's grammar), `ENC4 = ANCHOR` (0–100 %: how often `REPLY` keeps the
     feeder's own chord instead of replacing it)
   - **F2 VOICE** — `SHAPE` (Close / Open / Drop) · `SIZE` (Triad / 7th / 9th) · `VOICE` (0–3
     octaves) · `INV` (`Nat` = nearest voice leading, or `1st`/`2nd`/`3rd` forced). These are the
@@ -51,7 +51,7 @@ _Docs home: [Teensy2048](../README.md) · [Cheat sheet](../cheatsheet.md) · [Gl
     pattern and takes the undo snapshot). Opening the page drops the `M1` edit radio (one
     radio, like ARP/BASS/LEAD/HARM/COMP/SKANK), and a channel / `TRACK` / `TYPE` / mode change
     closes it; `M2` again closes the page.
-- **Three ways to answer the feeder** (`HOW`, default **`REPLY`**):
+- **Four ways to answer the feeder** (`HOW`, default **`REPLY`**):
   - **SAME** — the mapping check: every step of a block plays the feeder's chord, re-voiced. Clear,
     no surprises; use it to hear what the read found. Not the default, because it is a *copy* of the
     feeder's progression rather than a second one.
@@ -68,6 +68,27 @@ _Docs home: [Teensy2048](../README.md) · [Cheat sheet](../cheatsheet.md) · [Gl
     The draw is **deterministic** (a hash of the block, the chord and a per-track seed), so the
     automatic update after a feeder edit produces the same answer; **`M3` bumps the seed**, so
     every write is a fresh answer.
+  - **PATH** — `REPLY`'s draw **anchored at both ends** of the feeder's phrase, so the answer
+    has a trajectory instead of only a destination. The feeder's **first** chord keeps block 0
+    (plain `REPLY` draws that block from the feeder's *last* chord, as if a cycle that has not
+    started were already continuing) and its **last** chord keeps the final block, exactly as
+    every policy already does; between the two, the engine lays a **degree line** — the
+    **shortest** way round the 7-degree cycle, never more than one degree per block, endpoints
+    exact — and each drawn block is pulled toward the degree that line puts at its index. The
+    pull is a **weight**, not a veto: the genre grammar, `ANCHOR`'s keep-chance and `RATE`'s
+    rings all still decide inside it, so `PATH` is anchored, not on rails.
+    - Why a line and not a **Lagrange** polynomial through the anchors: degrees are a **7-cycle**
+      (6 → 0 is one step, and there is no degree 3.5), and a cubic through anchors at
+      `0 / 4 / 0 / 4` evaluates to about `5.3` and `−1.3` between them — chords that do not exist,
+      so the middle of the phrase would clamp onto one degree or spill into borrowed roots. A
+      smooth curve belongs on a **continuous** quantity (the answer's register), not on a scale;
+      that is a future option, not this one.
+    - **When there is nothing to anchor it falls back to `REPLY` for that derivation**: a feeder
+      that offers a single block, or an anchor chord outside the key (a borrowed root has no
+      degree). A one-chord feeder cannot have a line.
+    - `ANCHOR` keeps its job (chance to keep the feeder chord) on the level-0 blocks the draw
+      still touches; the two **anchors themselves are kept unconditionally**, because a
+      probability is not an anchor.
 - **`RATE` is the movement** (`F3 FIT`, `ENC4`, 0–100 %, boot 50): without it the answer is one
   fixed snapshot — loop the pattern and bar 9 equals bar 1 forever, which is not what the name
   promises. With it, each **feeder cycle** (the source's playhead wrapping, not a bar) rolls the

@@ -286,6 +286,74 @@ int main() {
            "fit: a one-step pattern keeps the first beat");
   }
 
+  // 12. WALK MEMORY (2ND order): once a cell has leapt three degrees or more,
+  //     the next interval turns back - the first-order walk under the same
+  //     knobs climbs in one direction for the whole rule
+  {
+    opd::Params p = opd::defaults();
+    p.voices = 1;
+    p.melody = 0;
+    p.dir = 0;                                  // UP: first order climbs
+    p.set = 2;                                  // LEAP cells: 3, 2, 1
+    p.stepMax = 7;
+    p.span = 12;                                // room to climb, no octave fold
+    p.mem = 0;
+    opd::Multi a;
+    opd::rule(a, p, 4, 0xFFFFu);
+    int climbs = 0, falls = 0;
+    for (uint8_t q = 1; q < a.arity; q++) {
+      if ((int)a.deg[0][q] > (int)a.deg[0][q - 1]) climbs++;
+      if ((int)a.deg[0][q] < (int)a.deg[0][q - 1]) falls++;
+    }
+    expect(climbs == 3, "1ST order UP climbs the whole rule");
+    expect(falls == 0, "1ST order UP never turns down");
+    p.mem = 1;
+    opd::Multi b;
+    opd::rule(b, p, 4, 0xFFFFu);
+    bool ok = true;
+    int down = 0;
+    for (uint8_t q = 2; q < b.arity; q++) {
+      int i1 = (int)b.deg[0][q - 1] - (int)b.deg[0][q - 2];
+      int i2 = (int)b.deg[0][q] - (int)b.deg[0][q - 1];
+      if (i1 >= 3 && i2 >= 3) ok = false;
+      if (i1 <= -3 && i2 <= -3) ok = false;
+    }
+    for (uint8_t q = 1; q < b.arity; q++)
+      if ((int)b.deg[0][q] < (int)b.deg[0][q - 1]) down++;
+    expect(ok, "2ND order: no two large same-sign intervals in a row");
+    expect(down >= 1, "2ND order: the leap turns back at least once");
+    expect(b.arity == a.arity, "2ND order keeps the rule's size");
+    expect(b.cells == a.cells, "2ND order keeps the rhythm word");
+  }
+
+  // 12b. a rule longer than the interval word's four beat rows must not read
+  //      past the table (the clamp: the fourth row is reused)
+  {
+    opd::Params p = opd::defaults();
+    p.voices = 2;
+    p.mem = 1;
+    opd::Multi m;
+    opd::rule(m, p, 9, 0x1F1Fu);
+    expect(m.arity == 9, "a nine-beat rule keeps its length");
+    bool sane = true;
+    for (uint8_t v = 0; v < m.voices; v++)
+      for (uint8_t q = 0; q < m.arity; q++)
+        if (m.deg[v][q] < -12 || m.deg[v][q] > 12) sane = false;
+    expect(sane, "a nine-beat rule stays inside its span");
+  }
+
+  // 13. six voices: a stack above four still builds and still spells a chord
+  {
+    opd::Params p = opd::defaults();
+    opd::Multi m, scratch;
+    p.voices = 6;
+    expect(opd::build(m, scratch, p, 64, 0x33u), "six voices build");
+    expect(m.voices == 6, "six voices kept through the build");
+    p.voices = 7;                              // clamped to MAX_VOICES
+    expect(opd::build(m, scratch, p, 64, 0x33u), "seven voices still build");
+    expect(m.voices == 6, "voices clamp at MAX_VOICES");
+  }
+
   printf("operad tests: %d checks, %d failure(s)\n", checks, failures);
   return failures ? 1 : 0;
 }

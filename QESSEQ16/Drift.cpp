@@ -11,6 +11,7 @@
 #include "Gen.h"        // seqGenFillOf / seqGenAlgoOf / genSeedOnce
 #include "Encoders.h"   // encStep / encDrain (the SEQ knob feel)
 #include "bjorklund.h"  // Euclidean placement, the same roll the HARM bake uses
+#include "DriftPath.h"    // the degree line behind HOW = PATH
 
 // ---------------------------------------------------------------------------
 // per-track settings (16 slots, RAM only - like the HARM page)
@@ -73,10 +74,10 @@ static void driftPct(uint8_t *slot, int16_t *res, int16_t counts) {
   *slot = (uint8_t)v;
 }
 
-void driftHowAdjust(int16_t c)  { driftEnum(&sHow[driftIdx()], &rHow, c, 2); }
+void driftHowAdjust(int16_t c)  { driftEnum(&sHow[driftIdx()], &rHow, c, 3); }
 uint8_t driftHow()              { return sHow[driftIdx()]; }
 const char* driftHowName() {
-  static const char* n[3] = { "SAME", "WALK", "REPLY" };
+  static const char* n[4] = { "SAME", "WALK", "REPLY", "PATH" };
   return n[driftHow()];
 }
 
@@ -149,6 +150,11 @@ static uint8_t sBCount;
 static uint8_t sTRoot[DRIFT_BLOCK_MAX];
 static uint8_t sTQ[DRIFT_BLOCK_MAX];
 static bool    sTChrom[DRIFT_BLOCK_MAX];
+// PATH's degree line, one entry per block, and whether it applies to this
+// read at all (a single block, or an anchor chord outside the key, has no
+// line to lay - those derivations fall back to plain REPLY)
+static uint8_t sPathDeg[DRIFT_BLOCK_MAX];
+static bool    sPathOk = false;
 
 // block index per DRIFT step
 static uint8_t sMap[DRIFT_STEP_MAX];
@@ -300,7 +306,8 @@ static void driftFit(uint8_t L) {
 // relative, the subdominant and the neighbouring degrees so the answer
 // still belongs to the progression
 static uint8_t driftDrawReply(uint8_t fromPc, uint8_t pos, uint8_t fallbackQ,
-                              uint8_t* outQ, uint32_t h, uint8_t ring) {
+                              uint8_t* outQ, uint32_t h, uint8_t ring,
+                              uint8_t targetDeg) {
   uint32_t w[12];
   uint32_t total = 0;
   for (uint8_t pc = 0; pc < 12; pc++) {
@@ -317,6 +324,19 @@ static uint8_t driftDrawReply(uint8_t fromPc, uint8_t pos, uint8_t fallbackQ,
     } else if (ring >= 2) {
       if (df == 2 || df == 10 || df == 4 || df == 7) s += 2500;
       s = s / 2 + 1;
+    }
+    // PATH's pull: drawn toward the degree the anchor line puts at this
+    // block, with a weight comparable to the relation bonuses above - a bias
+    // among the near candidates, not a veto, so the grammar still speaks
+    if (targetDeg < 7) {
+      bool inT = false;
+      uint8_t dg = k4FwDegree(pc, &inT);
+      if (inT) {
+        uint8_t dd = (uint8_t)((dg > targetDeg) ? (dg - targetDeg)
+                                                : (targetDeg - dg));
+        if (dd > 3) dd = (uint8_t)(7 - dd);   // circular, like the degrees
+        s += (uint32_t)(3500 - 500 * (int)dd);
+      }
     }
     if (s == 0) s = 1;
     w[pc] = s;
@@ -336,16 +356,39 @@ static uint8_t driftDrawReply(uint8_t fromPc, uint8_t pos, uint8_t fallbackQ,
   return pc;
 }
 
+// PATH's line: anchor the answer at BOTH ends of the feeder's phrase - its
+// first chord keeps block 0, its last keeps the final block - and lay the
+// shortest degree walk between them, so the blocks inside are drawn along a
+// route instead of wandering (REPLY's draw still decides every one of them).
+// With nothing to anchor (one block) or an anchor outside the key (a borrowed
+// chord has no degree), there is no line and PATH behaves as REPLY
+static void driftPathBuild(uint8_t how) {
+  sPathOk = false;
+  if (how != DRIFT_HOW_PATH || sBCount < 2) return;
+  if (sBChrom[0] || sBChrom[sBCount - 1]) return;
+  bool inA = false, inB = false;
+  uint8_t a = k4FwDegree(sBRoot[0], &inA);
+  uint8_t b = k4FwDegree(sBRoot[sBCount - 1], &inB);
+  if (!inA || !inB) return;
+  driftPathDeg(a, b, sBCount, sPathDeg);
+  sPathOk = true;
+}
+
 static void driftTargets() {
   uint8_t how = driftHow();
   uint8_t anchor = driftAnchor();
   uint8_t pos = sPos[driftIdx()];
+  driftPathBuild(how);
   for (uint8_t i = 0; i < sBCount; i++) {
     sTRoot[i] = sBRoot[i];
     sTQ[i] = sBQ[i];
     sTChrom[i] = sBChrom[i];
-    if (how != DRIFT_HOW_REPLY) continue;
+    if (how != DRIFT_HOW_REPLY && how != DRIFT_HOW_PATH) continue;
     if (i + 1 == sBCount) continue;        // the phrase always comes home
+    // PATH's start anchor: block 0 IS the feeder's opening chord, so the
+    // answer begins where the feeder begins (REPLY draws it from the feeder's
+    // LAST chord instead, as if continuing a cycle that has not started)
+    if (how == DRIFT_HOW_PATH && sPathOk && i == 0) continue;
     // how far this block has drifted: the position moves one block per cycle,
     // round-robin, so `pos` alone gives every block's level - no per-block
     // history, and a feeder edit still reproduces the same answer
@@ -364,7 +407,8 @@ static void driftTargets() {
     if (ring == 3) continue;
     uint8_t prevPc = (i > 0) ? sTRoot[i - 1] : sBRoot[sBCount - 1];
     uint8_t q = sBQ[i];
-    uint8_t pc = driftDrawReply(prevPc, i, sBQ[i], &q, h >> 3, ring);
+    uint8_t targetDeg = (how == DRIFT_HOW_PATH && sPathOk) ? sPathDeg[i] : 0xFF;
+    uint8_t pc = driftDrawReply(prevPc, i, sBQ[i], &q, h >> 3, ring, targetDeg);
     bool inKey = false;
     k4FwDegree(pc, &inKey);
     sTRoot[i] = pc;

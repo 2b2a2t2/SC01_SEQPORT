@@ -273,6 +273,61 @@ is queued in *Active*.
   `tools/header_lint.py` 0 findings; **not yet auditioned** (no board attached);
   2026-12-04
 
+- [x] **KEYMODE4: the plain row carries a MOOD START / MOOD END arc** (user request:
+  *"In KEYMODE4 (menu edit OFF) we should replace ENC1 Genre ... by a MoodStart and
+  replace ENC2 MOOD ... by a MoodEnd"*). The row's first two slots were the genre and
+  the single mood bias; they are now the mood the phrase **opens** on and the one it
+  **closes** on, and the bias the engine scores with is the straight line between them
+  by step index (read at each step's own place, so the ranking at the focus and
+  `M3`/`F1` agree). `sMoodEnd` is the new end value and `MOOD` keeps its byte, which is
+  what `MOOD START` writes — one value with two labels, so the plain row and the `M1`
+  edit row cannot disagree; both ends boot `50`, the flat knob the engine had, so an
+  untouched arc sounds unchanged. `GENRE` (18 tables, clamped) moved to the edit row's
+  `ENC5` next to `MOOD` on `ENC6`, which is where they already were — the row just stops
+  showing them. The ramp feeds `scorePc`'s bright/dark term and the borrowed chord's
+  quality. `Key4.cpp/.h`, `Events.cpp`, `Display.cpp`, `Bindings.cpp` (`MOODST` /
+  `MOODEND`), `ScreenPanel.cpp` (`MOOD START` / `MOOD END`), `docs/modes/keymode.md`,
+  `docs/cheatsheet.md`, `docs/reference/bindings.md`, `docs/glossary.md`,
+  `docs/status.md`; compiled for the SC01 target, **not yet auditioned** (no board
+  attached); 2026-12-06
+
+- [x] **KEYMODE4: a direction for each alternate engine, and constraints for the phrase**
+  (user request: *"now that we can set a mood start and end, we can set directions for
+  our generative tools?"*, then the scoped plan review). `REST END` gives Xenakis (slot
+  28, beside `REST` inside `FORM` — `CLIMAX` retired, so the arc's peak is the pattern's
+  midpoint in all three engines and slot 19 went back to the `ERA` mirror), Operads (slot
+  15) and Markov (slot 18, one press from the tool's own row: `CASCADE`'s `REST` is at
+  `ENC8`, `REST END` is the base row's `ENC6`) the same two-ended readout the mood pair
+  has — `REST` is the amount the phrase opens on, `REST END` the amount it
+  closes on, and the gate is `k4Ramp()`, the linear step-index line `moodAt()` was built
+  from (so a ramped silence is one arc, announced as `Rest 0 > 40` when the ends differ
+  and as a single number when they do not). The bar-end plan in `planBuild` became a
+  **retrograde Viterbi** (7 degrees × up to 4 bars, best path to the goal, repeated
+  adjacent bar ends refused) where it was one greedy bar end at a time. The `EMB` row's
+  idle `ENC4`/`ENC5` became `OPEN` (`ANY`/`I`/`V`/`I-vi`: the phrase's first degree) and
+  `LAND` (`SOFT`/`HARD`: the planned landing as a near-veto); both **scale** `scorePc` and
+  never zero it, so a step whose whole set is blocked keeps the soft score instead of
+  falling silent; `planBuild` runs before the engine dispatch, so `OPEN`, `LAND` and the
+  bar-end plan itself reach Viterbi **and Markov** (Xenakis' pitch comes from the sieve,
+  Operads never asks the chain, and the letter-map restatement stays Viterbi's), and with
+  the boot template `FREE` there is no bar-end plan, so `HARD` governs the last step while
+  `LAST` overrides it afterwards. A table with no path to the goal now **clears** the plan
+  instead of landing on the goal at every bar. Operads gained `WALK MEM` (second-order cells: a leap of three degrees
+  or more turns back) and `VOICES` 1–6 (`MAX_VOICES` 4 → 6, +252 B statically, the extra
+  stack rows only sounding at 5–6). `MOOD` gave up its window on Markov's `HARMONY` bank
+  (the plain row's `MOOD START` / `MOOD END` are the pair now); `ERA` keeps its Xenakis
+  window, and nothing else was renamed. `Operads.h`'s
+  interval word was also held inside its table: it was indexed by beat count, so a rule
+  longer than four beats read past it (the shipped arity of 2–4 never hit it, a host test
+  now does). `Key4.cpp/.h`, `Operads.h`, `Events.cpp`, `Display.cpp`, `Bindings.cpp`,
+  `ScreenPanel.cpp`, `tools/operad_test.cpp` (**86 checks**, 0 failures — the three new
+  batches are the 2ND-order walk, the six-voice stack and a nine-beat rule),
+  `docs/modes/keymode.md`, `docs/cheatsheet.md`, `docs/reference/bindings.md`,
+  `docs/glossary.md` (new **Direction** entry), `docs/status.md`, `CHANGELOG.md`; compiled
+  for the SC01 target (774 211 B flash, 59 %, RAM 235 556 B / 71 %, 92 124 B free),
+  `tools/header_lint.py`;
+  **not yet auditioned** (no board attached); 2026-12-06
+
 - [x] **DRUM: BREAKS is Think + Apache, JUNGLE chops the Winstons' other bars**
   (user report: *"give JUNGLE and BREAKS the same treatment FUNK and DNB just got:
   author them from the actual breaks (Think, Apache, the Winstons' other sections)"*).
@@ -805,4 +860,24 @@ is queued in *Active*.
 - [x] **FOLLOW knob FREEZE (OFF/ON/FREEZE)** — SEQMODE3 **ENC3** goes from two-state to **three-state**: `OFF` (own steps play the stored line) → `ON` (notes re-resolve live from the feeder) → `FREEZE` (**keep the last incoming chord**). In FREEZE the follower still runs — its **own steps keep gating the rhythm** — but the **chord it plays is latched once** on its first frozen active step (the feeder's current chord, same backward scan as live follow) and **replayed unchanged** even as the feeder walks on. Activation still comes from the listener's own pattern (a rest/miss step stays silent; the latch is only *what* plays, not *when*). Leaving FREEZE (to OFF or ON) clears the per-channel cache `frzN`/`frzCh` (declared next to `harmLive`/`skankLive`) so re-entering FREEZE recaptures fresh. FREEZE is a form of following: `seqFollow()`/`seqFollowOf()` return true for both ON and FREEZE (mode `!= 0`) so every existing gate that checks them keeps working; only chord resolution changes. Implementation: `followOn[16]` becomes a 3-state `uint8_t` mode array (`0/1/2`) in `SeqClock.cpp` with the new mode API (`seqFollowMode()`, `seqFollowModeOf()`, `seqFollowFreezeOf()`, `seqFollowModeSet()`, `seqFollowModeSetOf()`); the `follow` block in `Keyboard.cpp seqAdvanceOnce` gains the frozen branch; `ch` points at `frzCh[c]` when frozen; the **live SKANK refresh is gated off when frozen** (`&& !frz`) so the latched chord keeps playing. **EEPROM unchanged in length** — `b[243+i]` now stores the raw mode (0/1/2) instead of a bool; old 0/1 saves still load correctly (clamped). `SeqClock.cpp/h`, `Keyboard.cpp` (freeze cache + follow block + `ch` selection + skank gate + EEPROM), `Events.cpp` (ENC3 3-state cycle, 4 counts = 1 state, wraps), `Display.cpp` (`OFF`/`ON`/`FREEZE` value), README; 2026-10-22
 - [x] Untrack `.DS_Store` + add to `.gitignore` — 2026-10-12
 - [x] Add MIT `LICENSE` (README promised it) — 2026-10-12
+- [x] **DRIFT: `HOW = PATH` — the answer anchored at both ends**
+  (user request: *"could we improve the SEQMODE drift engine? add lagrange anchors?"*). `HOW`
+  gained a fourth value; `SAME`/`WALK`/`REPLY` keep their numbers and `REPLY` stays the default.
+  Under `PATH` the feeder's **first** chord keeps block 0 (plain `REPLY` draws that block from the
+  feeder's *last* chord, as if a cycle that had not started were already continuing) and its last
+  chord keeps the final block as every policy already did; between them a **degree line** — the
+  shortest way round the 7-cycle, endpoints exact — biases each drawn block through one extra
+  weight term in `driftDrawReply` (`+3500 − 500 × degree distance`), so the grammar, `ANCHOR` and
+  `RATE`'s rings still choose among the candidates. Falls back to `REPLY` for a derivation with
+  nothing to anchor (one block, or an anchor outside the key). **No Lagrange polynomial**, and the
+  docs say why: degrees are a 7-cycle (no degree 3.5) and a cubic through anchors at `0/4/0/4`
+  evaluates to ≈5.3 and ≈−1.3 — the middle blocks would clamp onto one degree or spill into
+  borrowed roots; a smooth curve belongs on a continuous quantity (the answer's register), which
+  waits on a free encoder (`F1`–`F3` all use `ENC1-4`, `ENC5-8` keep `GATE`/`VEL`/`ACC`/`PROB`).
+  `DriftPath.h` (new, pure: `driftPathDeg`) and `tools/drift_test.cpp` (new, **20 373 checks**, 0
+  failures — endpoints, the wrap, `n = 1/2`, `A == B`, monotone direction, anchor band and the
+  step bound across every pair and length), `Drift.cpp`/`Drift.h`, `docs/generators/drift.md`,
+  `docs/status.md`, `CHANGELOG.md`; compiled for the SC01 target (774 675 B flash, 59 %, RAM
+  235 620 B / 71 %, 92 060 B free), `tools/header_lint.py`; **not yet auditioned** (no board
+  attached); 2026-12-06
 - [x] (move finished backlog/active items here)

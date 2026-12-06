@@ -565,7 +565,7 @@ void refreshMainScreen() {
   bool key4Ov = (b.enc == ENC_KEY4_PREV);
   // ...or its sticky EMB menu (EMB / PLACE)
   bool key4Emb = (b.enc == ENC_KEY4_EMB);
-  // ...or the M1 EDIT menu (OCT/SCALE/KEY/FSCALE/GENRE/MOOD/TOOL/WRITE)
+  // ...or the M1 EDIT menu (OCT/SCALE/KEY/FSCALE/GENRE/MOOD/TOOL/STEP)
   bool key4Edit = (b.enc == ENC_KEY4_EDIT);
   // ...or the M2 TONALITY page - four banks, F1..F4 pick one
   bool key4Menu = (b.enc >= ENC_KEY4_MENU && b.enc <= ENC_KEY4_MENU4);
@@ -898,9 +898,9 @@ void refreshMainScreen() {
       snprintf(val, sizeof(val), "%s",
                seqSpeedName(seqSpeedIdxOf((uint8_t)(seqEditChannel() - 1))));
     } else if (key4 && c == 0) {
-      snprintf(val, sizeof(val), "%s", k4GenreName());  // ENC1 = genre (full)
+      snprintf(val, sizeof(val), "%s", k4MoodStartName()); // ENC1 = MOOD START
     } else if (key4 && c == 1) {
-      snprintf(val, sizeof(val), "%s", k4MoodName());   // ENC2 = MOOD
+      snprintf(val, sizeof(val), "%s", k4MoodEndName());   // ENC2 = MOOD END
     } else if (key4 && c == 2) {
       snprintf(val, sizeof(val), "%u", k4Knob(1));      // ENC3 = TENS
     } else if (key4 && c == 3) {
@@ -926,8 +926,12 @@ void refreshMainScreen() {
       snprintf(val, sizeof(val), "%s", k4EmbPlaceName()); // ENC2 = PLACE
     } else if (key4Emb && c == 2) {
       snprintf(val, sizeof(val), "%u", k4Knob(5));         // ENC3 = ERA
+    } else if (key4Emb && c == 3) {
+      snprintf(val, sizeof(val), "%s", k4OpenName());      // ENC4 = OPEN
+    } else if (key4Emb && c == 4) {
+      snprintf(val, sizeof(val), "%s", k4LandName());      // ENC5 = LAND
     } else if (key4Emb) {
-      snprintf(val, sizeof(val), "");                   // ENC3..8 idle
+      snprintf(val, sizeof(val), "");                   // ENC6..8 idle
     } else if (key4Step) {
       // held-step values: the step's own OCT / degree / inversion / spread
       int8_t ss = k4StepSelGet();

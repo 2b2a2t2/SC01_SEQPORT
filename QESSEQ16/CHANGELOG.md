@@ -6,6 +6,84 @@ de-facto version marker is the size of the saved-settings block (see
 
 ## Unreleased
 
+### DRIFT: `HOW = PATH` anchors the answer at both ends
+
+- **`HOW` gained a fourth value, `PATH`** (user request: *"could we improve the SEQMODE drift
+  engine? add lagrange anchors?"*). `SAME` / `WALK` / `REPLY` keep their numbers, so nothing stored
+  or announced changes meaning; `REPLY` stays the default. Under `PATH` the answer is anchored at
+  **both** ends of the feeder's phrase — the feeder's first chord keeps block 0 (plain `REPLY`
+  draws that block from the feeder's *last* chord, as if a cycle that had not started were already
+  continuing) and its last chord keeps the final block, as before — and the blocks between are
+  drawn toward a **degree line** joining the two: the shortest way round the 7-degree cycle, never
+  more than one degree per block, endpoints exact.
+- **Anchored, not on rails.** The line enters `driftDrawReply` as one more weight term
+  (`+3500 − 500 × degree distance`, on the same scale as the relative/subdominant bonuses), so the
+  genre grammar, `ANCHOR`'s keep-chance and `RATE`'s near/far/home rings still choose among the
+  candidates. `PATH` falls back to `REPLY` for a derivation with nothing to anchor: a single block,
+  or an anchor chord outside the key (a borrowed root has no degree).
+- **No Lagrange polynomial, deliberately** (the request's own wording). Degrees are a 7-cycle
+  (6 → 0 is one step, there is no degree 3.5) and a cubic through anchors at `0/4/0/4` evaluates to
+  ≈`5.3` and ≈`−1.3` between them — the middle blocks would clamp onto one degree or spill into
+  borrowed roots. A smooth curve belongs on a continuous quantity (the answer's register); the
+  DRIFT page has no free encoder for an `OCT` start/end pair, so that stays a future option.
+- `DriftPath.h` holds the line (`driftPathDeg`) as pure code so the new host test can reach it:
+  `tools/drift_test.cpp` pins endpoints, the shortest way round the wrap (6 → 1 goes up through 0,
+  not down), `n = 1/2`, `A == B`, monotone motion and the one-degree-per-block bound across every
+  pair and length. `Drift.cpp` / `Drift.h` / `docs/generators/drift.md` / `docs/status.md` changed
+  with it.
+
+### KEYMODE4: the plain row opens and closes on a mood arc
+
+- **The plain row's `GENRE` slot became `MOOD START` and its `MOOD` slot `MOOD END`**
+  (user request: *"In KEYMODE4 (menu edit OFF) we should replace ENC1 Genre ... by a
+  MoodStart and replace ENC2 MOOD ... by a MoodEnd"*). The pair is the brightness bias
+  at the pattern's **first** and **last** step, and the scoring ramps linearly between
+  them by step index, so a progression can open `DARK` and end `LIGHT` — or close where
+  it started. Both ends boot at `50`, which is the flat mood the single knob carried, so
+  an arc nobody moves sounds exactly as before. The ramp feeds `scorePc`'s bright/dark
+  term and the borrowed chord's major/minor choice, and it is read at each step's own
+  place in the arc, so the ranking at the focus and `M3`/`F1`'s writes agree.
+- **`GENRE` and `MOOD` stay on the `M1` edit row, on `ENC5` / `ENC6`.** The genre is a
+  set-up choice rather than a performance one, and `MOOD` is *the same byte* `MOOD START`
+  writes — one value with two labels, so the two rows can never disagree: an arc dialled
+  on the plain row reads in the edit menu as its opening mood.
+- **KEYMODE4: a direction for each alternate engine, and constraints for the phrase**:
+  `REST END` turns each engine's fixed silence amount into a ramp — Xenakis (slot 28,
+  beside `REST` inside `FORM`, where `CLIMAX` retired so the arc's peak is the pattern's
+  midpoint in all three engines and slot 19 went back to the `ERA` mirror), Operads
+  (slot 15) and Markov (slot 18) read `REST -> REST END` at each step's own place
+  through the same `k4Ramp()` the mood pair uses, and both halves announce the pair
+  (`Rest 0 > 40`). The bar-end plan is a **retrograde Viterbi** (7 degrees × 4 bars)
+  instead of one greedy bar end at a time, so the landing plan is a path to the cadence
+  rather than a chain of locally good bar ends. The `EMB` row's idle `ENC4`/`ENC5` became
+  `OPEN` (`ANY` / `I` / `V` / `I-vi`, the phrase's first degree) and `LAND`
+  (`SOFT` / `HARD`, the planned landing as a near-veto); both scale `scorePc` and never
+  zero it, so a step whose whole set is blocked falls back to the soft score instead of
+  falling silent. `OPEN` and `LAND` reach Viterbi **and Markov** — `planBuild` runs before
+  the engine dispatch and the cascade's `pickPc` takes the bar-end plan, so `PHRASE`
+  shapes it too (the letter-map restatement stays Viterbi's); Xenakis' pitch comes from
+  the sieve and Operads never asks the chain. Under the boot template `FREE`
+  there is no bar-end plan, so `HARD` still governs the last step and `LAST` overrides it;
+  and a table with no path to the goal now clears the plan instead of landing on the goal
+  at every bar. Operads gained `WALK MEM` (`1ST` / `2ND`: a leap of three degrees or more
+  turns back on the next interval) and `VOICES` 1–6 (`MAX_VOICES` 4 → 6, +252 B, the extra
+  rows only sounding at 5–6). `MOOD` gave up its window on Markov's `HARMONY` bank, its
+  replacement being the plain row's `MOOD START` / `MOOD END` pair; `ERA` keeps its Xenakis
+  window.
+- **The header shows the arc, not the end that moved**: dialling either mood slot
+  announces `Mood DARK > LIGHT` while the two ends sit in different bands, and the plain
+  single word (`Mood MIXED`) when they do not — a two-unit move inside one band is not an
+  audible arc, and `LIGHT > LIGHT` would read as a fault. The `M1` edit row's `MOOD`
+  announces the same pair, since it writes the ramp's start.
+- `Key4.cpp/.h` (`sMoodEnd`, `moodAt`, `k4MoodEndAdjust`, `k4MoodArcName`,
+  `k4MoodStartName` / `k4MoodEndName`, and `k4Knob(0)` is the ramp start),
+  `Events.cpp` (the row's two slots
+  and their `Mood Start DARK` / `Mood End LIGHT` announcements), `Display.cpp` (the row's
+  value column), `Bindings.cpp` (`MOODST` / `MOODEND`, the OLED's 7-character cells),
+  `ScreenPanel.cpp` (the panel spells them out as `MOOD START` / `MOOD END`),
+  `docs/modes/keymode.md`, `docs/cheatsheet.md`, `docs/reference/bindings.md`,
+  `docs/glossary.md`, `docs/status.md`.
+
 ### KEYMODE4: `Xenakis` crosses its sieve stochastically
 
 - **The `Xenakis` engine's roots are chosen by a Dynamic Stochastic Synthesis pitch
@@ -419,6 +497,15 @@ de-facto version marker is the size of the saved-settings block (see
   progression vanish and reappear. The slot now keeps its own copy of the persistent note
   (`scrHeaderNote()`), so the temporary message stays on the info stripe and the progression above
   it keeps reading. The 128×64 strip is unchanged: its one line still gives way to the message.
+- **A generate lands in the header, not beside it.** `M3` / `F1` / undo announced the written
+  progression (`I V vi IV +8`) on the info stripe while the header kept the walk and proposals of
+  the pattern that gesture had just replaced — two progressions on screen, and the one in the header
+  was the stale one. The written progression now takes the header's own slot
+  (`k4AnnouncePattern()` → `headerSetStick()`), so the header reads the chords that were actually
+  stored, and the next knob turn or focus move re-ranks it. Its numerals are appended whole
+  (`annAppend()`), so a `sus`/`dim` chord can no longer be cut into a different one, and the `TOOL`
+  engines (Xenakis/Operads/Markov) re-anchor the context (`histRebuild()` + `k4Refresh()`) like the
+  Viterbi path, instead of leaving the header's ranking on the replaced pattern.
 
 ### CC motion record — four automation lanes per channel
 

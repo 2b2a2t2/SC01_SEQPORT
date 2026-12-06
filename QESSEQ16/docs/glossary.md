@@ -32,6 +32,13 @@ or "type" knob): MONO is `ROOT` / `BASS` / `ARP` / `STRUM` / `LEAD`, POLY is `ST
 **Pattern length (`LEN`)** — how many steps the track actually plays, up to 64. Different
 lengths per track are the point: that is how polimeter and polyrhythm happen.
 
+**Direction** — a knob **pair** read as a straight line over the pattern: the first end is
+the value at step 0, the second is the value at the last step, and every step in between
+reads its own place on that line. `MOOD START` / `MOOD END` is the first pair; each of the
+three alternate `KEY 4` engines has one too (`REST` / `REST END`). Equal ends are the flat
+knob the parameter used to be, so an untouched pair sounds unchanged, and the header names
+both ends (`Rest 0 > 40`) whenever they differ.
+
 ## Binding machinery
 
 **Binding set** — the lookup that says what the encoders, controls, step pads and keys do
@@ -162,7 +169,9 @@ legend means the knob has no idle binding.
 | `PERF` | performance switch (state only — see below) |
 | `ENCOD` / `KBOARD` | encoder / keyboard channel link |
 | `GENRE` | genre (18 tables) |
-| `MOOD` | mood bias (DARK/COOL/MIXED/WARM/LIGHT) |
+| `MOOD` | mood bias (DARK/COOL/MIXED/WARM/LIGHT) — the plain row's `MOODST` |
+| `MOODST` | mood at the phrase's first step (same byte as `MOOD`) |
+| `MOODEND` | mood at the phrase's last step — the bias ramps between the two |
 | `TENS` | tension — how wide the borrowed-degree window opens |
 | `MOTION` | motion — how hard the transition matrix pulls |
 | `CAD` | cadence (`V-I` / `IV-I` / `V-vi` / `ii-V`) |
