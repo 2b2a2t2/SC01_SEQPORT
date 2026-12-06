@@ -9,6 +9,7 @@
 #include "Encoders.h"     // encStep - one genre / phrase per detent
 #include "Operads.h"      // the operad of multi-patterns (the OPERADS tool)
 #include "XenWalk.h"      // the DSS pitch walk (the XENAKIS tool)
+#include "MarkovReg.h"     // the MSM's register window (OCT MIN/MAX, SPAN)
 #include <stdio.h>
 #include <math.h>          // powf: the MSM renewal hierarchy
 #include <string.h>
@@ -109,7 +110,9 @@ static bool     sHarmHold  = false; // EMB ENC4: force hold when the bass
 static uint8_t  sHarmShape = 0;   // F2 ENC1: 0 close, 1 open, 2 drop-2
 static uint8_t  sHarmSize  = 0;   // F2 ENC2: 0 triad, 1 7th, 2 9th
 static uint8_t  sHarmSprd  = 0;   // F2 ENC3: 0..3 octaves above the bass
-static uint8_t  sHarmInv   = 0;   // F2 ENC4: 0 as-shaped, 1..3 = 3rd/5th/7th
+static uint8_t  sHarmInv   = 0;   // F2 ENC4: 0 as-shaped, 1..3 = 3rd/5th/
+                                 // 7th in the bass, 4 = follow the
+                                 // feeder's bass note (HARM_INV_BASS)
 static int16_t  sHarmRes[4];      // leftover counts for the four F2 knobs
 static uint8_t   sStepMode = 1;  // M1 ENC8: 1 AUDITION (boot), 2 WRITE,
                                  // 0 MANUAL (a pad lands silently)
@@ -143,11 +146,16 @@ static uint8_t  sOrp[32] = {
   /* 3 COMPOSE */ 0, 0, 0, 0, 0, 0, 0, 0,
   /* 4 FORM    */ 0, 0, 1, 0, 0, 0, 1, 0,
 };
-static uint8_t  sMrk[32] = {
+// Markov holds Markov_SET slots for the same reason Xenakis holds 36: one
+// slot GENRE lives on is read by the base row and by no bank (see mrkBaseMap),
+// so the four banks stay eight-apart and every other row stays linear
+static uint8_t  sMrk[K4_SET_SLOTS] = {
   /* 1 CASCADE  */ 3, 50, 9, 1, 0, 0, 0, 0,
   /* 2 REGISTER */ 2, 0, 0, 0, 0, 0, 4, 1,
-  /* 3 HARMONY  */ 0, 0, 0, 0, 0, 0, 0, 0,
+  /* 3 HARMONY  */ 1, 2, 0, 0, 0, 0, 0, 0,   // OCT MIN 2, OCT MAX 3, SPAN 1 oct
   /* 4 FORM     */ 0, 0, 0, 0, 0, 0, 0, 0,
+  /* base only  */ 0,                         // GENRE (a mirror: stores nothing)
+  /* unused     */ 0, 0, 0
 };
 static uint8_t  sFocus = 0;      // write target, inside the pattern
 static uint64_t sLock = 0;       // step lock bits (apply skips them)
@@ -192,6 +200,10 @@ static uint8_t  sChainSd = 255;   // if the chained chord was a secondary
 // KEYMODE2 on entry, or the stored step before the focus) + every chord
 // picked on the keyboard, oldest dropped past K4_HIST
 #define K4_HIST 4
+// the first step of a progression has no chord before it: prevContext() and
+// the generators pass this instead of pretending the chord before it was the
+// tonic (that made every genre open on I)
+#define K4_NO_PREV 255
 static uint8_t  sHistRoot[K4_HIST];
 static uint8_t  sHistQ[K4_HIST];
 static uint8_t  sHistN = 0;
@@ -426,6 +438,25 @@ static uint8_t harmRoot(uint8_t deg, uint8_t harmCh, uint8_t feedCh) {
   return (uint8_t)(12 * oct + 24 + sFw[deg]);
 }
 
+// INV's fifth state: seat the chord tone the feeder's bass note names
+#define HARM_INV_BASS 4
+
+// the rotation that puts the bass's chord tone at the bottom (the indexes
+// are chordBuildVoiced's: 1 = the 3rd, 2 = the 5th).  A bass note the chord
+// does not hold - a passing note the inference had to snap - leaves the
+// shape's own bass alone, like NAT
+static uint8_t harmInvForBassPc(uint8_t rootPc, uint8_t q, uint8_t bassPc) {
+  uint8_t tri[3];
+  triadPcs(rootPc, q, tri);
+  if (bassPc == tri[1]) return 1;
+  if (bassPc == tri[2]) return 2;
+  return 0;
+}
+
+static uint8_t harmInvForBass(uint8_t deg, uint8_t q, uint8_t bassPc) {
+  return harmInvForBassPc(sFw[deg], q, bassPc);
+}
+
 // LIVE follow (playback, Keyboard.cpp): one feeder note that actually
 // PLAYED - post-probability, post-fold/arp-walk - becomes the chord of its
 // nearest scale degree in the same register the bake writes, voiced with
@@ -441,7 +472,12 @@ uint8_t k4HarmLiveChord(uint8_t note, uint8_t harmCh, uint8_t feedCh,
   uint8_t rootPc = 0, q = CHORD_Q_MAJ;
   uint8_t deg = decodeChord(&note, 1, &rootPc, &q);
   uint8_t root = harmRoot(deg, harmCh, feedCh);
-  return chordBuildVoiced(root, q, harmExtOf(q), sHarmInv, sHarmSprd,
+  uint8_t inv = sHarmInv;
+  // INV = Bass seats the tone this note names: a played feeder note IS the
+  // bass line in BASS mode, while an arp tone says nothing about the bass
+  if (inv == HARM_INV_BASS)
+    inv = sHarmInput ? 0 : harmInvForBass(deg, q, (uint8_t)(note % 12));
+  return chordBuildVoiced(root, q, harmExtOf(q), inv, sHarmSprd,
                           sHarmShape, out);
 }
 
@@ -505,6 +541,22 @@ static bool prevContext(uint8_t *deg, uint8_t *bass,
     found = true;
   }
   if (found) return true;
+  // nothing before the focus: at the pattern's start the anchor is the chord
+  // STORED in the focused step itself, so the header reads the opening chord
+  // and the proposals are what may follow it.  A step that is still empty is
+  // a real opener: return false and let the caller score it through
+  // scorePc(K4_NO_PREV) instead of inventing the tonic as a predecessor
+  {
+    uint8_t n = 0;
+    const uint8_t *nt = stepChordAt(sFocus, &n);
+    if (n) {
+      *bass = (uint8_t)(nt[0] % 12);
+      *root = 0;
+      *deg = decodeChord(nt, n, root, q);
+      *sd = sdTgtOfNotes(nt, n, *root);
+      return true;
+    }
+  }
   *deg = 0;
   *bass = sFw[0];
   *root = sFw[0];
@@ -720,18 +772,29 @@ static void planBuild(int L) {
   }
 }
 
+// a degree's arrival weight: the transition table's column sum, i.e. how
+// often that degree is a TARGET in the genre's corpus.  The opener of a
+// progression is drawn from this - row 0 says what follows I, which is not
+// the same question
+static uint16_t openWeight(const GenreData *g, uint8_t d) {
+  uint16_t sum = 0;
+  for (uint8_t p = 0; p < 7; p++) sum += g->trans[p][d];
+  return sum;
+}
+
 static uint32_t scorePc(uint8_t prev, uint8_t pc, uint8_t pos,
                         uint8_t prevRoot, uint8_t prevQ, uint8_t prevSd,
                         uint8_t plan) {
   const GenreData *g = &genreTable[sGenre];
   bool in = fwHas(pc);
   uint8_t d = fwDeg(pc);
-  uint32_t s = (uint32_t)g->trans[prev][d] * 1000u;
+  const bool opener = (prev == K4_NO_PREV);     // the pattern's first step
+  uint32_t s = (uint32_t)(opener ? openWeight(g, d) : g->trans[prev][d]) * 1000u;
 #if K4_ORD2
   // ORDER-2: the corpus row [prev2][prev] -> d, blended 50/50 with the
   // order-1 cell above, so a thin row can never outvote the table.  No
   // second chord (pattern start) = the order-1 cell alone, as before.
-  if (sPrev2Deg < 7) {
+  if (!opener && sPrev2Deg < 7) {
     uint32_t o1 = (uint32_t)g->trans[prev][d];
     uint32_t o2 = (uint32_t)genreOrd2[sGenre][sPrev2Deg][prev][d];
     if (o1) s = s * (o1 + o2) / (2u * o1);
@@ -830,8 +893,9 @@ static uint32_t scorePc(uint8_t prev, uint8_t pc, uint8_t pos,
   // previous chord's triad and the candidate's diatonic triad, penalize
   // parallel fifths/octaves (roots a fifth/fourth or octave apart while
   // both triads carry a perfect fifth).  Fixed conservative weight - the
-  // genre transition tables stay dominant
-  {
+  // genre transition tables stay dominant.  None of it applies to the
+  // opener: there is no previous chord for a voice to lead from
+  if (!opener) {
     uint8_t pt[3], ct[3];
     triadPcs(prevRoot, prevQ, pt);
     triadPcs(pc, fwQuality(d), ct);
@@ -1101,7 +1165,9 @@ void k4Refresh() {
   int L = seqPatLen();
   planBuild(L);        // PHRASE: the proposals agree with the landing plan
   uint8_t prev, bass, r0, q0, sd0;
-  prevContext(&prev, &bass, &r0, &q0, &sd0);
+  // no chord before the focus (the pattern's first slot): rank it as an
+  // opener, not as "what follows the tonic"
+  if (!prevContext(&prev, &bass, &r0, &q0, &sd0)) prev = K4_NO_PREV;
 
   // a planned bar end proposes its landing first, exactly as M3 would write it
   uint8_t fPlan = K4_PLAN_NONE;
@@ -1424,12 +1490,12 @@ void k4HarmInvAdjust(int16_t counts) {
   if (!step) return;
   int v = (int)sHarmInv + (int)step;
   if (v < 0) v = 0;
-  if (v > 3) v = 3;
+  if (v > HARM_INV_BASS) v = HARM_INV_BASS;
   sHarmInv = (uint8_t)v;
 }
 const char* k4HarmInvName() {
-  static const char* n[4] = { "Nat", "1st", "2nd", "3rd" };
-  return n[sHarmInv % 4];
+  static const char* n[5] = { "Nat", "1st", "2nd", "3rd", "Bass" };
+  return n[sHarmInv % 5];
 }
 
 // ---------------------------------------------------------------------------
@@ -1698,35 +1764,44 @@ static const char* const orpBankLong[4] = { "Pattern", "Cells", "Compose",
 // no style knobs of its own, so GENRE/MOOD/SURP stay on the chain engines
 static const uint8_t orpBaseMap[8] = { 0, 1, 2, 3, 8, 9, 10, 11 };
 
-static const uint8_t mrkMax[32] = {
+static const uint8_t mrkMax[K4_SET_SLOTS] = {
   5, 100, 50, 4, 2, 2, 100, 100,      // CASCADE: levels, density, gamma,
                                       // barrier, multipliers, clock, ghost,
                                       // rest
   4, 6, 3, 2, 2, 3, 4, 3,             // REGISTER
-  2, 0, 100, 0, 0, 0, 0, 0,           // HARMONY (QUAL, REST END, mirrors)
-  3, 4, 3, 3, 1, 1, 1, 2              // FORM
+  4, 4, 100, 0, 0, 0, 0, 2,           // HARMONY: OCT MIN, OCT MAX, REST END,
+                                      // TENS/CPX/ERA/SURP mirrors, SPAN
+                                      // (octaves 1-5: chordBuild reads 36-84)
+  3, 4, 3, 3, 1, 1, 1, 2,             // FORM
+  0, 0, 0, 0                          // GENRE mirror, unused
 };
-static const uint8_t mrkMir[32] = {
+static const uint8_t mrkMir[K4_SET_SLOTS] = {
   0, 0, 0, 0, 0, 0, 0, 0,
   0, 0, 0, 0, 0, 0, 0, 0,
-  0, 5, 0, 10, 6, 7, 8, 1,
-  0, 0, 0, 0, 0, 0, 0, 0
+  0, 0, 0, 10, 6, 7, 8, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  5, 0, 0, 0
 };
-static const char* const mrkNames[32] = {
+static const char* const mrkNames[K4_SET_SLOTS] = {
   "MSM Levels", "Density", "Renewal", "Barrier",
   "Multipliers", "MSM Clock", "Ghost Bias", "Rest Amount",
   "Octave Offset", "Leap Limit", "Register Spread", "Voicing Shape",
   "Voicing Size", "Inversion", "Octave Ceiling", "Intensity Spread",
-  "Quality Source", "Genre", "Rest End", "Tension", "Complexity", "Era",
-  "Surprise", "Key",
+  "Octave Minimum", "Octave Maximum", "Rest End", "Tension",
+  "Complexity", "Era", "Surprise", "Span",
   "Harmonic Rate", "Bar Restatement", "Cell Length", "Register Arc",
-  "Land On Tonic", "Hold Last Chord", "Final Fill", "Final Motif"
+  "Land On Tonic", "Hold Last Chord", "Final Fill", "Final Motif",
+  "Genre", "--", "--", "--"
 };
 static const char* const mrkBankNames[4] = { "CASCADE", "REGISTER", "HARMONY",
                                              "FORM" };
 static const char* const mrkBankLong[4] = { "Cascade", "Register", "Harmony",
                                             "Form" };
-static const uint8_t mrkBaseMap[8] = { 0, 1, 2, 24, 17, 18, 19, 22 };
+// LEVELS DENS GAMMA RATE | GENRE RESTEND TENS SURP.  GENRE sits on its own
+// slot (32) now: it was HARMONY's ENC2, and that bank's ENC1 / ENC2 are the
+// register window (OCT MIN / OCT MAX) instead, so the base row keeps the only
+// GENRE the engine has while the bank shows the octaves
+static const uint8_t mrkBaseMap[8] = { 0, 1, 2, 24, 32, 18, 19, 22 };
 
 // mirrors: 1 KEY, 2 SCALE, 3 FSCALE, 4 MOTION, 5 GENRE, 6 CPX, 7 ERA,
 // 8 SURP, 10 TENS (9 was the MOOD mirror, retired when the plain row's
@@ -1736,7 +1811,7 @@ bool k4ToolBanks(uint8_t tool) { return tool >= 1 && tool <= 3; }
 // Xenakis holds 36 slots (its four banks plus the four DSS walk ones its base
 // row reads); Operads and Markov hold 32, so their tables stay the smaller size
 static uint8_t k4SetSlots(uint8_t tool) {
-  return (tool == 1) ? K4_SET_SLOTS : 32;
+  return (tool == 2) ? 32 : K4_SET_SLOTS;
 }
 
 uint8_t k4Set(uint8_t tool, uint8_t i) {
@@ -1911,9 +1986,11 @@ static const char* mrkLabel(uint8_t i) {
                return n[v & 3]; }
     case 14: snprintf(b, sizeof(b), "%uoct", (unsigned)(4 + (v % 5))); return b;
     case 15: snprintf(b, sizeof(b), "%uoct", (unsigned)(v & 3)); return b;
-    case 16: { static const char* const n[3] = { "GENRE", "DIAT", "FLIP" };
-               return n[v % 3]; }
+    case 16:                                  // OCT MIN
+    case 17: snprintf(b, sizeof(b), "%u", (unsigned)((v % 5) + 1)); return b;
     case 18: snprintf(b, sizeof(b), "%u%%", (unsigned)v); return b;
+    case 23: snprintf(b, sizeof(b), "%uoct",
+                      (unsigned)((v & 3) + 1)); return b;  // SPAN
     case 24: snprintf(b, sizeof(b), "%u", (unsigned)(v + 1)); return b;
     case 25: { static const char* const n[5] = { "FREE", "AABB", "ABAB",
                                                  "ABAC", "AABA" };
@@ -2586,10 +2663,21 @@ static int k4ToolBody(int L) {
         }
       }
       if (!walked) {                  // STRIDE off, or no class passed
-        for (uint8_t pc = 0; pc < 12; pc++) {
-          if (!(sieve & ((uint16_t)1u << pc))) continue;
-          int d = circDist(pc, prevPc);
-          if (d < bd) { bd = d; best = pc; }
+        if (st == 0) {
+          // the pattern's first chord has no previous root to sit near, so it
+          // takes the first passing class at or above the key root - the
+          // "nearest the tonic" walk made step 0 the tonic every time
+          for (uint8_t i = 0; i < 12; i++) {
+            uint8_t c = (uint8_t)((sFw[0] + i) % 12);
+            if (!(sieve & ((uint16_t)1u << c))) continue;
+            if ((int)i < bd) { bd = (int)i; best = c; }
+          }
+        } else {
+          for (uint8_t pc = 0; pc < 12; pc++) {
+            if (!(sieve & ((uint16_t)1u << pc))) continue;
+            int d = circDist(pc, prevPc);
+            if (d < bd) { bd = d; best = pc; }
+          }
         }
         if (best == 255) { best = sFw[0]; bd = circDist(best, prevPc); }
       }
@@ -2699,8 +2787,9 @@ static int k4ToolBody(int L) {
   // MARKOV: a Markov-switching multifractal (MSM, Calvet-Fisher).  k
   // multipliers each renew with gamma_i = 1-(1-gamma_1)^(b^i); their product
   // is the step's intensity, and intensity is what plays the pattern - it
-  // gates which steps sound, spreads the register and picks the quality, so
-  // activity clusters across time scales the way a played performance does.
+  // gates which steps sound and spreads the register inside the window the
+  // HARMONY bank sets, so activity clusters across time scales the way a
+  // played performance does.
   // Every draw comes from the pattern seed, so a seed replays the score
   uint8_t kLv  = (uint8_t)(sMrk[0] + 1);   // 1..6 multipliers
   uint8_t dens = sMrk[1];                  // how much of the pattern sounds
@@ -2719,7 +2808,9 @@ static int k4ToolBody(int L) {
   uint8_t inv = sMrk[13] & 3;
   uint8_t ceilO = (uint8_t)(4 + (sMrk[14] % 5));
   uint8_t ireg = sMrk[15] & 3;             // intensity -> register spread
-  uint8_t qsrc = sMrk[16] % 3;
+  uint8_t octMin = (uint8_t)((sMrk[16] % 5) + 1);  // HARMONY: the window's
+  uint8_t octMax = (uint8_t)((sMrk[17] % 5) + 1);  //   floor and its ceiling
+  uint8_t span = (uint8_t)((sMrk[23] & 3) + 1);   // the chord's reach, 1..3 oct
   uint8_t rate = (uint8_t)(sMrk[24] + 1);
   uint8_t arc = sMrk[27] & 3;
   uint8_t lastT = sMrk[28] & 1;
@@ -2727,7 +2818,8 @@ static int k4ToolBody(int L) {
   uint8_t fill = sMrk[30] & 1;
   uint8_t motif = sMrk[31] % 3;
   uint8_t psh = (shape == 0) ? 1 : (shape == 1 ? 0 : 2);
-  uint8_t prev = 0, prevBass = sFw[0], prevRoot = sFw[0], prevPc = sFw[0];
+  uint8_t prev = K4_NO_PREV, prevBass = sFw[0], prevRoot = sFw[0],   // opener
+          prevPc = sFw[0];
   uint8_t prevQ = fwQuality(0);
   uint8_t lastNotes[8], lastN = 0;
   int qtr = L / 4;
@@ -2812,10 +2904,11 @@ static int k4ToolBody(int L) {
     uint8_t pc = pickPc(prev, st, prevRoot, prevQ, 255, plan);
     if (pc > 11) continue;
     if (leap && circDist(pc, prevPc) > leap) continue;
+    // the quality comes from the genre's own tables through deriveProposal,
+    // the reading a plain chain step makes (the QUAL source knob is gone - its
+    // slot is the register window's floor now)
     uint8_t q = CHORD_Q_MAJ, ext = 0, inv0 = 0, sd = 255;
-    if (qsrc == 1) q = fwQuality(fwDeg(pc));
-    else if (qsrc == 2) q = (uu > 0.5f) ? CHORD_Q_MAJ : CHORD_Q_MIN;
-    else deriveProposal(prev, pc, prevBass, &q, &ext, &inv0, st, &sd);
+    deriveProposal(prev, pc, prevBass, &q, &ext, &inv0, st, &sd);
     if (size == 1) ext = CHORD_EXT_m7;
     else if (size == 2) ext = CHORD_EXT_m7 | CHORD_EXT_9;
     int oct = (int)keyOctave() + offs;
@@ -2827,6 +2920,11 @@ static int k4ToolBody(int L) {
     if (arc == 1 && (int)st >= peak) oct++;
     else if (arc == 2 && (int)st >= peak) oct--;
     else if (arc == 3 && (int)st >= peak && (int)st < peak + qtr) oct++;
+    // OCT MIN / OCT MAX: whatever INTENS and the arc asked for, the root's
+    // octave stays inside the window (that spread is what used to put a
+    // strong step four octaves above the track and the chord's 9th in the
+    // sixth)
+    oct = mrkOctWindow(oct, octMin, octMax);
     int root = 12 * oct + 24 + (int)pc;
     while (root > 12 * (int)ceilO + 24) root -= 12;
     while (root > 127) root -= 12;
@@ -2836,7 +2934,8 @@ static int k4ToolBody(int L) {
                            notes);
     if (n == 0) continue;
     padShape(notes, n, psh, 0, spread);
-    if (stepChordWrite(st, notes, n) < 0) continue;
+    n = mrkSpanFold(notes, n, root, span);   // SPAN: the chord's own reach
+    if (n == 0 || stepChordWrite(st, notes, n) < 0) continue;
     written++;
     for (uint8_t i = 0; i < n && i < 8; i++) lastNotes[i] = notes[i];
     lastN = n;
@@ -2865,14 +2964,16 @@ static int k4ToolBody(int L) {
     if (nt && n) {
       uint8_t r = 0, qq = CHORD_Q_MAJ;
       decodeChord(nt, n, &r, &qq);
-      int root = 12 * ((int)keyOctave() + offs) + 24 + (int)sFw[0];
+      int oct = mrkOctWindow((int)keyOctave() + offs, octMin, octMax);
+      int root = 12 * oct + 24 + (int)sFw[0];
       while (root > 127) root -= 12;
       while (root < 0) root += 12;
       uint8_t out[8];
       uint8_t m = chordBuild((uint8_t)root, qq, 0, 0, out);
       if (m) {
         padShape(out, m, psh, 0, spread);
-        stepChordWrite((uint8_t)(L - 1), out, m);
+        m = mrkSpanFold(out, m, root, span);   // the landing keeps the span
+        if (m) stepChordWrite((uint8_t)(L - 1), out, m);
       }
     }
   }
@@ -2896,8 +2997,11 @@ static int k4ApplyBody() {
   // (sieve pitch) and Operads (no chain at all) ignore it and keep LAST
   planBuild(L);
   if (sTool) return k4ToolBody(L);        // M1 menu ENC7 picked another engine
-  uint8_t prev = 0;                       // start: the tonic
-  uint8_t prevBass = sFw[0];
+  // step 0 has no chord before it: the chain starts on K4_NO_PREV, so the
+  // first chord is drawn from the genre's arrival weights and never from the
+  // "what follows I" row (trans[0][d] is an inside-progression row)
+  uint8_t prev = K4_NO_PREV;
+  uint8_t prevBass = sFw[0];              // unused until the first chord
   uint8_t prevRoot = sFw[0];              // voice-leading context
   uint8_t prevQ = fwQuality(0);
   uint8_t prevSd = 255;                   // no secondary dominant yet
@@ -2953,9 +3057,17 @@ static int k4ApplyBody() {
       uint8_t n = 0;
       const uint8_t *nt = stepChordAt(st, &n);
       if (n) {
-        mDeg[st] = decodeChord(nt, n, 0, 0);
+        uint8_t lr = sFw[0], lq = fwQuality(0);
+        mDeg[st] = decodeChord(nt, n, &lr, &lq);
         mBass[st] = (uint8_t)(nt[0] % 12);
         mOk[st] = true;
+        // a kept chord carries the chain into the next step, or a locked
+        // first step would leave the step after it reading as an opener again
+        prev = mDeg[st];
+        prevBass = mBass[st];
+        prevRoot = lr;
+        prevQ = lq;
+        prevSd = sdTgtOfNotes(nt, n, lr);
       }
       continue;
     }
@@ -3134,6 +3246,8 @@ static int k4ApplyBody() {
   return written;
 }
 
+// F1 tap: re-write the current draw - the same progression the seed and the
+// knobs already describe, for filling in around locked or hand-edited steps
 int k4ApplyAll() {
   stepSnapshotTake();
   sRegenSnap = false;
@@ -3219,6 +3333,46 @@ static uint8_t harmEmit(uint8_t t, uint8_t d, bool arp) {
 // outweigh a genre transition), the transitions then break ties / smooth
 #define HARM_EMIT_W 5000
 
+// step-0 prior: the opening chord is drawn from the genre's arrival weights
+// (openWeight's column sums - the same prior scorePc reads for K4_NO_PREV),
+// on the scale of about one genre transition.  It settles a tie - a feeder
+// that rests on step 1, an arp fit that fits every degree equally - and can
+// never outvote a real bass fit
+#define HARM_OPEN_W 200
+
+// a locked step bans every OTHER degree at its position ("keep this
+// chord"): below any legitimate path score, which is never negative (both
+// emission and transitions are >= 0) and never accumulated, so no wrap
+#define HARM_LOCK_BAN (-100000000L)
+
+// the HARM feeder channel (1-based): the FOLLOW feeder while FOLLOW is on,
+// the track's own channel otherwise - the source rule harmInferPath() and
+// the F2 re-voice share
+static uint8_t harmFeederChannelCfg() {
+  uint8_t ch = seqFollow() ? seqFeederChannel() : seqEditChannel();
+  if (ch < 1) ch = seqEditChannel();
+  return ch;
+}
+
+// the bass pc the feeder's step actually holds (filled by harmInferPath):
+// the inversion cue for INV = Bass
+static uint8_t sHarmBassPc[64];
+
+// the degree a LOCKED step pins the inference to: the stored chord's own
+// degree (decodeChord matches a triad, else the bass's nearest degree), or
+// 255 when the step holds nothing worth keeping.  Locks are set from
+// KEYMODE4 (F2 on the step) on the same channel - SEQMODE's F pads are
+// FX / TYPE / ACC / PROB - and mean "keep this chord" here exactly as they
+// mean "skip this step" to the KEYMODE4 generator
+static uint8_t harmLockDeg(uint8_t st) {
+  if (!k4Locked(st)) return 255;
+  uint8_t n = 0;
+  const uint8_t *nt = stepChordAt(st, &n);
+  if (!nt || n == 0) return 255;
+  uint8_t d = decodeChord(nt, n, 0, 0);
+  return (d < 7) ? d : 255;
+}
+
 // Infer the full chord path from the feeder: reads the input channel's stored
 // bassline/arp, runs the Viterbi over the 7 framework degrees (emission = the
 // Mode A bass / Mode B arp fit, transition = the KEYMODE4 scorePc grammar) and
@@ -3236,8 +3390,7 @@ static int harmInferPath(uint8_t *path, bool *has) {
   // notes in place.  The input channel is only HARM's generation source
   // (never its mirror), and only while FOLLOW is on
   sHarmThisCh = seqEditChannel();
-  sHarmFeederCh = seqFollow() ? seqFeederChannel() : seqEditChannel();
-  if (sHarmFeederCh < 1) sHarmFeederCh = seqEditChannel();
+  sHarmFeederCh = harmFeederChannelCfg();
   sHarmFeederLen = seqPatLenOf((uint8_t)(sHarmFeederCh - 1));
   // read the whole feeder bassline first (lowest note pc per step; empty or
   // past the feeder's length = rest)
@@ -3246,18 +3399,29 @@ static int harmInferPath(uint8_t *path, bool *has) {
     uint8_t n = 0;
     const uint8_t *nt = (st < sHarmFeederLen)
                           ? stepChordAtCh(sHarmFeederCh, st, &n) : 0;
-    if (!nt || n == 0) { has[st] = false; bass[st] = 0; continue; }
+    if (!nt || n == 0) {
+      has[st] = false; bass[st] = 0; sHarmBassPc[st] = 0; continue;
+    }
     uint8_t low = nt[0];
     for (uint8_t i = 1; i < n; i++) if (nt[i] < low) low = nt[i];
     bass[st] = (uint8_t)(low % 12);
+    sHarmBassPc[st] = bass[st];
     has[st] = true;
   }
+  // locked steps pin the path: KEYMODE4's F2 lock means "keep this chord",
+  // so the inference passes through it and re-anchors either side
+  static uint8_t lockDeg[64];
+  for (uint8_t st = 0; st < (uint8_t)L; st++) lockDeg[st] = harmLockDeg(st);
   // Viterbi over the 7 framework degrees (emission = Mode A bass or Mode B
   // arp fit, chosen by the EMB ENC3 setting; transition = scorePc)
   static int32_t best[64][7];
   static int8_t  back[64][7];
-  for (uint8_t d = 0; d < 7; d++)           // t = 0: emission only
-    best[0][d] = (int32_t)harmEmit(0, d, sHarmInput) * HARM_EMIT_W;
+  const GenreData *g = &genreTable[sGenre];
+  for (uint8_t d = 0; d < 7; d++) {         // t = 0: emission + the opener
+    best[0][d] = (int32_t)harmEmit(0, d, sHarmInput) * HARM_EMIT_W
+               + (int32_t)openWeight(g, d) * HARM_OPEN_W;
+    if (lockDeg[0] < 7 && d != lockDeg[0]) best[0][d] = HARM_LOCK_BAN;
+  }
   back[0][0] = -1;
   for (uint8_t d = 1; d < 7; d++) back[0][d] = -1;
   for (uint8_t t = 1; t < (uint8_t)L; t++) {
@@ -3277,6 +3441,10 @@ static int harmInferPath(uint8_t *path, bool *has) {
       best[t][d] = em + bestPrev;
       back[t][d] = bestD;
     }
+    if (lockDeg[t] < 7) {                   // the lock bans every other degree
+      for (uint8_t d = 0; d < 7; d++)
+        if (d != lockDeg[t]) best[t][d] = HARM_LOCK_BAN;
+    }
   }
   // backtrack the best degree path
   uint8_t dCur = 0;
@@ -3286,13 +3454,14 @@ static int harmInferPath(uint8_t *path, bool *has) {
       if (best[L - 1][d] > m) { m = best[L - 1][d]; dCur = d; }
   }
   for (int t = L - 1; t >= 0; t--) {
-    path[t] = dCur;
+    path[t] = (lockDeg[t] < 7) ? lockDeg[t] : dCur;
     if (t > 0) dCur = (uint8_t)back[t][dCur];
   }
   // hold-on-repeated-bass (HARM page HOLD, bass mode only): a repeated bass
   // note keeps the same degree instead of re-voicing, independent of MOTION
   if (sHarmHold && !sHarmInput) {
     for (uint8_t t = 1; t < (uint8_t)L; t++) {
+      if (lockDeg[t] < 7) continue;          // a locked step keeps its chord
       if (!has[t] || !has[t - 1]) continue;
       if (bass[t] == bass[t - 1]) path[t] = path[t - 1];
     }
@@ -3341,6 +3510,9 @@ static int k4HarmBody(bool automatic) {
   int written = 0;
   uint8_t carry = path[0];
   for (uint8_t st = 0; st < (uint8_t)L; st++) {
+    // a locked step is kept whole: the roll never clears it and the bake
+    // never writes over it - the rule the KEYMODE4 generator follows
+    if (k4Locked(st)) continue;
     if (has[st]) carry = path[st];
     if (automatic) {
       // the re-bake keeps the rhythmic signature: it refreshes already-
@@ -3357,8 +3529,12 @@ static int k4HarmBody(bool automatic) {
     uint8_t deg = has[st] ? path[st] : carry;
     uint8_t q = fwQuality(deg);
     uint8_t root = harmRoot(deg, sHarmThisCh, sHarmFeederCh);
+    uint8_t inv = sHarmInv;
+    if (inv == HARM_INV_BASS)      // INV = Bass: seat the feeder's own note
+      inv = (sHarmInput || !has[st]) ? 0
+                                     : harmInvForBass(deg, q, sHarmBassPc[st]);
     uint8_t notes[8];
-    uint8_t n = chordBuildVoiced(root, q, harmExtOf(q), sHarmInv, sHarmSprd,
+    uint8_t n = chordBuildVoiced(root, q, harmExtOf(q), inv, sHarmSprd,
                                  sHarmShape, notes);   // F2 voicing bank
     if (n == 0) continue;
     if (automatic && stepChordSame(st, notes, n)) { written++; continue; }
@@ -3431,8 +3607,26 @@ int k4HarmRevoice() {
     int root = 0;
     uint8_t q = CHORD_Q_MAJ;
     if (!harmChordId(nt, n, &root, &q)) continue;  // not a HARM chord
+    uint8_t inv = sHarmInv;
+    if (inv == HARM_INV_BASS) {   // INV = Bass follows the feeder here too
+      uint8_t fb = 0;
+      bool fhave = false;
+      if (!sHarmInput) {
+        uint8_t fc = harmFeederChannelCfg();
+        uint8_t fn = 0;
+        const uint8_t *fnt = (st < (int)seqPatLenOf((uint8_t)(fc - 1)))
+                               ? stepChordAtCh(fc, (uint8_t)st, &fn) : 0;
+        if (fnt && fn > 0) {
+          fb = fnt[0];
+          for (uint8_t i = 1; i < fn; i++) if (fnt[i] < fb) fb = fnt[i];
+          fb = (uint8_t)(fb % 12);
+          fhave = true;
+        }
+      }
+      inv = fhave ? harmInvForBassPc((uint8_t)(root % 12), q, fb) : 0;
+    }
     uint8_t notes[8];
-    uint8_t m = chordBuildVoiced((uint8_t)root, q, harmExtOf(q), sHarmInv,
+    uint8_t m = chordBuildVoiced((uint8_t)root, q, harmExtOf(q), inv,
                                  sHarmSprd, sHarmShape, notes);
     if (m == 0) continue;
     if (stepChordSame((uint8_t)st, notes, m)) continue;
@@ -3450,6 +3644,16 @@ int k4HarmRevoice() {
 // (0 = nothing to record: no feeder content yet, or step past the pattern)
 int k4HarmStepChord(uint8_t step, uint8_t *notes) {
   if (!notes) return 0;
+  // a locked step keeps the chord it already holds - activation is the one
+  // gesture that would otherwise replace it
+  if (k4Locked(step)) {
+    uint8_t ln = 0;
+    const uint8_t *lnt = stepChordAt(step, &ln);
+    if (lnt && ln > 0) {
+      for (uint8_t i = 0; i < ln && i < 8; i++) notes[i] = lnt[i];
+      return ln;
+    }
+  }
   uint8_t path[64];
   bool has[64];
   int L = harmInferPath(path, has);
@@ -3464,7 +3668,11 @@ int k4HarmStepChord(uint8_t step, uint8_t *notes) {
   if (!any) return 0;             // feeder empty up to here: keep pending
   uint8_t q = fwQuality(deg);
   uint8_t root = harmRoot(deg, sHarmThisCh, sHarmFeederCh);
-  return chordBuildVoiced(root, q, harmExtOf(q), sHarmInv, sHarmSprd,
+  uint8_t inv = sHarmInv;
+  if (inv == HARM_INV_BASS)
+    inv = (sHarmInput || !has[step]) ? 0
+                                     : harmInvForBass(deg, q, sHarmBassPc[step]);
+  return chordBuildVoiced(root, q, harmExtOf(q), inv, sHarmSprd,
                           sHarmShape, notes);   // F2 voicing bank
 }
 
@@ -3480,7 +3688,7 @@ int k4Regenerate() {
   return k4ApplyBody();
 }
 
-// VARIATION OPERATOR (bank 4) - what F1 does when the generator re-seeds:
+// VARIATION OPERATOR (bank 4) - what M3 does when the generator re-seeds:
 // TRANSPOSE is the plain reseed, the other four transform the material that
 // is already written instead of drawing new material
 static int k4VariationOperators() {
@@ -3536,6 +3744,8 @@ static int k4VariationOperators() {
   return changed;
 }
 
+// M3 tap: a new draw (reseed + generate), or the armed VAR operator's
+// transform of the chords already written
 int k4Variation() {
   if (sTona[28] != 0) {                  // a transform, not a new draw
     stepSnapshotTake();
@@ -3706,6 +3916,17 @@ void k4Announce() {
     off = annAppend(buf, off, sizeof(buf), piece);
   }
   headerSetStick(buf);
+}
+
+// a held-step edit rewrote a stored chord: the audition chain re-anchors on
+// the pattern (a stale chain must not outlive the edit), the walk is rebuilt
+// so the header opens on the chord that is now stored, and the proposals are
+// re-ranked before the announcement
+void k4StepChanged() {
+  sChain = false;
+  histRebuild();
+  k4Refresh();
+  k4Announce();
 }
 
 // the WRITTEN progression: the pattern's chords in order, first four

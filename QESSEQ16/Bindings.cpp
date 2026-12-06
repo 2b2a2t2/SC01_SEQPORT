@@ -47,7 +47,12 @@ static const char* encLabels[ENC_SET_COUNT][8] = {
   /* ENC_KEY2         */ { "OCT", "SCALE", "KEY", "FSCALE", "BASS", "SPRD", "DENS", "LATCH" },
   /* ENC_KEY3         */ { "OCT", "SCALE", "ENCOD", "KBOARD", "--", "--", "--", "--" },
   /* ENC_KEY4         */ { "MOODST", "MOODEND", "TENS", "MOTION", "CAD", "CPX", "PHRASE", "SURP" },
+  // the three tools' base rows sit here, in the ENUM's order: a table that
+  // put them after the banks shifted every bank's legend onto the row below
+  // it (Markov's HARMONY read the Operads PATTERN names)
   /* ENC_KEY4_XEN     */ { "SIEVE", "PHASE", "STEP", "GENRE", "STRIDE", "ORDER", "FENCE", "DIST" },
+  /* ENC_KEY4_ORP     */ { "VOICES", "DEPTH", "ARITY", "RHYTHM", "SET", "STEP", "SPAN", "DIR" },
+  /* ENC_KEY4_MRK     */ { "LEVELS", "DENS", "GAMMA", "RATE", "GENRE", "RESTEND", "TENS", "SURP" },
   /* ENC_XEN_S1       */ { "SIEVE", "PHASE", "STEP", "CLASS", "MODUL", "SHIFT", "COMPL", "RESET" },
   /* ENC_XEN_S2       */ { "OCT", "OFFS", "LEAP", "SPREAD", "SHAPE", "SIZE", "INV", "CEIL" },
   /* ENC_XEN_S3       */ { "QUAL", "GENRE", "CPX", "ERA", "SURP", "KEY", "SCALE", "FSCALE" },
@@ -56,12 +61,10 @@ static const char* encLabels[ENC_SET_COUNT][8] = {
   /* ENC_ORP_S2       */ { "SET", "STEP", "SPAN", "DIR", "COLOUR", "VOICE", "--", "RESTEND" },
   /* ENC_ORP_S3       */ { "KEY", "SCALE", "FSCALE", "RULEMIR", "WALKMEM", "MELODY", "GRAFT", "DOUBL" },
   /* ENC_ORP_S4       */ { "RATE", "REPEAT", "CELL", "REST", "ARC", "LAST", "TAIL", "LIFT" },
-  /* ENC_MRK_S1       */ { "DEPTH", "DENS", "REG", "RULE", "OFFSET", "BIAS", "REST", "PHASE" },
-  /* ENC_MRK_S2       */ { "OFFS", "LEAP", "SPREAD", "SHAPE", "SIZE", "INV", "CEIL", "OCT" },
-  /* ENC_MRK_S3       */ { "QUAL", "GENRE", "RESTEND", "TENS", "CPX", "ERA", "SURP", "KEY" },
+  /* ENC_MRK_S1       */ { "LEVELS", "DENS", "GAMMA", "BARRIER", "MULTIPL", "CLOCK", "GHOST", "REST" },
+  /* ENC_MRK_S2       */ { "OFFS", "LEAP", "SPREAD", "SHAPE", "SIZE", "INV", "CEIL", "INTENS" },
+  /* ENC_MRK_S3       */ { "OCTMIN", "OCTMAX", "RESTEND", "TENS", "CPX", "ERA", "SURP", "SPAN" },
   /* ENC_MRK_S4       */ { "RATE", "REPEAT", "CELL", "ARC", "LAST", "END", "FILL", "MOTIF" },
-  /* ENC_KEY4_ORP     */ { "VOICES", "DEPTH", "ARITY", "RHYTHM", "SET", "STEP", "SPAN", "DIR" },
-  /* ENC_KEY4_MRK     */ { "LEVELS", "DENS", "GAMMA", "RATE", "GENRE", "RESTEND", "TENS", "SURP" },
   /* ENC_SEQ_STEP_HELD*/ { "--", "--", "--", "--", "--", "--", "--", "--" },  // set not wired yet
   /* ENC_SEQ_ROT_OV   */ { "SHIFT", "TRANS", "KLOCK", "--", "--", "--", "--", "--" },
   /* ENC_SEQ_STEPOV   */ { "TRANS", "--", "--", "--", "--", "--", "--", "--" },

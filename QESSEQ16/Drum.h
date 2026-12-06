@@ -91,11 +91,13 @@ uint8_t drumMotOf(uint8_t ch);
 uint8_t drumLaneMotOf(uint8_t ch, uint8_t lane);
 uint8_t drumLineOf(uint8_t ch, uint8_t lane);
 
-// Bake the pattern into the edit track over its pattern length (steps past
-// it are left alone, like the other generators).  A factory-default 16-step
-// track grows to DRUM_PHRASE on the bake so the four-bar styles play whole;
-// a length the player set stays as it is.  The undo snapshot is taken once
-// per knob burst, so a continuous turn is a single undo - including the
-// length the bake raised.  Returns steps written, -1 = refused (the edit
-// track is not DRUM / the pattern is empty)
+// Bake the preset into the edit track WITHOUT touching its pattern length: a
+// DRUM track boots at 16 steps, so a style loops its first bar.  The whole
+// four-bar phrase is stamped into the step table anyway, the steps past the
+// length unplayed, so raising LEN (SEQMODE3 ENC2, or D# twice) uncovers bars
+// 2-4 of a dynamic style with no second bake (a one-bar line repeats there);
+// the bar-end VAR fill stays inside the track's own length.  The undo
+// snapshot is taken once per knob burst, so a continuous turn is a single
+// undo.  Returns the steps the track plays, -1 = refused (the edit track is
+// not DRUM / the pattern is empty)
 int  drumProduce();

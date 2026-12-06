@@ -712,9 +712,16 @@ void handleButtonEvents() {
       // ENCMODE is the locked form: the picker is simply what that variant
       // is, and ENCMODE4 hands the pads back so the sequence stays visible
       bool chOverlay = chSelOverlay();
-      // DRUM track: step press = toggle the selected part (voice)
-      bool drum = (modeBase == MODE_SEQ && modeVariant != 3 &&
-                   seqTrack() == SEQ_TRACK_DRUM);
+      // DRUM track: step press = toggle the selected part (voice).  The
+      // pads edit the EDIT sequence, so this follows its track type in KEY 1/2
+      // too, where a keyboard pad picks the voice and the steps place it:
+      // without it the generic chord toggle erased the whole step whenever it
+      // held another voice, so the new voice took a second press.  KEYMODE3
+      // is the channel picker and KEYMODE4 owns the pads for its focus, so
+      // neither turns into drum editing
+      bool drum = (modeVariant != 3 && seqTrack() == SEQ_TRACK_DRUM &&
+                   (modeBase == MODE_SEQ ||
+                    (modeBase == MODE_KEY && modeVariant <= 2)));
       // hold M1 = part-select overlay: steps choose the drum voice
       bool partSel = drum && drumPartSelectActive();
       // hold M2 in ENC mode = channel-mute overlay: steps toggle channel mutes
@@ -2024,12 +2031,15 @@ void handleButtonEvents() {
         if (logRoom(48))
           Serial.println(on ? "  tonality on" : "  tonality off");
       } else if (k4ci == 4 && ev == EV_CLICKED) {
-        int w = k4ApplyAll();
+        // M3 = the generate button: a new draw (or the VAR operator's
+        // transform).  It used to replay the boot's seed, which the knobs
+        // already write live, so a press changed nothing you could hear
+        int w = k4Variation();
         if (w > 0) k4AnnouncePattern();   // the progression that was written
-        else headerShow("Nothing Written");
+        else headerShow("No Variation");
         refreshAllLeds();
         refreshMainScreen();   // focus/locks may have been re-read
-        if (logRoom(48)) Serial.println(w > 0 ? "  applied" : "  applied 0");
+        if (logRoom(48)) Serial.println(w > 0 ? "  varied" : "  var 0");
       } else if (k4ci == 4 && ev == EV_HOLD) {
         int u = k4Undo();
         if (u == 0) k4AnnouncePattern();   // the restored progression
@@ -2038,11 +2048,14 @@ void handleButtonEvents() {
         refreshMainScreen();
         if (logRoom(48)) Serial.println("  undo");
       } else if (k4ci == 5 && ev == EV_CLICKED) {
-        int w = k4Variation();
-        if (w > 0) k4AnnouncePattern();   // the reseeded progression
-        else headerShow("No Variation");
+        // F1 = APPLY: the same draw again, for filling in around locked
+        // steps without changing the progression (M3 took over the reseed)
+        int w = k4ApplyAll();
+        if (w > 0) k4AnnouncePattern();   // the progression that was written
+        else headerShow("Nothing Written");
         refreshAllLeds();
-        if (logRoom(48)) Serial.println(w > 0 ? "  variation" : "  var 0");
+        refreshMainScreen();   // focus/locks may have been re-read
+        if (logRoom(48)) Serial.println(w > 0 ? "  applied" : "  applied 0");
       } else if (k4ci == 6 && ev == EV_CLICKED) {
         bool on = k4LockToggle(k4Focus());
         char lb[24];
@@ -3158,6 +3171,11 @@ void handleEncoderEvents() {
       } else if (ei == 1) {
         int8_t dd = (ed > 12) ? 12 : (ed < -12) ? -12 : (int8_t)ed;
         stepDegAdjust(stp, dd);
+        // the stored chord changed: re-anchor, re-rank and re-announce, so the
+        // header shows the progression the pattern now holds instead of the one
+        // it was showing before the edit (a held step 1 turned to IV read back
+        // as I until the next knob turn)
+        k4StepChanged();
         if (k4StepLabels(stp, dgs, sizeof(dgs), NULL, 0)) {
           snprintf(hb, sizeof(hb), "Step %u Degree %s", stp + 1, dgs);
           headerShow(hb);
@@ -3165,6 +3183,7 @@ void handleEncoderEvents() {
         }
       } else if (ei == 2) {
         stepInvAdjust(stp, (int8_t)((ed > 0) ? 1 : -1));
+        k4StepChanged();   // the bass moved: the proposals' voice leading too
         if (k4StepLabels(stp, NULL, 0, ivs, sizeof(ivs))) {
           snprintf(hb, sizeof(hb), "Step %u Inversion %s", stp + 1, ivs);
           headerShow(hb);
@@ -3172,6 +3191,7 @@ void handleEncoderEvents() {
         }
       } else {
         stepVoiAdjust(stp, (int8_t)((ed > 0) ? 1 : -1));
+        k4StepChanged();   // same: the header follows the spread voicing
         uint8_t n = 0;
         const uint8_t *nt = stepChordAt(stp, &n);
         if (n) {

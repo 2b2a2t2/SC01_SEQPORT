@@ -519,15 +519,11 @@ int drumProduce() {
   lastBake = millis();
   genSeedOnce();
 
-  // a factory-default DRUM track (16 steps) grows to the full four-bar
-  // phrase on its first bake - the dynamic styles are authored for it.  A
-  // length the player set himself is left alone: the phrase then plays as
-  // far as it fits and a shorter authored line repeats inside the track.
-  // The snapshot above already carries the old length, so M3 hold restores it
-  if (n == 16) {
-    seqPatLenApplyOf(ch, DRUM_PHRASE);
-    n = DRUM_PHRASE;
-  }
+  // The bake leaves the pattern length alone: a DRUM track boots at 16 steps
+  // and the preset loops its first bar.  The whole four-bar phrase is still
+  // rolled and stamped below - the steps past the length are not played, so
+  // raising LEN (SEQMODE3 ENC2, or D# twice) uncovers bars 2-4 of a dynamic
+  // style with no second bake, and a one-bar style repeats there.
 
   uint8_t genre = dGenre[ch] < DRUM_GENRES ? dGenre[ch] : 0;
   uint8_t var   = dVar[ch] <= DRUM_VAR_8 ? dVar[ch] : 0;
@@ -594,8 +590,10 @@ int drumProduce() {
     }
 
     // bar-end fill: a rolled snare/tom run through the zone, but only for
-    // the lanes that are actually on (an OFF lane stays silent)
-    if (cell >= vStart) {
+    // the lanes that are actually on (an OFF lane stays silent) and only
+    // inside the track's own length - the fill ends the track, not every
+    // stored bar of the phrase past it
+    if (cell < n && cell >= vStart) {
       if (line[DRUM_SNARE] < DRUM_LINE_OFF &&
           (uint8_t)random(100) < fill[DRUM_SNARE]) {
         uint8_t sn = kFillSnare[map];
@@ -615,9 +613,9 @@ int drumProduce() {
     cellAcc[cell] = acc;
   }
 
-  for (uint16_t i = 0; i < n; i++) {
-    uint8_t cell = (uint8_t)i;
-    stepDrumWrite((uint8_t)i, cellNotes[cell], cellCnt[cell], cellAcc[cell]);
-  }
+  // stamp the whole authored phrase: the track plays `n` steps, the rest
+  // waits in its step table for a longer LEN
+  for (uint8_t cell = 0; cell < DRUM_PHRASE; cell++)
+    stepDrumWrite(cell, cellNotes[cell], cellCnt[cell], cellAcc[cell]);
   return (int)n;
 }

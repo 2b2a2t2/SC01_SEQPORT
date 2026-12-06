@@ -135,7 +135,7 @@ static const char* ctrlLegend(uint8_t i) {
       return k4SetBankNameAt(k4Tool(), (uint8_t)(i - 5));
     }
     if (key4) {          // KEYMODE4: VAR / LOCK / LEAD / HOLD
-      static const char* k4r2[4] = { "VAR", "LOCK", "LEAD", "AUTO" };
+      static const char* k4r2[4] = { "APPLY", "LOCK", "LEAD", "AUTO" };
       return k4r2[i - 5];
     }
     if (!key2) {
@@ -194,7 +194,7 @@ static const char* ctrlLegend(uint8_t i) {
       return "GEN";
     // ENCMODE M3 = the ENC5..8 page-group toggle (CC1..16 / CC21..36)
     if (modeBase == MODE_ENC) return "PAGE";
-    if (key4) return "APPLY";
+    if (key4) return "VARY";      // M3 generates (F1 is the APPLY key)
     return key2 ? "Dim" : "M3";
   }
   // ENCMODE3: PREV is the CC CONFIG page key.  Only the motion page names it:

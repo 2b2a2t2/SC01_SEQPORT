@@ -239,6 +239,77 @@ is queued in *Active*.
 
 ## ✅ Done (ticked items; prune occasionally)
 
+- [x] **DRUM: step pads edit the selected voice in KEYMODE too** (user report: *"i cannot
+  edit properly the step sequencer of a drum track in KEYMODE : i select a voice input
+  notes, change voice when i press a step that was written in another voice, the pressed
+  step will delete the previous voice and i have to press the step another time to record
+  the step in the current voice. Also the red selected voice is no longer blinking green
+  when a recorded step is played"*). Two causes. (1) The drum step-pad gate in `Events.cpp`
+  was `modeBase == MODE_SEQ`, so in KEYMODE a press ran the generic `stepChordPress()`
+  toggle, which clears a step that already holds content — the selected part came in only
+  on the second press. The gate now also covers **KEYMODE 1/2** (the pads edit the EDIT
+  sequence, so it follows its track type; KEYMODE3 is the channel picker and KEYMODE4 owns
+  the pads), so a press toggles the selected part and keeps the other voices on the step.
+  (2) The red selection check in `Modes.cpp` ran before the playback blink; the blink now
+  wins and the pad returns to red between hits, with the mute's dim orange underneath.
+  `Events.cpp`, `Modes.cpp`, `docs/modes/drum.md`, `docs/modes/keymode.md`,
+  `docs/reference/leds.md`, `docs/status.md`, `CHANGELOG.md`; SC01 compile exit 0
+  (776 279 B flash / 59 %, RAM 235 764 B / 71 %); **not viewed on the panel** (no board
+  attached). 2026-12-06
+
+- [x] **DRUM: the selected voice is red on the drum keyboard** (user request: *"in a drum
+  track it would be nice if the currently selected voice (note) was lit red on the drum
+  keyboard"*). The drum pad row (`keyDrumTrack()`) idles as one dim OrangeRed grid and
+  only marked mute (dim orange) and playback (dim green), so the part the step edit
+  toggles had no indicator. `Modes.cpp modeLedHook`'s drum branch now paints the pad
+  whose note equals `drumPartNote()` **red** (`DRUM_KEY_SEL` 200), above the mute and
+  blink checks so the selection stays findable; touch still flashes white. `Modes.cpp`,
+  `docs/reference/leds.md`, `docs/modes/keymode.md`, `docs/status.md`, `CHANGELOG.md`;
+  SC01 compile exit 0 (776 231 B flash / 59 %, RAM 235 764 B / 71 %); **not viewed on
+  the panel** (no board attached). 2026-12-06
+
+- [x] **DRUM: presets keep the track's own length — 16 steps by default** (user request:
+  *"now the pre-made beats are 64 steps but i would prefer to be 16 steps by default
+  (extendable when changing the pattern length to the 64 pre-made beats)"*). The bake's
+  automatic 16→64 length raise is gone: a DRUM track keeps the length it has (16 at
+  boot), so a preset loops its first bar. `drumProduce()` still rolls the whole
+  `DRUM_PHRASE` and now **stamps every one of the 64 cells**, the steps past the length
+  unplayed, so raising `LEN` (SEQMODE3 ENC2, or `D#` twice) uncovers bars 2–4 of a
+  dynamic style with no second bake (a one-bar style repeats there). The bar-end VAR
+  fill is gated to `cell < n`, so it ends the track's own last beat / half bar instead of
+  rolling at the end of every stored bar. `Drum.cpp`, `Drum.h`,
+  `docs/generators/drum-styles.md`, `docs/status.md`, `CHANGELOG.md`; host checks with
+  stub headers (a 16-step bake returns 16 and leaves the length alone, all 64 cells
+  written, step 16 is the phrase's bar 2, a one-bar style repeats past the length, the
+  fill stays inside the length, a player-set 32/64 honoured); SC01 compile exit 0
+  (776 215 B flash / 59 %, RAM 235 764 B / 71 %); **not yet auditioned** (no board
+  attached). 2026-12-06
+
+- [x] **KEYMODE4: Markov's register window, and the tool rows' legends** (user request: *"now in
+  KEYMODE4, the MSM (Markov tool) is giving chords with notes up to the fifth octave which is much
+  too high, also in F3 some knobs are wrong (ENC1 voices:GENRE, ENC2 DEPTH:ELECTRONIC, ENC8 DIR:C) we
+  should replace them by Octave Minimum, Octave Maximum, SPAN"*). Two faults, one report. **The
+  register**: the MSM's root was the track octave plus `INTENS`'s spread (±1 at boot, ±3 at the top)
+  plus the `FORM` arc with no ceiling over any of it, so a strong step sat four octaves up and a `9TH`
+  chord landed in the sixth — `OCT MIN` / `OCT MAX` (slots 16 / 17, a clamped window whose crossed
+  ends are still a range) and `SPAN` (slot 23, the chord's reach above its root, 1–3 octaves, notes
+  past it folded back inside and the unisons dropped) now sit on `HARMONY`'s `ENC1` / `ENC2` / `ENC8`
+  with a boot window of 2–3 octaves and `SPAN` at 1. The law is `MarkovReg.h` (`mrkOctWindow`,
+  `mrkSpanFold`), checked by `tools/markov_reg_test.cpp` (104 checks, 0 failures) the way
+  `DriftPath.h` and `XenWalk.h` are. `QUAL` retired with its slot — the MSM reads qualities through
+  `deriveProposal` now, so `DIAT` / `FLIP` are gone — and `GENRE`, which `HARMONY`'s `ENC2` used to
+  mirror, moved to slot 32, read by the base row's `ENC5` as before (`sMrk` grew to
+  `K4_SET_SLOTS`, `k4SetSlots` returns 36 for tools 1 and 3). **The legends**: `encLabels` in
+  `Bindings.cpp` ordered the three tools' base rows after their sixteen bank rows while `EncSet`
+  declares them before, so every bank from `ENC_XEN_S1` down printed the row above it — Markov's `F3`
+  showed the Operads `PATTERN` names (`VOICES`, `DEPTH`, `ARITY` … `DIR`) over `HARMONY`'s values,
+  which is exactly what the report described (`ENC1 VOICES:GENRE`, `ENC2 DEPTH:ELECTRONIC`, `ENC8
+  DIR:C`). The table follows the enum again (42 rows, 0 mismatches, checked against `Bindings.h`),
+  and Markov's `CASCADE` / `REGISTER` legends were brought up to their slots. `Key4.cpp/.h`,
+  `Bindings.cpp`, `MarkovReg.h`, `tools/markov_reg_test.cpp`, `docs/modes/keymode.md`,
+  `docs/cheatsheet.md`, `docs/status.md`; compiled for the SC01 target, **not yet auditioned** (no
+  board attached); 2026-12-06
+
 - [x] **KEYMODE4: `Xenakis` crosses its sieve stochastically** (user request: *"could we
   now refine the Xenakis tool ?"* with the Synthtopia piece on *Xenos*, `nitsudnorz/Metastasia`
   and Radna's DAFx23 paper *Dynamic Stochastic Wavetable Synthesis*). The tool had only

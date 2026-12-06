@@ -6,6 +6,131 @@ de-facto version marker is the size of the saved-settings block (see
 
 ## Unreleased
 
+### DRUM: step pads edit the selected voice in KEYMODE too
+
+- **A step press no longer erases the voice already on it.** On a DRUM edit track the step
+  pads toggled the selected part only in SEQMODE; in KEYMODE they fell through to the
+  generic step toggle, which clears a step that already holds notes. With the keyboard row
+  picking the voice, a step written in another voice was wiped on the first press and only
+  took the new voice on the second one. The pads now follow the edit track's type in
+  **KEYMODE 1/2** as well and toggle the **selected part** at that step — adding it to the
+  voices already there. KEYMODE3 stays the channel picker and KEYMODE4 keeps its own focus
+  gesture.
+- **The selected voice still blinks green when its steps play.** The red selection check
+  ran before the playback blink, so a selected voice never showed that it was sounding;
+  the blink now wins (the pad settles back to red between hits) and a muted voice keeps
+  its dim orange underneath both.
+- Compiled for the SC01 target (`FLASH: code:776279`, 59 %, RAM 235764 / 71 %); the pads
+  were **not viewed** (no board attached here).
+
+### DRUM: the selected voice burns red on the drum keyboard
+
+- **The drum keyboard says which voice you are editing.** On a DRUM track the pad row is
+  one dim orange-red grid with no KEY/SCALE, so nothing marked the voice the step edit
+  was pointed at — pressing a pad picks it, and hold `M1` + a step pad does the same, but
+  the row gave no answer. The selected voice now burns **red**, above the muted (dim
+  orange) and playing (dim green blink) states, so the part the next step toggles stays
+  findable even when it is muted or sounding.
+- Compiled for the SC01 target (`FLASH: code:776231`, 59 %, RAM 235764 / 71 %); the LED
+  itself was **not viewed** (no board attached here).
+
+### DRUM: the preset plays the track's own length — 16 steps by default
+
+- **A drum preset no longer stretches the track to 64 steps.** A bake used to grow a
+  factory-default 16-step DRUM track to the four-bar phrase, so auditioning a style
+  silently made the pattern four bars long. The track keeps the length it has — **16
+  steps at boot**, so a preset loops its first bar — and a dynamic style's later bars
+  wait in the steps past that length: raising `LEN` (SEQMODE3 ENC2, or `D#` twice)
+  uncovers bars 2–4 with no second bake, while a one-bar style just repeats there.
+- **The bar-end VAR fill still ends the track, not the phrase.** It is gated to the
+  track's own last beat / half bar, so a 16-step track fills into its step 16 and the
+  stored bars after it carry the plain pattern.
+- Checked on the host with the shipped `Drum.cpp` and stub headers (a 16-step bake
+  returns 16 and leaves the length alone, all 64 cells written, step 16 already bar 2,
+  the cells identical at `LEN` 64, a one-bar style repeating past the length, no fill
+  past it, an OFF kick lane silent, a player-set 32/64 left alone); compiled for the SC01
+  target (`FLASH: code:776215`, 59 %, RAM 235764 / 71 %) — **not yet auditioned** (no
+  board attached here).
+
+### KEYMODE4: Markov's register window, and the tool rows' legends
+
+- **A Markov chord can no longer leave its octaves.** The MSM's root took the track octave, then
+  `INTENS`'s spread (±1 octave at its boot setting, ±3 at the top) and the `FORM` arc went on top of
+  that with no ceiling over either, so a strong step sat four octaves above the track and a `9TH`
+  chord reached the sixth octave — chords arriving two registers too high is what a player heard as
+  a fault. The `HARMONY` bank's `ENC1` / `ENC2` / `ENC8` are now **`OCT MIN` · `OCT MAX` · `SPAN`**: the
+  pair clamps the octave the root may take (1–5, the range the chord builder reads, and crossed ends
+  still give a range, so `MIN 4` / `MAX 2` sounds 2–4; it boots at 2–3), and `SPAN` (1–3 octaves) folds any note more than that
+  far above the root back inside — a 9th reads as its 2nd instead of sounding two registers up, and
+  the tonic landing on the last step is windowed with the rest. The law lives in `MarkovReg.h` and
+  is checked on the host (`tools/markov_reg_test.cpp`, 104 checks).
+- **`QUAL` retired to make room, and `GENRE` moved to a slot of its own.** The quality source was the
+  one knob the rest of the MSM did not read: its three settings are gone and the engine takes its
+  qualities through `deriveProposal`, the plain chain step's reading, so `DIAT` and `FLIP` no longer
+  exist. `GENRE` (which `HARMONY`'s `ENC2` used to mirror) keeps a byte of its own on the base row's
+  `ENC5` — the same press it always was — so the engine still has the genre table it scores with.
+- **Markov's `F3` was showing another tool's knob names.** The `encLabels` legend table in
+  `Bindings.cpp` listed the three tools' base rows *after* their sixteen bank rows while the
+  `EncSet` enum declares them *before*, so from `ENC_XEN_S1` down every row read the legend of the
+  row above it: `F3` on Markov (`HARMONY`) printed the Operads `PATTERN` names — `VOICES`, `DEPTH`,
+  `ARITY` … — over the harmony values, and Xenakis' and Operads' banks were shifted the same way.
+  The table now follows the enum, and Markov's `CASCADE` / `REGISTER` rows were brought up to what
+  their slots hold (`LEVELS · DENS · GAMMA · BARRIER · MULTIPLIERS · CLOCK · GHOST · REST`,
+  `OFFS · LEAP · SPREAD · SHAPE · SIZE · INV · CEIL · INTENS` — they still read `DEPTH · DENS · REG ·
+  RULE` from the bit-cascade that the MSM replaced).
+
+### HARM: locks, an opener, and an inversion that follows the bass
+
+- **A locked step is kept.** `M3` — and the automatic re-bake, and step activation — wrote or
+  cleared every step it rolled with no lock test, so a chord pinned in KEYMODE4 (`F2` on the step)
+  was overwritten by the next bake and could be deleted by the `FILL` roll. The lock now does what
+  it does for the KEYMODE4 generator: the roll and the write skip the step, and its stored chord's
+  degree is the only one the Viterbi may pick there, so the inference passes through the pinned
+  chord and re-anchors either side of it. Locks are still set from KEYMODE4 on the HARM track's own
+  channel — SEQMODE's `F` pads are `FX` / `TYPE` / `ACC` / `PROB`.
+- **The bake opens on the genre's arrival weights.** Step 0 of `harmInferPath()` was scored on the
+  emission alone, so a feeder resting on step 1 (or an arp fit that suits every degree equally) left
+  the opening chord to a tie-break. It now carries the same `openWeight()` prior KEYMODE4's
+  `K4_NO_PREV` opener reads, weighted to about one genre transition: it settles a tie and never
+  outvotes a real bass fit.
+- **`INV` gained a fifth state, `Bass`** (`Nat · 1st · 2nd · 3rd · Bass`), which seats the chord
+  tone the feeder's bass note names — so with `SRC = BASS` the harmony sits where the bassline is
+  instead of always in root position. The bake, the live follow, step activation and the `F2`
+  re-voice all read it; `SRC = ARP`, a rest, and a bass note the chord does not hold fall back to
+  `Nat`'s bass. Appended after `3rd`, so every existing pattern keeps its voicing.
+
+### KEYMODE4: `M3` generates, `F1` applies
+
+- **The generate button is `M3` now.** `M3` and `F1` were the same generation call with one
+  difference — the seed: `M3` re-wrote the progression the boot's seed had already drawn (only `F1`
+  reseeded), and every knob/genre/key/mood/`TOOL` turn already regenerates live from that same seed,
+  so a press of `M3` changed nothing you could hear. `M3` tap is now VARIATION — reseed and write
+  every unlocked step, or apply the `ARC` bank's `VAR` operator transform when one is armed — and
+  `M3` hold is still undo. `F1` takes over the old `M3` job, APPLY: re-write the same draw, which is
+  what fills in around locked or hand-edited steps without changing the progression. The pads read
+  `VARY` (`M3`) and `APPLY` (`F1`) and the legend follows; `M3` is never shadowed by a page, while
+  `F1` still picks the `M2` page's banks while that page is open.
+
+### KEYMODE4: the progression opens where the genre arrives
+
+- **The first chord is no longer "the chord after I".** Step 0 of a generated progression used to be
+  scored as if the tonic had just played: `k4ApplyBody()` seeded the chain with `prev = 0`,
+  `scorePc()` read the genre table's row 0, and the voice-leading block then paid the tonic a bonus
+  only the tonic can collect (three common tones at no motion). Over the 18 tables that opened on
+  `I` in 21–61% of seeds (44% overall) and in every genre but CLASSICAL. The chain now starts on a
+  `K4_NO_PREV` sentinel: the opener is drawn from the genre's **arrival weights** (the column sums of
+  `trans`, `k4OpenWeight()`) and every term that needs a predecessor is skipped, so changing `GENRE`
+  changes where a progression opens. `OPEN` (the `EMB` row) is still the one control that pins the
+  opening — `I` / `V` / `I-vi`.
+- **The header follows a hand-edited chord.** Holding a step and turning `DEG` (also `INV` / `VOICE`)
+  wrote the chord but never re-ranked, so the persistent progression kept the chords it showed before
+  the edit. It re-ranks and re-announces now, and where the pattern has no chord before the focus the
+  walk opens on the chord stored in the focused step — `IV > …` — instead of an invented `I` derived
+  from "what follows the tonic".
+- **A locked step carries the chain** in the Viterbi path, as it already did in Xenakis: the chord
+  kept on a locked step is the harmony the next generated step follows, instead of the step after a
+  lock starting over.
+
 ### DRIFT: `HOW = PATH` anchors the answer at both ends
 
 - **`HOW` gained a fourth value, `PATH`** (user request: *"could we improve the SEQMODE drift
@@ -181,15 +306,14 @@ de-facto version marker is the size of the saved-settings block (see
   hi/mid-tom run into the loop), so the A / B / OFF selectors still change what
   you hear at `FILL` 0.
 
-### DRUM: four-bar phrases, 64 steps by default
+### DRUM: four-bar phrases
 
 - **BREAKS, JUNGLE, FUNK, JAZZ, LATIN, DNB, GARAGE and REGGAE are authored as
   four-bar (64-step) phrases** with per-bar variation and a turnaround bar; the other ten
   styles stay one bar and repeat inside the phrase.
-- **A factory-default 16-step DRUM track grows to 64 steps on its first bake**, so a
-  preset plays its whole phrase. A length you set yourself is left as it is — the phrase
-  then plays as far as it fits and a one-bar line repeats inside it. The undo snapshot
-  carries the old length, so M3 hold restores the length and the content together.
+- **The phrase is stored whole and played as far as the track's length reaches** — the
+  16-step default loops bar 1 and raising `LEN` uncovers the later bars (the behaviour is
+  the entry above).
 - **The bar-end VAR fill now lands on the track's last beat / half bar** instead of the
   old 16-step cell, and the bake writes up to 64 steps.
 

@@ -35,6 +35,7 @@ static const char* fullNames[4] = { "---", "ENCODER", "SEQUENCER", "KEYBOARD" };
 #define DRUM_KEY_IDLE 40  // drum-track keyboard: idle dim orange-red
 #define DRUM_KEY_HIT  56  // ...a note the playhead sounds: dim green blink
 #define DRUM_KEY_MUTE 48  // ...a muted drum voice: dim orange
+#define DRUM_KEY_SEL 200  // ...the voice the step edit is pointed at: red
 #define STEP_DIM 32   // step pad background (dark blue, barely visible)
 #define PAGE_KEY_DIM 20  // PREV / NEXT identity colour (dim yellow-green)
 
@@ -531,18 +532,25 @@ static CRGB modeLedHook(uint8_t pad, bool isTouched, CRGB defaultColor) {
       // the kit's C1 = 36 sits at octave 1 - those drum-map ids are what the
       // playhead sounds and what the voice mutes hold
       uint8_t dn = (uint8_t)(12L * keyOctave() + 24L + k);
-      // a muted voice is never heard at all, so it reads dim orange and the
-      // blink never lights it (mute wins)
-      if (drumVoiceMuted(dn)) {
-        CRGB m = CRGB::Orange;
-        m.nscale8(DRUM_KEY_MUTE);
-        return m;
-      }
-      // the playhead sounding this pad's note right now: dim green blink
+      // the playhead sounding this pad's note right now: dim green blink.
+      // It outranks the selection, so the selected voice still blinks green
+      // while its own recorded steps play and settles back to red between
+      // them (a muted voice never sounds, so it cannot light here)
       if (kbBlinkOn && kbDrumPlays(dn)) {
         CRGB g = CRGB::Green;
         g.nscale8(DRUM_KEY_HIT);
         return g;
+      }
+      // the voice the step edit is pointed at - picked by pressing this pad
+      // or by hold M1 + step N (the drum part overlay): bright red, so the
+      // row says which part the next step toggles.  It outranks the mute: a
+      // selection must stay findable even while the voice is muted
+      if (dn == drumPartNote()) return CRGB(DRUM_KEY_SEL, 0, 0);
+      // a muted voice is never heard at all, so it reads dim orange
+      if (drumVoiceMuted(dn)) {
+        CRGB m = CRGB::Orange;
+        m.nscale8(DRUM_KEY_MUTE);
+        return m;
       }
       CRGB d = CRGB::OrangeRed;            // otherwise one dim orange-red row
       d.nscale8(DRUM_KEY_IDLE);

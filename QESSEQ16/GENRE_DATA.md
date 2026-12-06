@@ -21,6 +21,12 @@ python3 fetch.py && python3 process.py && python3 generate.py && python3 verify.
 | `microVar` | 1 B | humanization amount 0-255 |
 | `flags` | 1 B | `0x01` estimated, `0x02/0x04/0x08` row fallback used |
 
+`trans` is read two ways: a **row** (`trans[p][*]`) is what may follow degree `p` inside a
+progression, and the **column sum** of a degree (`sum over p of trans[p][d]`) is how often it is an
+*arrival* in the corpus. KEYMODE4's opener uses the column sums (`k4OpenWeight()` in `Key4.cpp`) for
+the first step of a generated progression: that step has no previous chord to continue from, and
+row 0 — "what follows I" — is not an opening distribution.
+
 Struct size: 157 B x 18 genres = 2826 B.
 
 Separate order-2 table: `genreOrd2[18][7][7][7]` = 6174 B (const, flash only - `GenreData` is unchanged).

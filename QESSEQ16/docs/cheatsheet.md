@@ -79,7 +79,7 @@ number must stay in CC 1–36 (the size of the per-CC-per-channel value store).
 | **M2 base** (Markov), KEY 4 | LEVELS · DENS · GAMMA · RATE · GENRE · REST END · TENS · SURP |
 | **Markov F1** CASCADE, KEY 4 | LEVELS · DENS · GAMMA · BARRIER · MULTIPLIERS · CLOCK · GHOST · REST |
 | **Markov F2** REGISTER, KEY 4 | OFFS · LEAP · SPREAD · SHAPE · SIZE · INV · CEIL · INTENS |
-| **Markov F3** HARMONY, KEY 4 | QUAL · GENRE · REST END · TENS · CPX · ERA · SURP · KEY |
+| **Markov F3** HARMONY, KEY 4 | OCT MIN · OCT MAX · REST END · TENS · CPX · ERA · SURP · SPAN |
 | **Markov F4** FORM, KEY 4 | RATE · REPEAT · CELL · ARC · LAST · END · FILL · MOTIF |
 | **M2 menu** 1 TONAL, KEY 4 | KEY · SCALE · GRAV · MOD · MODTGT · MODLEN · FSCALE · CADSTR |
 | **M2 menu** 2 CHROMA, KEY 4 | BORROW · PREP · SD · MIX · DIAT · UNRES · SURP · STRICT |

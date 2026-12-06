@@ -155,8 +155,9 @@ void    k4EditDismiss();
 //   1 Xenakis  - pitch classes from a modulo sieve, genre qualities
 //   2 Operads - the operad of multi-patterns (arXiv:2104.12432): rules
 //                grafted with x o_i y, each beat's voices spelling the chord
-//   3 Markov   - a binomial cascade decides density and register, the
-//                chain still picks the chords
+//   3 Markov   - an MSM (Markov-switching multifractal) decides density,
+//                register and the ending contour; the chain still picks the
+//                chords
 void        k4ToolAdjust(int16_t counts);   // clamps 0..3, never wraps
 uint8_t     k4Tool();
 const char* k4ToolName();                   // Viterbi / Xenakis / Operads /
@@ -173,11 +174,13 @@ const char* k4ComposeName();                // M2 base row: COMPOSITION /
 //   Xenakis  SIEVE   REGISTER  HARMONY  FORM (+ four walk slots on its base
 //            row: the DSS pitch walk, which no bank shows)
 //   Operads PATTERN CELLS     COMPOSE  FORM
-//   Markov   CASCADE REGISTER  HARMONY  FORM
+//   Markov   CASCADE REGISTER  HARMONY  FORM (+ one slot its base row reads
+//            and no bank shows: GENRE)
 // Mirrored slots (GENRE / MOOD / TENS / MOTION / CPX / ERA / SURP / KEY /
 // SCALE / FSCALE) forward the turn - nothing is stored twice.
-// Xenakis carries 36: its four 32-byte banks plus the four DSS walk slots its
-// base row reads (ORDER / STRIDE / FENCE / DIST).  Operads and Markov keep 32.
+// Xenakis and Markov carry 36: four 32-byte banks plus the walk slots / GENRE
+// their base rows read (ORDER / STRIDE / FENCE / DIST, GENRE).  Operads keeps
+// 32 - its base row reads nothing but the banks.
 #define K4_SET_SLOTS 36
 bool        k4ToolBanks(uint8_t tool);   // 1..3 own four sets, 0 = shared
 uint8_t     k4Set(uint8_t tool, uint8_t sl);
@@ -278,9 +281,9 @@ void k4BucketFor(uint8_t kidx); // release: re-voice from that held key
 void k4GestureEnd();            // last key up / mode exit
 int  k4KeyCommitted();          // after press: write focus + advance
                                  // 0 = written, 1 = audition only, -1 = blocked
-int  k4ApplyAll();              // M3 tap: generate every unlocked step
+int  k4ApplyAll();              // F1 tap: re-write the current draw (APPLY)              // M3 tap: generate every unlocked step
 int  k4Regenerate();            // GENRE/knob turn: re-generate live (burst undo)
-int  k4Variation();             // F1: reseed, then generate
+int  k4Variation();             // M3 tap: a new draw (or VAR's transform)
 int  k4Harm();                  // POLY TYPE=HARM page M3: inverse FOLLOW -
                                 // harmonize the FOLLOW feeder's bassline/arp
                                 // into chords baked into the HARM track
@@ -312,7 +315,11 @@ const char* k4HarmSizeName();                   // "Triad"/"7th"/"9th"
 void        k4HarmSpreadAdjust(int16_t counts); // 0..3 octaves above the bass
 uint8_t     k4HarmSpread();
 void        k4HarmInvAdjust(int16_t counts);    // 0 as-shaped / 1..3 = 3rd/
-const char* k4HarmInvName();                    // "Nat"/"1st"/"2nd"/"3rd"
+                                                // 5th/7th in the bass /
+                                                // 4 = follow the feeder's
+                                                // bass note
+const char* k4HarmInvName();                    // "Nat"/"1st"/"2nd"/"3rd"/
+                                                // "Bass"
 int         k4HarmRevoice();                    // live re-voice the stored
                                 // steps with the current settings (one undo
                                 // slot per tweak burst; returns steps written)
@@ -345,4 +352,5 @@ bool   k4KeyBorrowed(uint8_t pc);   // proposed, but outside the scale
 
 void k4Refresh();   // re-rank: knobs, genre, focus, scale or root changed
 void k4Announce();  // header: persistent focus + top-4 proposals as "f3 I V vi IV"
+void k4StepChanged();  // a held-step edit: re-anchor, re-rank, re-announce
 void k4AnnouncePattern();  // header: written chords "I V vi IV +8"
