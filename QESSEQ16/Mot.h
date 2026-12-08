@@ -26,6 +26,7 @@
 #define MOT_STEPS     64        // STEP_MAX
 #define MOT_LEN_DEF   16        // a fresh lane loops over one bar
 #define MOT_SPEED_DEF  6        // rung 6 = one update per step
+#define MOT_SPEED_RUNGS 7       // 1/64 .. 1, the values the SPEED knob steps
 #define MOT_CLIP_BYTES 268      // 4 x (dest, len, speed, 64 values)
 
 // --- ENCMODE3 page (hold ENC) ---------------------------------------------

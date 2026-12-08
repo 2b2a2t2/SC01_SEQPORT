@@ -56,7 +56,13 @@ than on a second grey card. The legend's chips follow it: an unarmed chip is bla
 The help row's icon column is two lines in an 80 px slot: the page's pictogram 12 px tall on the
 first (a page that needs its own mark gets one: **two three-note chords and the arrow between
  them** for the KEYMODE4 progression on the `EDIT` row and on `KEYBOARD 4` (`HICON_CHORD`), a
-**wrench** for the ENCMODE3 lane page, whose header reads `MOTION Ch n Lane c` (`HICON_WRENCH`),
+**train of four cogwheels** (two 11 px and two 9 px, a pixel apart, the smaller pair
+raised two pixels so it zigzags — 40 × 12 px) for the
+ENCMODE3 lane page, whose header reads `MOTION Ch n Lane c` (`HICON_GEAR`),
+a **200°–340° speedometer with its graduations** at icon scale (nine marks, every third longer, the
+needle on the page's boot rung) for SEQMODE3's pattern page (`HICON_SPEEDO`, keyed on
+`seq3PageActive()` rather than on the header, because that page's `CHANNEL SELECT` picker shares
+its label with the other two families),
 and a **platter beside a two-fader strip** for the SEQMODE4 tempo row, whose header reads
 `SEQUENCER 4` (`HICON_DECK`)), the bars readout on the second (`scrBarChips()`: four rounded 11 px squares 6 apart, radius
 2 — the lane chips' rounding, scaled down). The readout is always **four** squares, drawn like a

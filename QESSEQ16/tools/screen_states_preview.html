@@ -338,7 +338,23 @@ function lfoSyncedWave(u, rate, shape, sync) {
 /* =========================================================================
  * kHelp[] — the help row's table, matched the firmware's way (strstr).
  * ========================================================================= */
-const HICON = { NONE: 0, PULSE: 1, STEP: 2, KNOB: 3, KEY: 4, SPARK: 5, CHORD: 6, WRENCH: 7, DECK: 8 };
+const HICON = { NONE: 0, PULSE: 1, STEP: 2, KNOB: 3, KEY: 4, SPARK: 5, CHORD: 6, GEAR: 7, DECK: 8, SPEEDO: 9 };
+// the settings mark's row bitmap: 40 bits a row, drawn as its runs
+const GEAR_TRAIN_W = 40;
+const GEAR_TRAIN = [
+  "..............###.................###...",
+  "....###.....#.###.#.....###.....#.###.#.",
+  ".##.###.##...#...#...##.###.##...#...#..",
+  ".###...###.##.....##.###...###.##.....##",
+  "..#.....#..##..#..##..#.....#..##..#..##",
+  "##.......####.....####.......####.....##",
+  "##...#...##..#...#..##...#...##..#...#..",
+  "##.......##.#.###.#.##.......##.#.###.#.",
+  "..#.....#.....###.....#.....#.....###...",
+  ".###...###...........###...###..........",
+  ".##.###.##...........##.###.##..........",
+  "....###.................###.............",
+];
 const K_HELP = [
   ["DRUM PATTERN", "Kit and pattern of the drum track", HICON.STEP],
   ["CHANNEL SELECT", "Pick the MIDI channel to edit", HICON.KEY],
@@ -356,7 +372,7 @@ const K_HELP = [
   ["CC CONFIG", "What each knob sends", HICON.KNOB],
   ["ARP", "Arpeggiator order and options", HICON.SPARK],
   ["ERASE", "Hold to clear this track", HICON.NONE],
-  ["MOTION", "Lane length, speed and destination", HICON.WRENCH],
+  ["MOTION", "Lane length, speed and destination", HICON.GEAR],
   ["EDIT", "Genre, mood, tool and step type", HICON.CHORD],
   ["ENCODER 4", "Hold F1-F4 to flavor each CC page", HICON.KNOB],
   ["ENCODER", "Knobs send CCs, F picks the bank", HICON.KNOB],
@@ -710,17 +726,19 @@ function drawHelpIcon(icon) {
     g.moveTo(x0 + 42 + 0.5, cy + 0.5); g.lineTo(x0 + 38 + 0.5, cy - 3 + 0.5);
     g.moveTo(x0 + 42 + 0.5, cy + 0.5); g.lineTo(x0 + 38 + 0.5, cy + 3 + 0.5);
     g.stroke();
-  } else if (icon === HICON.WRENCH) {
-    // a spanner: open jaw at the top-right, handle down to the bottom-left
-    const hx = x0 + 30, hy = y0 + 1;
-    vline(hx, hy, 6, ACCENT);
-    g.beginPath();
-    g.moveTo(hx + 0.5, hy + 0.5); g.lineTo(hx + 3 + 0.5, hy + 0.5);
-    g.moveTo(hx + 0.5, hy + 5 + 0.5); g.lineTo(hx + 7 + 0.5, hy + 5 + 0.5);
-    g.moveTo(hx + 6 + 0.5, hy + 3 + 0.5); g.lineTo(hx + 6 + 0.5, hy + 6 + 0.5);
-    g.moveTo(hx + 0.5, hy + 5 + 0.5); g.lineTo(x0 + 20 + 0.5, y0 + 11 + 0.5);
-    g.moveTo(hx - 1 + 0.5, hy + 5 + 0.5); g.lineTo(x0 + 19 + 0.5, y0 + 11 + 0.5);
-    g.stroke();
+  } else if (icon === HICON.GEAR) {
+    // a train of four cogwheels, in a zigzag, drawn from its bitmap as runs
+    const gx = x0 + ((HELP_ICON_W - GEAR_TRAIN_W) >> 1);
+    for (let r = 0; r < GEAR_TRAIN.length; r++) {
+      let x = 0;
+      while (x < GEAR_TRAIN_W) {
+        if (GEAR_TRAIN[r][x] !== "#") { x++; continue; }
+        let run = 1;
+        while (x + run < GEAR_TRAIN_W && GEAR_TRAIN[r][x + run] === "#") run++;
+        g.fillRect(gx + x, y0 + r, run, 1);
+        x += run;
+      }
+    }
   } else if (icon === HICON.DECK) {
     // a platter beside a two-fader strip
     const px = x0 + 10;
@@ -733,6 +751,27 @@ function drawHelpIcon(icon) {
       vline(fx, y0 + 1, 11, ACCENT);
       g.fillRect(fx - 3, y0 + (k ? 2 : 7), 7, 3);
     }
+  } else if (icon === HICON.SPEEDO) {
+    // SEQMODE3's pattern page: a 200-340 degree speedometer at icon scale - an
+    // 11 px rim, nine graduations (every third longer) and the needle on the
+    // page's boot rung
+    const sx = x0 + (HELP_ICON_W >> 1), sy = y0 + HELP_ICON_H - 1, D2R = Math.PI / 180;
+    g.beginPath();
+    g.arc(sx, sy, 11, 200 * D2R, 340 * D2R);
+    g.stroke();
+    g.beginPath();
+    for (let k = 0; k < 9; k++) {
+      const a = (200 + 140 * k / 8) * D2R;
+      const inner = 11 - ((k % 3 === 0) ? 3 : 2);
+      g.moveTo(sx + Math.cos(a) * inner, sy + Math.sin(a) * inner);
+      g.lineTo(sx + Math.cos(a) * 10, sy + Math.sin(a) * 10);
+    }
+    g.stroke();
+    const av = (200 + 140 * 6 / 8) * D2R;
+    g.beginPath();
+    g.moveTo(sx, sy);
+    g.lineTo(sx + Math.cos(av) * 8, sy + Math.sin(av) * 8);
+    g.stroke();
   }
 }
 
@@ -745,7 +784,9 @@ function drawHelp(spec) {
   roundFill(GRID_X, INFO_Y, GRID_W, INFO_H, GRID_R, BG);
   roundStroke(GRID_X, INFO_Y, GRID_W, INFO_H, GRID_R, GRID);
 
-  drawHelpIcon(h ? h.icon : HICON.NONE);
+  // SEQMODE3's page keeps its speedometer while the channel picker is up, so a
+  // spec may name the icon the page carries instead of the header's
+  drawHelpIcon(spec.icon === undefined ? (h ? h.icon : HICON.NONE) : spec.icon);
   drawBarsRow(spec.bars === undefined ? 1 : spec.bars,
               spec.barPlay === undefined ? -1 : spec.barPlay,
               spec.barWritten === undefined ? 1 : spec.barWritten,
@@ -868,9 +909,9 @@ const SPECS = [
   {
     id: "enc3", tab: "ENC 3", title: "ENCODER 3 — the CC MOTION page",
     blurb: "the one variant with its own screen: header becomes <code>MOTION Ch 1 Lane A</code>, "
-         + "so <code>helpFor()</code> finds no match and the help row keeps only the name",
+         + "which takes the <code>MOTION</code> help row (the cog train); every cell stays text",
     header: "MOTION Ch 1 Lane A", headerRight: "", lane: LANE,
-    cells: [txt("LANE", "A"), txt("LEN", "16"), txt("SMOOTH", "off"), txt("SPEED", "1"),
+    cells: [txt("LANE", "A"), txt("LEN", "16"), txt("SMOOTH", "off"), txt("SPEED", "1/16"),
             txt("DEST", "ENC1"), txt("OVDUB", "off"), txt("ERASE", "EMPTY"), txt("--", "")],
     legends: ["CONFIG", "NEXT", "DRUM", "MUTE", "PAGE", "F1", "F2", "F3", "F4"],
     sel: [false, false, false, false, false, false, false, false, false]
@@ -912,8 +953,10 @@ const SPECS = [
     id: "seq3", tab: "SEQ 3", title: "SEQUENCER 3 — CHANNEL SELECT",
     blurb: "variant 3's pad overlay is up at boot (<code>seq3ChSel</code>), so "
          + "<code>modeHeaderLabel()</code> returns <code>CHANNEL SELECT</code> and the help row "
-         + "takes that entry; the cells are still the SEQ3 row (LEN/FOLLOW/SPEED/INCH/TRACK/TYPE/BPM)",
-    header: "CHANNEL SELECT", headerRight: "", lane: LANE,
+         + "takes that entry; the cells are still the SEQ3 row (LEN/FOLLOW/SPEED/INCH/TRACK/TYPE/BPM), "
+         + "and the icon column carries the page's own mark - the 200&deg;-340&deg; speedometer with "
+         + "its graduations (<code>seq3PageActive()</code>, not the shared header)",
+    header: "CHANNEL SELECT", headerRight: "", lane: LANE, icon: HICON.SPEEDO,
     cells: [txt("OCT", "0"), txt("LEN", "16"), txt("FOLLOW", "OFF"), txt("SPEED", "1"),
             txt("INCH", "2"), txt("TRACK", "POLY"), txt("TYPE", "STEP"), txt("BPM", "120,00")],
     legends: ["PREV", "NEXT", "M1", "M2", "M3", "M1", "M2", "M3", "M4"],

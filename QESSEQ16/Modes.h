@@ -43,6 +43,12 @@ bool keyChordMode();
 bool seq3ChSelActive();
 void seq3ChSelEnter();               // SEQ held into SEQMODE3
 bool seq3ChSelDismiss();         // encoder moved: true if it was up
+
+// SEQMODE3's page as a whole (the pattern-setup row), whatever its header
+// reads right now.  The channel picker shares "CHANNEL SELECT" with the other
+// two families, so the panel's help row asks this, not the label, when it gives
+// the page its own pictogram
+bool seq3PageActive();
 // Is the step-pad CHANNEL PICKER up right now?  Variant 3 in all three
 // families (momentary hold) AND plain ENCMODE, where the picker is the locked
 // screen: entering ENCMODE puts the pads on channel select and they stay

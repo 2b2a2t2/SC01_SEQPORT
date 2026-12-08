@@ -163,9 +163,9 @@ static bool motUndoTake(uint8_t c, uint8_t l) {
 }
 
 const char* motSpeedName(uint8_t rung) {
-  static const char* const n[7] = { "1/64", "1/32", "1/16", "1/8",
-                                    "1/4", "1/2", "1" };
-  return n[rung > 6 ? 6 : rung];
+  static const char* const n[MOT_SPEED_RUNGS] = { "1/64", "1/32", "1/16", "1/8",
+                                                  "1/4", "1/2", "1" };
+  return n[rung >= MOT_SPEED_RUNGS ? MOT_SPEED_RUNGS - 1 : rung];
 }
 
 // ---------------------------------------------------------------------------
@@ -271,7 +271,7 @@ void motPageAdjust(uint8_t ei, int16_t d) {
     case 3: {   // SPEED
       int8_t v = (int8_t)L.speed + (int8_t)n;
       if (v < 0) v = 0;
-      if (v > 6) v = 6;
+      if (v >= MOT_SPEED_RUNGS) v = (int8_t)(MOT_SPEED_RUNGS - 1);
       L.speed = (uint8_t)v;
       snprintf(hb, sizeof(hb), "Speed %s", motSpeedName(L.speed));
       break;

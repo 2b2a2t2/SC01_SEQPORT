@@ -8,6 +8,7 @@
 
 #include "Keyboard.h"  // keyChannel(), seqEditChannel()
 #include "Encoders.h"  // encChannel()
+#include "Modes.h"     // seq3PageActive(): the SEQ3 page's own pictogram
 #include "Mot.h"       // motBarValue(): SEQMODE3 draws the CC lanes
 
 #include <math.h>
@@ -372,7 +373,7 @@ struct Cell {
                     // characters so a spelled-out name like "Neapolitan
                     // Major" still fits
   uint8_t mode;     // CELL_TEXT / CELL_DIAL / CELL_BAR / CELL_ENV / CELL_LFO
-  uint8_t dialValue;
+  uint8_t dialValue;   // the dial's / bar's value
 };
 
 static Cell cells[SCR_CELLS];
@@ -816,8 +817,8 @@ static void drawLanePlay() {
 // same way the caption table above is: the 128x64 strip has no room for them.
 // ---------------------------------------------------------------------------
 enum HelpIcon : uint8_t { HICON_NONE = 0, HICON_PULSE, HICON_STEP, HICON_KNOB,
-                          HICON_KEY, HICON_SPARK, HICON_CHORD, HICON_WRENCH,
-                          HICON_DECK };
+                          HICON_KEY, HICON_SPARK, HICON_CHORD, HICON_GEAR,
+                          HICON_DECK, HICON_SPEEDO };
 struct HelpLine { const char* match; const char* line; uint8_t icon; };
 static const HelpLine kHelp[] = {
   // pages that own the header's left slot
@@ -843,9 +844,11 @@ static const HelpLine kHelp[] = {
   // header they actually carry: the KEYMODE4 progression is not a keyboard
   // being played, it is two chords and the step between them; the ENCMODE3 lane
   // page (whose header is "MOTION Ch n Lane c", never "ENCODER 3") is not a
-  // knob being turned but the lane's settings, so it gets the wrench; and
-  // SEQMODE4's tempo row is the jog bend, not a step grid.
-  { "MOTION",    "Lane length, speed and destination", HICON_WRENCH },
+  // knob being turned but the lane's settings, so it gets the cog; and
+  // SEQMODE4's tempo row is the jog bend, not a step grid, and SEQMODE3's
+  // pattern page is its SPEED knob's speedometer (keyed on the page, not the
+  // header: its channel picker reads CHANNEL SELECT like the other families).
+  { "MOTION",    "Lane length, speed and destination", HICON_GEAR },
   { "EDIT",      "Genre, mood, tool and step type",    HICON_CHORD },
   { "ENCODER 4", "Hold F1-F4 to flavor each CC page", HICON_KNOB },
   { "ENCODER",   "Knobs send CCs, F picks the bank", HICON_KNOB },
@@ -917,6 +920,29 @@ static void drawBarChips() {
     x += HELP_BAR_SQ + HELP_BAR_GAP;
   }
 }
+
+// The settings mark is a train of four cogwheels - two 11 px, two 9 px, the
+// smaller pair raised two pixels so the train zigzags - spread over the same
+// 40 px the sequencer's platter mark occupies.  At 12 px a gear's teeth are one
+// pixel deep, and four rims built from circles and rectangles merge into a
+// chain before the teeth ever show, so the train is a row bitmap here: 40 bits a
+// row, MSB first, drawn as its runs.
+#define GEAR_TRAIN_W 40
+#define GEAR_TRAIN_H 12
+static const uint8_t kGearTrain[GEAR_TRAIN_H][5] = {
+  { 0x00, 0x03, 0x80, 0x00, 0x38 },
+  { 0x0E, 0x0B, 0xA0, 0xE0, 0xBA },
+  { 0x6E, 0xC4, 0x46, 0xEC, 0x44 },
+  { 0x71, 0xD8, 0x37, 0x1D, 0x83 },
+  { 0x20, 0x99, 0x32, 0x09, 0x93 },
+  { 0xC0, 0x78, 0x3C, 0x07, 0x83 },
+  { 0xC4, 0x64, 0x4C, 0x46, 0x44 },
+  { 0xC0, 0x6B, 0xAC, 0x06, 0xBA },
+  { 0x20, 0x83, 0x82, 0x08, 0x38 },
+  { 0x71, 0xC0, 0x07, 0x1C, 0x00 },
+  { 0x6E, 0xC0, 0x06, 0xEC, 0x00 },
+  { 0x0E, 0x00, 0x00, 0xE0, 0x00 },
+};
 
 // The pictograms, drawn on the icon column's first line (80 x 12 at
 // (GRID_X + 16, INFO_Y + 5)): same shapes and the same horizontal extents as the
@@ -991,17 +1017,22 @@ static void drawHelpIcon(uint8_t icon) {
       tft.drawLine(x0 + 42, cy, x0 + 38, cy + 3, COL_ACCENT);
       break;
     }
-    case HICON_WRENCH: {               // a spanner: open jaw, angled handle
-      // The lane page's settings mark: a jaw whose mouth opens to the
-      // top-right and a two-pixel handle running down to the bottom-left, so
-      // it reads as a tool and never as another ring round a knob.
-      const int hx = x0 + 30, hy = y0 + 1;
-      tft.drawFastVLine(hx, hy, 6, COL_ACCENT);           // the jaw's spine
-      tft.drawFastHLine(hx, hy, 3, COL_ACCENT);           // its top lip
-      tft.drawFastHLine(hx, hy + 5, 7, COL_ACCENT);       // its floor
-      tft.drawFastVLine(hx + 6, hy + 3, 3, COL_ACCENT);   // the outer lip
-      tft.drawLine(hx, hy + 5, x0 + 20, y0 + 11, COL_ACCENT);
-      tft.drawLine(hx - 1, hy + 5, x0 + 19, y0 + 11, COL_ACCENT);
+    case HICON_GEAR: {                 // a train of four cogwheels, in a zigzag
+      // The lane page's settings mark, from the table above - a mark this fine
+      // has no cheaper honest drawing than its own bits.  Centred in the column
+      // because a train, like a single wheel, has no edge to sit on.
+      const int gx = HELP_ICON_X + (HELP_ICON_W - GEAR_TRAIN_W) / 2;   // 36
+      for (uint8_t r = 0; r < GEAR_TRAIN_H; r++) {
+        uint8_t x = 0;
+        while (x < GEAR_TRAIN_W) {              // each row as its runs of ink
+          if (!(kGearTrain[r][x >> 3] & (0x80 >> (x & 7)))) { x++; continue; }
+          uint8_t run = 1;
+          while (x + run < GEAR_TRAIN_W &&
+                 (kGearTrain[r][(x + run) >> 3] & (0x80 >> ((x + run) & 7)))) run++;
+          tft.fillRect(gx + x, y0 + r, run, 1, COL_ACCENT);
+          x += run;
+        }
+      }
       break;
     }
     case HICON_DECK: {                 // a platter beside a two-fader strip
@@ -1015,6 +1046,36 @@ static void drawHelpIcon(uint8_t icon) {
         tft.drawFastVLine(fx, y0 + 1, 11, COL_ACCENT);
         tft.fillRect(fx - 3, y0 + (k ? 2 : 7), 7, 3, COL_ACCENT);
       }
+      break;
+    }
+    case HICON_SPEEDO: {               // SEQMODE3 is the pattern setup page
+      // ...whose one instrument is the SPEED knob, so its mark is a
+      // 200-340 degree rim at icon scale:
+      // an 11 px radius arc open at the bottom, nine graduations inside it
+      // (every third longer, the way a car's scale steps) and the needle on
+      // the page's boot rung, 1.  Centred in the column like the gear train.
+      const int sx = HELP_ICON_X + HELP_ICON_W / 2;   // the hub, on the column's axis
+      const int sy = y0 + HELP_ICON_H - 1;            // ...and its bottom edge
+      const float D2R = 0.0174533f;
+      for (int a = 200; a < 340; a += 4) {
+        const float a0 = (float)a * D2R;
+        const float a1 = (float)(a + 4) * D2R;
+        tft.drawLine(sx + (int)lroundf(cosf(a0) * 11),
+                     sy + (int)lroundf(sinf(a0) * 11),
+                     sx + (int)lroundf(cosf(a1) * 11),
+                     sy + (int)lroundf(sinf(a1) * 11), COL_ACCENT);
+      }
+      for (uint8_t k = 0; k < 9; k++) {
+        const float a = (200.0f + 140.0f * (float)k / 8.0f) * D2R;
+        const int in = 11 - ((k % 3 == 0) ? 3 : 2);
+        tft.drawLine(sx + (int)lroundf(cosf(a) * in),
+                     sy + (int)lroundf(sinf(a) * in),
+                     sx + (int)lroundf(cosf(a) * 10),
+                     sy + (int)lroundf(sinf(a) * 10), COL_ACCENT);
+      }
+      const float av = (200.0f + 140.0f * 6.0f / 8.0f) * D2R;   // rung 6 = 1
+      tft.drawLine(sx, sy, sx + (int)lroundf(cosf(av) * 8),
+                   sy + (int)lroundf(sinf(av) * 8), COL_ACCENT);
       break;
     }
     default: break;
@@ -1052,7 +1113,8 @@ static void drawHelp() {
   tft.fillRoundRect(GRID_X, INFO_Y, GRID_W, INFO_H, GRID_R, COL_BG);
   tft.drawRoundRect(GRID_X, INFO_Y, GRID_W, INFO_H, GRID_R, COL_GRID);
 
-  drawHelpIcon(h ? h->icon : HICON_NONE);
+  drawHelpIcon(seq3PageActive() ? HICON_SPEEDO
+                                : (h ? h->icon : HICON_NONE));
   drawBarChips();          // second line of the icon column: the bars readout
   tft.drawFastVLine(GRID_X + 102, INFO_Y + 6, INFO_H - 12, COL_GRID);
 

@@ -1357,6 +1357,8 @@ bool seq3ChSelDismiss() {
   return true;
 }
 
+bool seq3PageActive() { return modeBase == MODE_SEQ && modeVariant == 3; }
+
 // the channel picker owns the step pads: variant 3 (momentary, all three
 // families) and plain ENCMODE (the locked one - no button to hold; the user
 // asked for the inverse of the first cut, which put it on ENCMODE4 and hid

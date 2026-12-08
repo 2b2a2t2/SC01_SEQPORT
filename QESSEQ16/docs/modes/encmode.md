@@ -28,7 +28,7 @@ CCs there (the sends own `ENCMODE 1/2/4`).
 | `ENC1` | `LANE` — which of the four lanes (`A`–`D`) the other knobs edit |
 | `ENC2` | `LEN` — that lane's loop length, **1–64 steps (boot 16), independent of the note pattern**: a 4-step lane repeats inside the pattern, a 64-step lane runs four bars over a 16-step one |
 | `ENC3` | `SMOOTH` — ramp between stored values (a step jump becomes a slope, sent in ~8 steps of the lane's update interval), `OFF` / `ON` (per channel) |
-| `ENC4` | `SPEED` — `1/64 · 1/32 · 1/16 · 1/8 · 1/4 · 1/2 · 1` updates per sequencer step |
+| `ENC4` | `SPEED` — `1/64 · 1/32 · 1/16 · 1/8 · 1/4 · 1/2 · 1` updates per sequencer step, the rung's own name in the cell |
 | `ENC5` | `DEST` — the knob the lane rides, `ENC1`–`ENC8` (or `off`); taking a knob away from another lane clears that lane's destination |
 | `ENC6` | `OVERDUB` — `OFF` punches the lane in fresh on the next take, `ON` writes over the old values |
 | `ENC7` | `ERASE` — the cell reads `EMPTY` when the lane holds nothing and `ERASE` when it does: **CW** empties it (`Lane Erased`), **CCW** puts back that lane's last erase (`Lane Undone` / `Nothing To Undo`). Every lane keeps its own snapshot, so another lane's erase is not lost |
