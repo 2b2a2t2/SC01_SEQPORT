@@ -1,0 +1,169 @@
+{
+  "version": 2,
+  "project": "QESSEQ16 carrier PCB 1 — front panel",
+  "notes": [
+    "Datum: FRONT view (the side the player touches) = KiCad F.Cu.",
+    "Origin bottom-left of the outline, +X right, +Y up, millimetres.",
+    "LEDs and headers are on the back (KiCad B.Cu); electrodes and the LED light",
+    "apertures are on the front. The board replaces the metal front plate.",
+    "42 electrodes in three rows: bottom 16 steps, middle 16 (piano whites from A,",
+    "then the 9 controls), top 10 on half-pitch offsets over the seams of the middle",
+    "row. The top row is a keyboard's black keys starting after the leftmost A#:",
+    "C# D# _ F# G# A# _ (modes) (transport) — slots 2,3,5,6,7,9,10,12,13,14 of the",
+    "15 seams under it, which is the piano pattern 'XX-XXX-XX-XXX' shifted two slots",
+    "right. Slots 0 and 1 (the A|B seam) are deliberately empty: no A# there.",
+    "A slot's x is x0 + off * pitch, so off = 0.5 puts a button over the seam",
+    "between two buttons of the row below it. Every number here is a fit-check",
+    "parameter: print fitcheck-1to1.pdf, lay it on the panel, correct the value.",
+    "Encoders: 23 x 23 mm AS5600 breakout per knob, 24 mm pitch, so the four",
+    "columns span 3 * 24 + 23 = 95 mm. x0 106.5 puts the right-hand breakouts flush",
+    "with the right board edge (178.5 + 11.5 = 190) and leaves 3 mm to the display",
+    "module; the knobs (22 mm) still clear the edge by 0.5 mm."
+  ],
+
+  "board": {
+    "w": 190.0,
+    "h": 110.0,
+    "corner_r": 3.0,
+    "thickness": 1.6,
+    "layers": 2,
+    "finish": "ENIG (bare copper electrodes, mask-free)",
+    "mask": {"front": "Black", "back": "Green"},
+    "silk": {"front": "White", "back": "White"},
+    "mount_hole_d": 3.2,
+    "mount_holes": [[3.5, 4.0], [186.5, 4.0], [3.5, 106.0], [186.5, 106.0]]
+  },
+
+  "encoder": {
+    "cols": 4,
+    "rows": 2,
+    "pitch": 24.0,
+    "x0": 106.5,
+    "y0": 61.3,
+    "magnet_hole_d": 4.0,
+    "breakout": {"w": 23.0, "h": 23.0},
+    "knob_d": 22.0,
+    "led": {"dx": 0.0, "dy": -13.0}
+  },
+
+  "display": {
+    "aperture": {"x": 9.0, "y": 47.0, "w": 74.0, "h": 49.5},
+    "module_body": {"w": 92.0, "h": 60.0}
+  },
+
+  "magnet_pad": {
+    "ring": 1.0,
+    "note": "One copper ring of 1.0 mm around every Ø4 mm magnet hole, on the front and on the back, soldermask open. Pad diameter = 4.0 + 2 x 1.0 = 6.0 mm, drill 4.0 mm, so the hole is plated and the two rings are one piece of copper. The ring is there so the magnet mount can be used as a capacitive electrode later; it has its own net MAG1..MAG8 and is not wired to anything yet."
+  },
+
+  "jacks": {
+    "part": "PJ366ST",
+    "count": 5,
+    "x": [102.54, 120.495, 138.45, 156.405, 174.36],
+    "y": 102.3,
+    "hole_d": 6.0,
+    "note": "Five 3.5 mm stereo jacks (PJ366ST, refs J7..J11 on the bottom PCB) near the top edge. The Thonkiconn drawing asks for a 6 mm panel hole for the 6 mm threaded bushing. The bushing centre is the mounting origin of the jack on the bottom PCB, so these holes use the same x and y 102.3; the nut clamps this board against the jack body below it."
+  },
+
+  "pad_rows": [
+    {
+      "name": "T",
+      "base_pad": 32,
+      "y": 37.0,
+      "x0": 9.5,
+      "pitch": 11.4,
+      "electrode_d": 7.0,
+      "slots": [
+        {"off": 2.5, "fn": 37},
+        {"off": 3.5, "fn": 38},
+        {"off": 5.5, "fn": 39},
+        {"off": 6.5, "fn": 40},
+        {"off": 7.5, "fn": 41},
+        {"off": 9.5, "fn": 32},
+        {"off": 10.5, "fn": 33},
+        {"off": 12.5, "fn": 34},
+        {"off": 13.5, "fn": 35},
+        {"off": 14.5, "fn": 36}
+      ]
+    },
+    {
+      "name": "M",
+      "base_pad": 16,
+      "y": 23.0,
+      "x0": 9.5,
+      "pitch": 11.4,
+      "electrode_d": 7.0,
+      "slots": [
+        {"off": 0, "fn": 30},
+        {"off": 1, "fn": 31},
+        {"off": 2, "fn": 25},
+        {"off": 3, "fn": 26},
+        {"off": 4, "fn": 27},
+        {"off": 5, "fn": 28},
+        {"off": 6, "fn": 29},
+        {"off": 7, "fn": 16},
+        {"off": 8, "fn": 17},
+        {"off": 9, "fn": 18},
+        {"off": 10, "fn": 19},
+        {"off": 11, "fn": 20},
+        {"off": 12, "fn": 21},
+        {"off": 13, "fn": 22},
+        {"off": 14, "fn": 23},
+        {"off": 15, "fn": 24}
+      ]
+    },
+    {
+      "name": "B",
+      "base_pad": 0,
+      "y": 9.0,
+      "x0": 9.5,
+      "pitch": 11.4,
+      "electrode_d": 7.0,
+      "slots": [
+        {"off": 0, "fn": 0},
+        {"off": 1, "fn": 1},
+        {"off": 2, "fn": 2},
+        {"off": 3, "fn": 3},
+        {"off": 4, "fn": 4},
+        {"off": 5, "fn": 5},
+        {"off": 6, "fn": 6},
+        {"off": 7, "fn": 7},
+        {"off": 8, "fn": 8},
+        {"off": 9, "fn": 9},
+        {"off": 10, "fn": 10},
+        {"off": 11, "fn": 11},
+        {"off": 12, "fn": 12},
+        {"off": 13, "fn": 13},
+        {"off": 14, "fn": 14},
+        {"off": 15, "fn": 15}
+      ]
+    }
+  ],
+
+  "led": {
+    "part": "SK6812MINI-E",
+    "lcsc": "C5149201",
+    "aperture": {"w": 3.4, "h": 3.0},
+    "pad": {"w": 1.45, "h": 0.82, "dx": 2.675, "dy": 0.75},
+    "pad_to_cutout": 0.247,
+    "pins": ["GND", "DIN", "VDD", "DOUT"],
+    "note": "Reverse mount: body sits in the board cutout, light leaves on the front, pads flank the cutout on the back. Land pattern matches the Keebio SK6812-MINI-E footprint (pads 1.45x0.82 at dx 2.675, cutout 3.4x3.0, 0.247 mm pad-to-cutout); JLCPCB's minimum is 0.2 mm, so the board rule is set to it."
+  },
+
+  "headers": {
+    "pitch": 2.54,
+    "y": 3.5,
+    "x": [28.0, 74.0, 120.0, 166.0],
+    "pins": 12,
+    "groups": [[0, 11], [12, 23], [24, 35], [36, 47]],
+    "note": "One 1x12 per MPR121. J1 = pads 0..11, J2 = 12..23, J3 = 24..35, J4 = 36..47, but only pads 0..41 exist: J4's last six pins are unused MPR121 inputs — ground them on PCB 2."
+  },
+
+  "led_header": {
+    "x": 3.5,
+    "y": 16.0,
+    "rot": 90.0,
+    "pins": ["5V", "DIN", "GND"],
+    "note": "Vertical (rotated 90 deg, pin 1 = 5V at the bottom), left-hand edge, centred in the gap between row B (y 9) and row M (y 23). Pads span x 2.3..4.7, so 2.3 mm to the left edge and clear of both electrode rows. Data is firmware GPIO 12. 330R + 3v3->5V level shifter live on the bottom PCB."
+  }
+}

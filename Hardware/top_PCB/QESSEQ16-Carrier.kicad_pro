@@ -1,0 +1,27 @@
+{
+  "board": {
+    "design_settings": {
+      "rules": {
+        "min_copper_edge_clearance": 0.2,
+        "min_clearance": 0.15,
+        "min_track_width": 0.15,
+        "min_via_diameter": 0.4,
+        "min_through_hole_diameter": 0.3
+      }
+    }
+  },
+  "libraries": {
+    "pinned_footprint_libs": [],
+    "pinned_symbol_libs": []
+  },
+  "meta": {
+    "filename": "QESSEQ16-Carrier.kicad_pro",
+    "version": 1
+  },
+  "sheets": [
+    [
+      "",
+      ""
+    ]
+  ]
+}

@@ -818,7 +818,7 @@ static void drawLanePlay() {
 // ---------------------------------------------------------------------------
 enum HelpIcon : uint8_t { HICON_NONE = 0, HICON_PULSE, HICON_STEP, HICON_KNOB,
                           HICON_KEY, HICON_SPARK, HICON_CHORD, HICON_GEAR,
-                          HICON_DECK, HICON_SPEEDO };
+                          HICON_DECK, HICON_SPEEDO, HICON_ARP };
 struct HelpLine { const char* match; const char* line; uint8_t icon; };
 static const HelpLine kHelp[] = {
   // pages that own the header's left slot
@@ -836,7 +836,7 @@ static const HelpLine kHelp[] = {
   { "STRUM ADDS", "Extra notes on a strum",          HICON_KEY },
   { "FLAVOR",    "The second row's drawing",         HICON_KNOB },
   { "CC CONFIG", "What each knob sends",             HICON_KNOB },
-  { "ARP",       "Arpeggiator order and options",    HICON_SPARK },
+  { "ARP",       "Arpeggiator order and options",    HICON_ARP },
   { "ERASE",     "Hold to clear this track",         HICON_NONE },
   // ...and the one family variant with a page editing gesture of its own
   // (before its family, which is a prefix of this label)
@@ -944,6 +944,23 @@ static const uint8_t kGearTrain[GEAR_TRAIN_H][5] = {
   { 0x0E, 0x00, 0x00, 0xE0, 0x00 },
 };
 
+// The ARP pictogram's note heads, one row per SeqArpMode: the y of each head
+// (so a smaller number is a higher note) in the order the walk takes the chord's
+// notes.  RANDOM2 rerolls the same shuffle, so it keeps RANDOM's row; CONV and
+// DIV differ only in which side of the pivot the next note comes from, so they
+// are drawn as arrows on the pivot (no row of their own).
+static const uint8_t kArpWalkY[9][4] = {
+  { 8, 6, 4, 2 },   // UP: climbs
+  { 2, 4, 6, 8 },   // DOWN: falls
+  { 8, 4, 2, 4 },   // UPDOWN: up to the top and back down
+  { 6, 9, 2, 5 },   // RANDOM: scattered, no trend
+  { 6, 9, 2, 5 },   // RANDOM2: the same shuffle, rerolled - the same mark
+  { 9, 2, 7, 4 },   // OUTIN: both ends first, then a step in
+  { 7, 4, 9, 2 },   // INOUT: the middle pair first, then the ends
+  { 0, 0, 0, 0 },   // CONV: arrows closing on the pivot
+  { 0, 0, 0, 0 },   // DIV:  arrows opening from the pivot
+};
+
 // The pictograms, drawn on the icon column's first line (80 x 12 at
 // (GRID_X + 16, INFO_Y + 5)): same shapes and the same horizontal extents as the
 // 22 px versions, half the height, so the bars get the second line.
@@ -1015,6 +1032,42 @@ static void drawHelpIcon(uint8_t icon) {
       tft.drawLine(x0 + 34, cy, x0 + 42, cy, COL_ACCENT);
       tft.drawLine(x0 + 42, cy, x0 + 38, cy - 3, COL_ACCENT);
       tft.drawLine(x0 + 42, cy, x0 + 38, cy + 3, COL_ACCENT);
+      break;
+    }
+    case HICON_ARP: {                  // the chord walked in the order it plays
+      // The arpeggiator is a chord's notes played in turn, so its mark is four
+      // note heads with their short stems, one per note in the order the walk
+      // takes them: the row shows which order is playing, not just that an
+      // arpeggiator is - a climb for UP, a fall for DOWN, a turn at the top for
+      // UPDOWN, a scatter for RANDOM - instead of the eight-point burst the
+      // effect pages share, which says a change happens but nothing of an order.
+      uint8_t w = seqArpWalkOf((uint8_t)(seqEditChannel() - 1));
+      if (w > SEQ_ARP_DIV) w = SEQ_ARP_UP;
+      if (w == SEQ_ARP_CONV || w == SEQ_ARP_DIV) {
+        // CONV and DIV walk the same notes, only in which side of the pivot the
+        // next one comes from, so their mark is the pivot's own tick with the
+        // walk closing on it (CONV) or leaving it (DIV).
+        const int cx = HELP_ICON_X + HELP_ICON_W / 2;    // 62: the pivot
+        tft.drawFastVLine(cx, cy - 4, 9, COL_ACCENT);
+        for (uint8_t s = 0; s < 2; s++) {
+          const int dir   = s ? 1 : -1;                  // which side
+          const int inner = cx + dir * 6;                // nearest the pivot
+          const int outer = cx + dir * 24;               // the far end
+          const int tip   = (w == SEQ_ARP_CONV) ? inner : outer;
+          const int tail  = (w == SEQ_ARP_CONV) ? outer : inner;
+          const int d     = (tip > tail) ? 1 : -1;       // the way it points
+          tft.drawLine(tail, cy, tip, cy, COL_ACCENT);   // the arrow
+          tft.drawLine(tip, cy, tip - d * 4, cy - 3, COL_ACCENT);
+          tft.drawLine(tip, cy, tip - d * 4, cy + 3, COL_ACCENT);
+        }
+        break;
+      }
+      for (uint8_t k = 0; k < 4; k++) {
+        const int nx = x0 + 23 + k * 10;                   // centred in the 80 px
+        const int ny = y0 + kArpWalkY[w][k];
+        tft.fillRect(nx, ny, 4, 3, COL_ACCENT);            // the note head
+        tft.drawFastVLine(nx + 3, ny - 2, 3, COL_ACCENT);  // its stem
+      }
       break;
     }
     case HICON_GEAR: {                 // a train of four cogwheels, in a zigzag

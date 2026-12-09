@@ -63,8 +63,17 @@ a **200°–340° speedometer with its graduations** at icon scale (nine marks, 
 needle on the page's boot rung) for SEQMODE3's pattern page (`HICON_SPEEDO`, keyed on
 `seq3PageActive()` rather than on the header, because that page's `CHANNEL SELECT` picker shares
 its label with the other two families),
-and a **platter beside a two-fader strip** for the SEQMODE4 tempo row, whose header reads
-`SEQUENCER 4` (`HICON_DECK`)), the bars readout on the second (`scrBarChips()`: four rounded 11 px squares 6 apart, radius
+a **platter beside a two-fader strip** for the SEQMODE4 tempo row, whose header reads
+`SEQUENCER 4` (`HICON_DECK`), and **four note heads with their short stems** for the ARP page and
+every one of its sub-pages, whose headers all begin `ARP` (`HICON_ARP`): the page is a chord's notes
+played in turn, so the heads *are* the walk, one per note in the order it takes them — climbing for
+`UP`, falling for `DOWN`, turning at the top for `UPDOWN`, scattered for `RANDOM` and `RANDOM2` (the
+same shuffle rerolled, so the same mark), both ends and then a step in for `OUTIN`, the middle pair
+and then the ends for `INOUT`. `CONV` and `DIV` walk the same notes and differ only in which side of
+the pivot the next one comes from, so they are **two arrows closing on / opening from the pivot's
+own tick** instead. The mark follows the order that is really playing — the `MODE` knob's nine
+shapes, or the F1 `ORDER` knob when it names one of its own (`seqArpWalkOf()`, the engine's own
+resolution)), the bars readout on the second (`scrBarChips()`: four rounded 11 px squares 6 apart, radius
 2 — the lane chips' rounding, scaled down). The readout is always **four** squares, drawn like a
 lane chip: the bars the thing under the hand really has are outlined bright and the rest stay dim
 (`#292929`), so a 16-step note pattern reads as one real square beside three dim ones and a 64-step

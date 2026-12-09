@@ -1,0 +1,168 @@
+{
+  "version": 2,
+  "project": "SC01 PCB 2 — module backplane",
+  "notes": [
+    "Datum: FRONT view of PCB 2 (the face the modules are on), origin bottom-left of",
+    "the outline, +X right, +Y up, millimetres. That face looks at PCB 1, so it is",
+    "seen from the same side as PCB 1's front: the numbers here are PCB 1's numbers,",
+    "no mirror. The outline, the R3 corners and the four Ø3.2 mm M3 holes are",
+    "identical to PCB 1, so the two boards stack in the same enclosure.",
+    "This board carries modules, not chips: 8 x AS5600 encoder boards, 1 x TCA9548A",
+    "I2C multiplexer board and 4 x MPR121 touch boards in 2.54 mm sockets, plus the",
+    "sockets that receive PCB 1's J1..J4 and J5 headers.",
+    "The display module bolts to this board: four 2.3 mm holes on a 75.14 x 51.39 mm",
+    "pattern, centred on the window. PCB 1 has the window, PCB 2 has the screws.",
+    "J6 is the 1x8 2.54 mm header for the WT32-SC01 Plus Extended IO interface: it",
+    "sits in the free band between the display body (y 41.75) and the second MPR121",
+    "board (U11, y 16), straight above U11 at x 74, y 37. Pin order is the datasheet",
+    "Tab.2 order: 1 +5V, 2 GND, 3..8 EXT_IO1..6 = GPIO 10 11 12 13 14 21. The",
+    "module side of that link is an 8-pin 1.25 mm wire-to-board plug (Fig.1), so the",
+    "cable is a 1.25 mm 8-pin to 2.54 mm 8-pin lead.",
+    "The TCA9548A board sits under the AS5600 block on the right half, with its",
+    "channel pins on the upper edge toward the encoder boards and its control pins",
+    "on the lower edge toward the sockets.",
+    "Each MPR121 board sits straight above its own 1x12 socket, on the same x, so its",
+    "12 electrode pins line up with the socket pins and the 12 runs are simple",
+    "verticals.",
+    "The TCA9548A board has its 24 pins on the two long edges only, nothing on the",
+    "short sides: VIN GND SDA SCL RST A0 A1 A2 then SD0 SC0 SD1 SC1 along the lower",
+    "edge, and the pairs 2..7 along the upper edge.",
+    "Module mounting holes are NOT drilled: the breakouts hang on their pin",
+    "headers and no screw passes through this board. The AS5600 board has 4 x 3.2",
+    "mm holes and the TCA9548A board 2 x 3.2 mm holes, but they are not used here.",
+    "Instead the body of every module and every socket is drawn at true size: on",
+    "the silkscreen (kept 0.25 mm inside the board edge) and as a REF outline in",
+    "the DXF, so the assembler can see where each board sits.",
+    "Module pin positions are read off the product photos in ../ (AS5600.jpg,",
+    "MPR121.jpg, TCA9548.jpg) and assume the standard 2.54 mm pitch. They are NOT",
+    "measured yet: print fitcheck-pcb2-1to1.pdf, lay each module on its outline and",
+    "correct the numbers here before the board is ordered.",
+    "The AS5600 boards sit exactly on PCB 1's magnet holes (top_PCB/mech.json",
+    "encoder x0/pitch/y0), chip under hole, so each magnet turns its own chip. If a",
+    "chip is off the board centre, set chip_dx/chip_dy for it and the placement moves",
+    "the module instead.",
+    "Only two layers are used. Routing, the 3.3 V rail, the level shifter, the 330R",
+    "LED-data resistor and the Teensy link are the next steps; this file is the",
+    "mechanical placement."
+  ],
+
+  "board": {
+    "w": 190.0,
+    "h": 110.0,
+    "corner_r": 3.0,
+    "thickness": 1.6,
+    "layers": 2,
+    "mount_hole_d": 3.2,
+    "mount_holes": [[3.5, 4.0], [186.5, 4.0], [3.5, 106.0], [186.5, 106.0]]
+  },
+
+  "pad": {"pitch": 2.54, "drill": 1.0, "dia": 1.8},
+
+  "display": {
+    "aperture": {"x": 9.0, "y": 47.0, "w": 74.0, "h": 49.5},
+    "module_body": {"w": 92.0, "h": 60.0},
+    "hole_d": 2.3,
+    "hole_pattern": {"w": 75.14, "h": 51.39},
+    "hole_offset": [0.0, 0.0],
+    "note": "WT32-SC01 Plus, datasheet page 10 (Fig.2): body 92 x 60 mm seen sideways (the module is 60 x 92 portrait, mounted in landscape, active area 74.04 x 49.56 on our 74.0 x 49.5 window), 4 x D2.3 mounting holes on a 51.39 x 75.14 mm pattern. In landscape the 75.14 runs across the board and the 51.39 vertically. The pattern is taken as centred on the active area (hole_offset 0,0); shift it here if the fit-check shows otherwise. Aperture and body are copied from top_PCB/mech.json and the generator fails if they drift."
+  },
+
+  "modules": {
+    "AS5600": {
+      "w": 23.0,
+      "h": 23.0,
+      "hole_d": 0.0,
+      "holes": [],
+      "chip_dx": 0.0,
+      "chip_dy": 0.0,
+      "name_dy": 7.5,
+      "chip_mark": 1.2,
+      "strips": [
+        {"names": ["VCC", "OUT", "GND"], "axis": "y", "at": -5.08, "first": -2.54},
+        {"names": ["DIR", "SCL", "SDA", "GPO"], "axis": "y", "at": 5.08, "first": -3.81}
+      ],
+      "note": "The chip sits at the module centre (chip_dx/chip_dy), which is also the magnet centre, so the silkscreen puts a + cross there (chip_mark = arm length in mm) and the name runs flat in the free band above the top pin row (name_dy), not over the chip."
+    },
+    "TCA9548A": {
+      "w": 31.5,
+      "h": 21.6,
+      "hole_d": 0.0,
+      "holes": [],
+      "strips": [
+        {"names": ["VIN", "GND", "SDA", "SCL", "RST", "A0", "A1", "A2",
+                   "SD0", "SC0", "SD1", "SC1"],
+         "axis": "x", "at": -8.2, "first": -13.97},
+        {"names": ["SC7", "SD7", "SC6", "SD6", "SC5", "SD5", "SC4", "SD4",
+                   "SC3", "SD3", "SC2", "SD2"],
+         "axis": "x", "at": 8.2, "first": -13.97}
+      ]
+    },
+    "MPR121": {
+      "w": 31.0,
+      "h": 20.5,
+      "hole_d": 0.0,
+      "holes": [],
+      "strips": [
+        {"names": ["E0", "E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "E9", "E10", "E11"],
+         "axis": "x", "at": -8.25, "first": -13.97},
+        {"names": ["3V3", "IRQ", "SCL", "SDA", "ADDR", "GND"],
+         "axis": "x", "at": 8.25, "first": -6.35}
+      ]
+    },
+    "PJ366ST": {
+      "w": 10.0,
+      "h": 14.83,
+      "hole_d": 0.0,
+      "holes": [],
+      "name_dy": -2.6,
+      "numeric_pads": false,
+      "flat_names": true,
+      "pad_style": {"w": 2.6, "h": 1.5, "drill": 1.6, "slot": 0.6, "shape": "roundrect"},
+      "strips": [
+        {"names": ["T"], "axis": "x", "at": -4.92, "first": 0.0},
+        {"names": ["R"], "axis": "x", "at": 3.38, "first": 0.0},
+        {"names": ["S"], "axis": "x", "at": 6.48, "first": 0.0}
+      ],
+      "note": "3.5 mm stereo jack, QingPu PJ366ST (Thonkiconn, green). Pad pattern and hole sizes from the Thonkiconn drawing and the KiCad PJ366ST footprint: pads T, R, S in one line behind the bushing, T 4.92 mm in front of it, R 3.38 mm and S 6.48 mm behind it, every pad 2.6 x 1.5 mm with a 1.6 x 0.6 mm oval slot. The origin is the bushing centre, so the panel hole in PCB 1 goes there. The body box is the courtyard: 10.0 mm wide and 14.83 mm deep (13.73 mm in front of the bushing, 7.58 mm behind it). The jack is placed turned 90 degrees, because only 10.5 mm of depth is free at the top edge."
+    }
+  },
+
+  "encoders": {
+    "cols": 4,
+    "rows": 2,
+    "pitch": 24.0,
+    "x0": 106.5,
+    "y0": 61.3,
+    "refs": ["U1", "U2", "U3", "U4", "U5", "U6", "U7", "U8"]
+  },
+
+  "placements": [
+    {"ref": "U9", "module": "TCA9548A", "x": 110.75, "y": 38.5, "rot": 0.0},
+    {"ref": "U10", "module": "MPR121", "x": 28.0, "y": 16.0, "rot": 0.0, "group": 0},
+    {"ref": "U11", "module": "MPR121", "x": 74.0, "y": 16.0, "rot": 0.0, "group": 1},
+    {"ref": "U12", "module": "MPR121", "x": 120.0, "y": 16.0, "rot": 0.0, "group": 2},
+    {"ref": "U13", "module": "MPR121", "x": 166.0, "y": 16.0, "rot": 0.0, "group": 3},
+    {"ref": "J7", "module": "PJ366ST", "x": 102.540, "y": 102.3, "rot": 90.0},
+    {"ref": "J8", "module": "PJ366ST", "x": 120.495, "y": 102.3, "rot": 90.0},
+    {"ref": "J9", "module": "PJ366ST", "x": 138.450, "y": 102.3, "rot": 90.0},
+    {"ref": "J10", "module": "PJ366ST", "x": 156.405, "y": 102.3, "rot": 90.0},
+    {"ref": "J11", "module": "PJ366ST", "x": 174.360, "y": 102.3, "rot": 90.0}
+  ],
+
+  "connectors": [
+    {"ref": "J1", "pins": 12, "x": 28.0, "y": 3.5, "rot": 0.0, "group": 0},
+    {"ref": "J2", "pins": 12, "x": 74.0, "y": 3.5, "rot": 0.0, "group": 1},
+    {"ref": "J3", "pins": 12, "x": 120.0, "y": 3.5, "rot": 0.0, "group": 2},
+    {"ref": "J4", "pins": 12, "x": 166.0, "y": 3.5, "rot": 0.0, "group": 3},
+    {"ref": "J5", "pins": 3, "x": 3.5, "y": 16.0, "rot": 90.0, "names": ["5V", "LED_DATA", "GND"]},
+    {"ref": "J6", "pins": 8, "x": 74.0, "y": 37.0, "rot": 0.0, "desc": "SC01 EXT IO",
+     "names": ["5V", "GND", "EXT_IO1", "EXT_IO2", "EXT_IO3", "EXT_IO4", "EXT_IO5", "EXT_IO6"]}
+  ],
+
+  "nets": {
+    "power": {"5V": "5V", "3V3": "3V3", "GND": "GND"},
+    "bus": {"SDA": "SDA", "SCL": "SCL", "RST": "TCA_RST", "LED_DATA": "LED_DATA"},
+    "per_channel": {"SCL": "SCL_C%d", "SDA": "SDA_C%d", "OUT": "ANA%d", "GPO": "GPO%d"},
+    "mpr": {"IRQ": "IRQ%d", "ADDR": "ADDR%d", "E": "ELE%d_%02d"}
+  }
+}

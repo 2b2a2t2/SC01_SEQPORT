@@ -38,6 +38,21 @@ de-facto version marker is the size of the saved-settings block (see
   speed and destination`, the edit row `Genre, mood, tool and step type`, and the tempo row `Tempo,
   nudge and the jog bend`.
 
+### The ARP pictogram draws the walk that is playing
+
+- **`HICON_ARP` for the arpeggiator page** — the base row and all four sub-pages, whose headers all
+  begin `ARP` — is **four note heads with their short stems**, one per note in the order the arp
+  plays them, so the row says *which* order is running and not merely that an arpeggiator is: the
+  heads climb for `UP`, fall for `DOWN`, turn at the top for `UPDOWN`, scatter for `RANDOM`, come in
+  from both ends for `OUTIN`, start on the middle pair for `INOUT`. `RANDOM2` rerolls the same
+  shuffle, so it keeps `RANDOM`'s mark. `CONV` and `DIV` walk the same notes and differ only in
+  which side of the pivot the next one comes from, so they are **two arrows closing on / opening
+  from the pivot's own tick**. The mark follows the order that actually plays — the `MODE` knob's
+  nine shapes, or the F1 `ORDER` knob when it names one of its own — through the engine's own
+  resolution (`seqArpWalkOf()`), so the pictogram can never show a shape the arp is not playing. It
+  had the eight-point spark it shared with STEP FX, ACCENT and GENERATOR, where a burst says
+  "something is being applied" and nothing about an order.
+
 ### The panel goes full bleed
 
 - **The 6 px gutters are gone.** The knob card, the info stripe and the legend now run from x = 0 to

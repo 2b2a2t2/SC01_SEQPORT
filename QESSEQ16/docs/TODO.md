@@ -236,6 +236,20 @@ is queued in *Active*.
 
 - Chord anticipation — chord changes on the "& of 4" instead of the downbeat (`SeqClock.cpp` advance path). Researched 2026-10-22: the FOLLOW mechanism reads the feeder's current playhead (`fstp = chStep[fx]`), the listener's own steps gate the rhythm — anticipation would need lookahead + a timer drain (like `gateOffAt`/`compQ`); user put it in the freezer ("not what I thought it would be")
 - Optional SD-card save for patterns/progressions (Teensy 4.1 slot; RAM-only by design today)
+- **Carrier PCB 1 (front panel) — designed, not built** (2026-12-08): `Hardware/top_PCB/`
+  generates the 190 × 110 mm passive panel — 42 electrodes (16 steps, 16 piano
+  whites + controls, 10 offset black/mode keys) on 4 × 1×12 headers, 50
+  reverse-mounted SK6812MINI-E, 8 × Ø4 magnet holes, display window — from
+  `mech.json` and verifies it with the KiCad 9 CLI. Before any of it matters the
+  1:1 sheet has to be checked against the real plate (`python3 gen_carrier.py`,
+  then print `fitcheck-1to1.pdf`), and the routing/enclosure is the ProtoFlow step
+  in `Hardware/top_PCB/PROTOFLOW-BRIEF.md`. Firmware is untouched until the board
+  exists: `kLedForPad` is written but must not be flashed against the current panel
+  (see `hardware.md`). PCB 2 (AS5600 ×8, TCA9548A, MPR121 ×4, SC01 connectors) is
+  the next board and reuses the same datum; it now has a start in `Hardware/bottom_PCB/`
+  (module footprints read off the product photos, the placements, the sockets for
+  J1–J5 and a 1:1 sheet, DRC clean) — the module pad positions still need calipers,
+  and nothing is routed, powered or connected to the Teensy yet.
 
 ## ✅ Done (ticked items; prune occasionally)
 

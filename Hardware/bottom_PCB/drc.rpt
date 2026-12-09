@@ -1,0 +1,525 @@
+** Drc report for PCB2-Backplane.kicad_pcb **
+** Created on 2026-12-09T14:36:13+0100 **
+
+** Found 25 DRC violations **
+[lib_footprint_issues]: La configuration actuelle n'inclut pas la librairie d'empreintes 'PCB2'.
+    Forçage local; warning
+    @(110.7500 mm, 71.5000 mm): Empreinte U9
+[lib_footprint_issues]: La configuration actuelle n'inclut pas la librairie d'empreintes 'PCB2'.
+    Forçage local; warning
+    @(28.0000 mm, 94.0000 mm): Empreinte U10
+[lib_footprint_issues]: La configuration actuelle n'inclut pas la librairie d'empreintes 'PCB2'.
+    Forçage local; warning
+    @(74.0000 mm, 94.0000 mm): Empreinte U11
+[lib_footprint_issues]: La configuration actuelle n'inclut pas la librairie d'empreintes 'PCB2'.
+    Forçage local; warning
+    @(120.0000 mm, 94.0000 mm): Empreinte U12
+[lib_footprint_issues]: La configuration actuelle n'inclut pas la librairie d'empreintes 'PCB2'.
+    Forçage local; warning
+    @(166.0000 mm, 94.0000 mm): Empreinte U13
+[lib_footprint_issues]: La configuration actuelle n'inclut pas la librairie d'empreintes 'PCB2'.
+    Forçage local; warning
+    @(102.5400 mm, 7.7000 mm): Empreinte J7
+[lib_footprint_issues]: La configuration actuelle n'inclut pas la librairie d'empreintes 'PCB2'.
+    Forçage local; warning
+    @(120.4950 mm, 7.7000 mm): Empreinte J8
+[lib_footprint_issues]: La configuration actuelle n'inclut pas la librairie d'empreintes 'PCB2'.
+    Forçage local; warning
+    @(138.4500 mm, 7.7000 mm): Empreinte J9
+[lib_footprint_issues]: La configuration actuelle n'inclut pas la librairie d'empreintes 'PCB2'.
+    Forçage local; warning
+    @(156.4050 mm, 7.7000 mm): Empreinte J10
+[lib_footprint_issues]: La configuration actuelle n'inclut pas la librairie d'empreintes 'PCB2'.
+    Forçage local; warning
+    @(174.3600 mm, 7.7000 mm): Empreinte J11
+[lib_footprint_issues]: La configuration actuelle n'inclut pas la librairie d'empreintes 'PCB2'.
+    Forçage local; warning
+    @(106.5000 mm, 48.7000 mm): Empreinte U1
+[lib_footprint_issues]: La configuration actuelle n'inclut pas la librairie d'empreintes 'PCB2'.
+    Forçage local; warning
+    @(106.5000 mm, 24.7000 mm): Empreinte U2
+[lib_footprint_issues]: La configuration actuelle n'inclut pas la librairie d'empreintes 'PCB2'.
+    Forçage local; warning
+    @(130.5000 mm, 48.7000 mm): Empreinte U3
+[lib_footprint_issues]: La configuration actuelle n'inclut pas la librairie d'empreintes 'PCB2'.
+    Forçage local; warning
+    @(130.5000 mm, 24.7000 mm): Empreinte U4
+[lib_footprint_issues]: La configuration actuelle n'inclut pas la librairie d'empreintes 'PCB2'.
+    Forçage local; warning
+    @(154.5000 mm, 48.7000 mm): Empreinte U5
+[lib_footprint_issues]: La configuration actuelle n'inclut pas la librairie d'empreintes 'PCB2'.
+    Forçage local; warning
+    @(154.5000 mm, 24.7000 mm): Empreinte U6
+[lib_footprint_issues]: La configuration actuelle n'inclut pas la librairie d'empreintes 'PCB2'.
+    Forçage local; warning
+    @(178.5000 mm, 48.7000 mm): Empreinte U7
+[lib_footprint_issues]: La configuration actuelle n'inclut pas la librairie d'empreintes 'PCB2'.
+    Forçage local; warning
+    @(178.5000 mm, 24.7000 mm): Empreinte U8
+[lib_footprint_issues]: La configuration actuelle n'inclut pas la librairie d'empreintes 'PCB2'.
+    Forçage local; warning
+    @(28.0000 mm, 106.5000 mm): Empreinte J1
+[lib_footprint_issues]: La configuration actuelle n'inclut pas la librairie d'empreintes 'PCB2'.
+    Forçage local; warning
+    @(74.0000 mm, 106.5000 mm): Empreinte J2
+[lib_footprint_issues]: La configuration actuelle n'inclut pas la librairie d'empreintes 'PCB2'.
+    Forçage local; warning
+    @(120.0000 mm, 106.5000 mm): Empreinte J3
+[lib_footprint_issues]: La configuration actuelle n'inclut pas la librairie d'empreintes 'PCB2'.
+    Forçage local; warning
+    @(166.0000 mm, 106.5000 mm): Empreinte J4
+[lib_footprint_issues]: La configuration actuelle n'inclut pas la librairie d'empreintes 'PCB2'.
+    Forçage local; warning
+    @(3.5000 mm, 94.0000 mm): Empreinte J5
+[lib_footprint_issues]: La configuration actuelle n'inclut pas la librairie d'empreintes 'PCB2'.
+    Forçage local; warning
+    @(74.0000 mm, 73.0000 mm): Empreinte J6
+[lib_footprint_issues]: La configuration actuelle n'inclut pas la librairie d'empreintes 'PCB2'.
+    Forçage local; warning
+    @(46.0000 mm, 38.2500 mm): Empreinte D1
+
+** Found 110 unconnected pads **
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(101.4200 mm, 51.2400 mm): Pad métallisé 1 [3V3] de U1
+    @(101.4200 mm, 27.2400 mm): Pad métallisé 1 [3V3] de U2
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(125.4200 mm, 27.2400 mm): Pad métallisé 1 [3V3] de U4
+    @(101.4200 mm, 27.2400 mm): Pad métallisé 1 [3V3] de U2
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(149.4200 mm, 51.2400 mm): Pad métallisé 1 [3V3] de U5
+    @(173.4200 mm, 51.2400 mm): Pad métallisé 1 [3V3] de U7
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(101.4200 mm, 51.2400 mm): Pad métallisé 1 [3V3] de U1
+    @(125.4200 mm, 51.2400 mm): Pad métallisé 1 [3V3] de U3
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(149.4200 mm, 51.2400 mm): Pad métallisé 1 [3V3] de U5
+    @(149.4200 mm, 27.2400 mm): Pad métallisé 1 [3V3] de U6
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(149.4200 mm, 27.2400 mm): Pad métallisé 1 [3V3] de U6
+    @(125.4200 mm, 27.2400 mm): Pad métallisé 1 [3V3] de U4
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(173.4200 mm, 51.2400 mm): Pad métallisé 1 [3V3] de U7
+    @(173.4200 mm, 27.2400 mm): Pad métallisé 1 [3V3] de U8
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(149.4200 mm, 51.2400 mm): Pad métallisé 1 [3V3] de U5
+    @(159.6500 mm, 85.7500 mm): Pad métallisé 13 [3V3] de U13
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(125.4200 mm, 51.2400 mm): Pad métallisé 1 [3V3] de U3
+    @(113.6500 mm, 85.7500 mm): Pad métallisé 13 [3V3] de U12
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(21.6500 mm, 85.7500 mm): Pad métallisé 13 [3V3] de U10
+    @(67.6500 mm, 85.7500 mm): Pad métallisé 13 [3V3] de U11
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(67.6500 mm, 85.7500 mm): Pad métallisé 13 [3V3] de U11
+    @(113.6500 mm, 85.7500 mm): Pad métallisé 13 [3V3] de U12
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(96.7800 mm, 79.7000 mm): Pad métallisé 1 [5V] de U9
+    @(65.1100 mm, 73.0000 mm): Pad métallisé 1 [5V] de J6
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(65.1100 mm, 73.0000 mm): Pad métallisé 1 [5V] de J6
+    @(3.5000 mm, 96.5400 mm): Pad métallisé 1 [5V] de J5
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(14.0300 mm, 102.2500 mm): Pad métallisé 1 [ELE0_00] de U10
+    @(14.0300 mm, 106.5000 mm): Pad métallisé 1 [ELE0_00] de J1
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(16.5700 mm, 102.2500 mm): Pad métallisé 2 [ELE0_01] de U10
+    @(16.5700 mm, 106.5000 mm): Pad métallisé 2 [ELE0_01] de J1
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(19.1100 mm, 102.2500 mm): Pad métallisé 3 [ELE0_02] de U10
+    @(19.1100 mm, 106.5000 mm): Pad métallisé 3 [ELE0_02] de J1
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(21.6500 mm, 102.2500 mm): Pad métallisé 4 [ELE0_03] de U10
+    @(21.6500 mm, 106.5000 mm): Pad métallisé 4 [ELE0_03] de J1
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(24.1900 mm, 102.2500 mm): Pad métallisé 5 [ELE0_04] de U10
+    @(24.1900 mm, 106.5000 mm): Pad métallisé 5 [ELE0_04] de J1
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(26.7300 mm, 102.2500 mm): Pad métallisé 6 [ELE0_05] de U10
+    @(26.7300 mm, 106.5000 mm): Pad métallisé 6 [ELE0_05] de J1
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(29.2700 mm, 102.2500 mm): Pad métallisé 7 [ELE0_06] de U10
+    @(29.2700 mm, 106.5000 mm): Pad métallisé 7 [ELE0_06] de J1
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(31.8100 mm, 102.2500 mm): Pad métallisé 8 [ELE0_07] de U10
+    @(31.8100 mm, 106.5000 mm): Pad métallisé 8 [ELE0_07] de J1
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(34.3500 mm, 102.2500 mm): Pad métallisé 9 [ELE0_08] de U10
+    @(34.3500 mm, 106.5000 mm): Pad métallisé 9 [ELE0_08] de J1
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(36.8900 mm, 102.2500 mm): Pad métallisé 10 [ELE0_09] de U10
+    @(36.8900 mm, 106.5000 mm): Pad métallisé 10 [ELE0_09] de J1
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(39.4300 mm, 102.2500 mm): Pad métallisé 11 [ELE0_10] de U10
+    @(39.4300 mm, 106.5000 mm): Pad métallisé 11 [ELE0_10] de J1
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(41.9700 mm, 102.2500 mm): Pad métallisé 12 [ELE0_11] de U10
+    @(41.9700 mm, 106.5000 mm): Pad métallisé 12 [ELE0_11] de J1
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(60.0300 mm, 102.2500 mm): Pad métallisé 1 [ELE1_00] de U11
+    @(60.0300 mm, 106.5000 mm): Pad métallisé 1 [ELE1_00] de J2
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(62.5700 mm, 102.2500 mm): Pad métallisé 2 [ELE1_01] de U11
+    @(62.5700 mm, 106.5000 mm): Pad métallisé 2 [ELE1_01] de J2
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(65.1100 mm, 102.2500 mm): Pad métallisé 3 [ELE1_02] de U11
+    @(65.1100 mm, 106.5000 mm): Pad métallisé 3 [ELE1_02] de J2
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(67.6500 mm, 102.2500 mm): Pad métallisé 4 [ELE1_03] de U11
+    @(67.6500 mm, 106.5000 mm): Pad métallisé 4 [ELE1_03] de J2
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(70.1900 mm, 102.2500 mm): Pad métallisé 5 [ELE1_04] de U11
+    @(70.1900 mm, 106.5000 mm): Pad métallisé 5 [ELE1_04] de J2
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(72.7300 mm, 102.2500 mm): Pad métallisé 6 [ELE1_05] de U11
+    @(72.7300 mm, 106.5000 mm): Pad métallisé 6 [ELE1_05] de J2
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(75.2700 mm, 102.2500 mm): Pad métallisé 7 [ELE1_06] de U11
+    @(75.2700 mm, 106.5000 mm): Pad métallisé 7 [ELE1_06] de J2
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(77.8100 mm, 102.2500 mm): Pad métallisé 8 [ELE1_07] de U11
+    @(77.8100 mm, 106.5000 mm): Pad métallisé 8 [ELE1_07] de J2
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(80.3500 mm, 102.2500 mm): Pad métallisé 9 [ELE1_08] de U11
+    @(80.3500 mm, 106.5000 mm): Pad métallisé 9 [ELE1_08] de J2
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(82.8900 mm, 102.2500 mm): Pad métallisé 10 [ELE1_09] de U11
+    @(82.8900 mm, 106.5000 mm): Pad métallisé 10 [ELE1_09] de J2
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(85.4300 mm, 102.2500 mm): Pad métallisé 11 [ELE1_10] de U11
+    @(85.4300 mm, 106.5000 mm): Pad métallisé 11 [ELE1_10] de J2
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(87.9700 mm, 102.2500 mm): Pad métallisé 12 [ELE1_11] de U11
+    @(87.9700 mm, 106.5000 mm): Pad métallisé 12 [ELE1_11] de J2
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(106.0300 mm, 102.2500 mm): Pad métallisé 1 [ELE2_00] de U12
+    @(106.0300 mm, 106.5000 mm): Pad métallisé 1 [ELE2_00] de J3
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(108.5700 mm, 102.2500 mm): Pad métallisé 2 [ELE2_01] de U12
+    @(108.5700 mm, 106.5000 mm): Pad métallisé 2 [ELE2_01] de J3
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(111.1100 mm, 102.2500 mm): Pad métallisé 3 [ELE2_02] de U12
+    @(111.1100 mm, 106.5000 mm): Pad métallisé 3 [ELE2_02] de J3
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(113.6500 mm, 102.2500 mm): Pad métallisé 4 [ELE2_03] de U12
+    @(113.6500 mm, 106.5000 mm): Pad métallisé 4 [ELE2_03] de J3
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(116.1900 mm, 102.2500 mm): Pad métallisé 5 [ELE2_04] de U12
+    @(116.1900 mm, 106.5000 mm): Pad métallisé 5 [ELE2_04] de J3
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(118.7300 mm, 102.2500 mm): Pad métallisé 6 [ELE2_05] de U12
+    @(118.7300 mm, 106.5000 mm): Pad métallisé 6 [ELE2_05] de J3
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(121.2700 mm, 102.2500 mm): Pad métallisé 7 [ELE2_06] de U12
+    @(121.2700 mm, 106.5000 mm): Pad métallisé 7 [ELE2_06] de J3
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(123.8100 mm, 102.2500 mm): Pad métallisé 8 [ELE2_07] de U12
+    @(123.8100 mm, 106.5000 mm): Pad métallisé 8 [ELE2_07] de J3
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(126.3500 mm, 102.2500 mm): Pad métallisé 9 [ELE2_08] de U12
+    @(126.3500 mm, 106.5000 mm): Pad métallisé 9 [ELE2_08] de J3
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(128.8900 mm, 102.2500 mm): Pad métallisé 10 [ELE2_09] de U12
+    @(128.8900 mm, 106.5000 mm): Pad métallisé 10 [ELE2_09] de J3
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(131.4300 mm, 102.2500 mm): Pad métallisé 11 [ELE2_10] de U12
+    @(131.4300 mm, 106.5000 mm): Pad métallisé 11 [ELE2_10] de J3
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(133.9700 mm, 102.2500 mm): Pad métallisé 12 [ELE2_11] de U12
+    @(133.9700 mm, 106.5000 mm): Pad métallisé 12 [ELE2_11] de J3
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(152.0300 mm, 102.2500 mm): Pad métallisé 1 [ELE3_00] de U13
+    @(152.0300 mm, 106.5000 mm): Pad métallisé 1 [ELE3_00] de J4
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(154.5700 mm, 102.2500 mm): Pad métallisé 2 [ELE3_01] de U13
+    @(154.5700 mm, 106.5000 mm): Pad métallisé 2 [ELE3_01] de J4
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(157.1100 mm, 102.2500 mm): Pad métallisé 3 [ELE3_02] de U13
+    @(157.1100 mm, 106.5000 mm): Pad métallisé 3 [ELE3_02] de J4
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(159.6500 mm, 102.2500 mm): Pad métallisé 4 [ELE3_03] de U13
+    @(159.6500 mm, 106.5000 mm): Pad métallisé 4 [ELE3_03] de J4
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(162.1900 mm, 102.2500 mm): Pad métallisé 5 [ELE3_04] de U13
+    @(162.1900 mm, 106.5000 mm): Pad métallisé 5 [ELE3_04] de J4
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(164.7300 mm, 102.2500 mm): Pad métallisé 6 [ELE3_05] de U13
+    @(164.7300 mm, 106.5000 mm): Pad métallisé 6 [ELE3_05] de J4
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(167.2700 mm, 102.2500 mm): Pad métallisé 7 [ELE3_06] de U13
+    @(167.2700 mm, 106.5000 mm): Pad métallisé 7 [ELE3_06] de J4
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(169.8100 mm, 102.2500 mm): Pad métallisé 8 [ELE3_07] de U13
+    @(169.8100 mm, 106.5000 mm): Pad métallisé 8 [ELE3_07] de J4
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(172.3500 mm, 102.2500 mm): Pad métallisé 9 [ELE3_08] de U13
+    @(172.3500 mm, 106.5000 mm): Pad métallisé 9 [ELE3_08] de J4
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(174.8900 mm, 102.2500 mm): Pad métallisé 10 [ELE3_09] de U13
+    @(174.8900 mm, 106.5000 mm): Pad métallisé 10 [ELE3_09] de J4
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(177.4300 mm, 102.2500 mm): Pad métallisé 11 [ELE3_10] de U13
+    @(177.4300 mm, 106.5000 mm): Pad métallisé 11 [ELE3_10] de J4
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(179.9700 mm, 102.2500 mm): Pad métallisé 12 [ELE3_11] de U13
+    @(179.9700 mm, 106.5000 mm): Pad métallisé 12 [ELE3_11] de J4
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(109.4800 mm, 79.7000 mm): Pad métallisé 6 [GND] de U9
+    @(112.0200 mm, 79.7000 mm): Pad métallisé 7 [GND] de U9
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(114.5600 mm, 79.7000 mm): Pad métallisé 8 [GND] de U9
+    @(112.0200 mm, 79.7000 mm): Pad métallisé 7 [GND] de U9
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(109.4800 mm, 79.7000 mm): Pad métallisé 6 [GND] de U9
+    @(99.3200 mm, 79.7000 mm): Pad métallisé 2 [GND] de U9
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(135.5800 mm, 28.5100 mm): Pad métallisé 4 [GND] de U4
+    @(125.4200 mm, 22.1600 mm): Pad métallisé 3 [GND] de U4
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(101.4200 mm, 46.1600 mm): Pad métallisé 3 [GND] de U1
+    @(111.5800 mm, 52.5100 mm): Pad métallisé 4 [GND] de U1
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(101.4200 mm, 22.1600 mm): Pad métallisé 3 [GND] de U2
+    @(111.5800 mm, 28.5100 mm): Pad métallisé 4 [GND] de U2
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(183.5800 mm, 28.5100 mm): Pad métallisé 4 [GND] de U8
+    @(173.4200 mm, 22.1600 mm): Pad métallisé 3 [GND] de U8
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(135.5800 mm, 52.5100 mm): Pad métallisé 4 [GND] de U3
+    @(125.4200 mm, 46.1600 mm): Pad métallisé 3 [GND] de U3
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(149.4200 mm, 46.1600 mm): Pad métallisé 3 [GND] de U5
+    @(159.5800 mm, 52.5100 mm): Pad métallisé 4 [GND] de U5
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(149.4200 mm, 22.1600 mm): Pad métallisé 3 [GND] de U6
+    @(159.5800 mm, 28.5100 mm): Pad métallisé 4 [GND] de U6
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(183.5800 mm, 52.5100 mm): Pad métallisé 4 [GND] de U7
+    @(173.4200 mm, 46.1600 mm): Pad métallisé 3 [GND] de U7
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(126.3500 mm, 85.7500 mm): Pad métallisé 18 [GND] de U12
+    @(114.5600 mm, 79.7000 mm): Pad métallisé 8 [GND] de U9
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(173.4200 mm, 22.1600 mm): Pad métallisé 3 [GND] de U8
+    @(159.5800 mm, 28.5100 mm): Pad métallisé 4 [GND] de U6
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(135.5800 mm, 52.5100 mm): Pad métallisé 4 [GND] de U3
+    @(149.4200 mm, 46.1600 mm): Pad métallisé 3 [GND] de U5
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(135.5800 mm, 28.5100 mm): Pad métallisé 4 [GND] de U4
+    @(149.4200 mm, 22.1600 mm): Pad métallisé 3 [GND] de U6
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(125.4200 mm, 22.1600 mm): Pad métallisé 3 [GND] de U4
+    @(111.5800 mm, 28.5100 mm): Pad métallisé 4 [GND] de U2
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(111.5800 mm, 52.5100 mm): Pad métallisé 4 [GND] de U1
+    @(125.4200 mm, 46.1600 mm): Pad métallisé 3 [GND] de U3
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(173.4200 mm, 46.1600 mm): Pad métallisé 3 [GND] de U7
+    @(159.5800 mm, 52.5100 mm): Pad métallisé 4 [GND] de U5
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(80.3500 mm, 85.7500 mm): Pad métallisé 18 [GND] de U11
+    @(67.6500 mm, 73.0000 mm): Pad métallisé 2 [GND] de J6
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(99.3200 mm, 79.7000 mm): Pad métallisé 2 [GND] de U9
+    @(80.3500 mm, 85.7500 mm): Pad métallisé 18 [GND] de U11
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(135.5800 mm, 28.5100 mm): Pad métallisé 4 [GND] de U4
+    @(125.4200 mm, 46.1600 mm): Pad métallisé 3 [GND] de U3
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(111.5800 mm, 52.5100 mm): Pad métallisé 4 [GND] de U1
+    @(112.0200 mm, 79.7000 mm): Pad métallisé 7 [GND] de U9
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(3.5000 mm, 91.4600 mm): Pad métallisé 3 [GND] de J5
+    @(34.3500 mm, 85.7500 mm): Pad métallisé 18 [GND] de U10
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(172.3500 mm, 85.7500 mm): Pad métallisé 18 [GND] de U13
+    @(183.5800 mm, 52.5100 mm): Pad métallisé 4 [GND] de U7
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(34.3500 mm, 85.7500 mm): Pad métallisé 18 [GND] de U10
+    @(67.6500 mm, 73.0000 mm): Pad métallisé 2 [GND] de J6
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(118.7300 mm, 85.7500 mm): Pad métallisé 15 [SCL] de U12
+    @(104.4000 mm, 79.7000 mm): Pad métallisé 4 [SCL] de U9
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(104.4000 mm, 79.7000 mm): Pad métallisé 4 [SCL] de U9
+    @(72.7300 mm, 85.7500 mm): Pad métallisé 15 [SCL] de U11
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(26.7300 mm, 85.7500 mm): Pad métallisé 15 [SCL] de U10
+    @(72.7300 mm, 85.7500 mm): Pad métallisé 15 [SCL] de U11
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(118.7300 mm, 85.7500 mm): Pad métallisé 15 [SCL] de U12
+    @(164.7300 mm, 85.7500 mm): Pad métallisé 15 [SCL] de U13
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(111.5800 mm, 49.9700 mm): Pad métallisé 5 [SCL_C0] de U1
+    @(119.6400 mm, 79.7000 mm): Pad métallisé 10 [SCL_C0] de U9
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(111.5800 mm, 25.9700 mm): Pad métallisé 5 [SCL_C1] de U2
+    @(124.7200 mm, 79.7000 mm): Pad métallisé 12 [SCL_C1] de U9
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(122.1800 mm, 63.3000 mm): Pad métallisé 23 [SCL_C2] de U9
+    @(135.5800 mm, 49.9700 mm): Pad métallisé 5 [SCL_C2] de U3
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(117.1000 mm, 63.3000 mm): Pad métallisé 21 [SCL_C3] de U9
+    @(135.5800 mm, 25.9700 mm): Pad métallisé 5 [SCL_C3] de U4
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(112.0200 mm, 63.3000 mm): Pad métallisé 19 [SCL_C4] de U9
+    @(159.5800 mm, 49.9700 mm): Pad métallisé 5 [SCL_C4] de U5
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(106.9400 mm, 63.3000 mm): Pad métallisé 17 [SCL_C5] de U9
+    @(159.5800 mm, 25.9700 mm): Pad métallisé 5 [SCL_C5] de U6
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(101.8600 mm, 63.3000 mm): Pad métallisé 15 [SCL_C6] de U9
+    @(183.5800 mm, 49.9700 mm): Pad métallisé 5 [SCL_C6] de U7
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(96.7800 mm, 63.3000 mm): Pad métallisé 13 [SCL_C7] de U9
+    @(183.5800 mm, 25.9700 mm): Pad métallisé 5 [SCL_C7] de U8
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(121.2700 mm, 85.7500 mm): Pad métallisé 16 [SDA] de U12
+    @(101.8600 mm, 79.7000 mm): Pad métallisé 3 [SDA] de U9
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(101.8600 mm, 79.7000 mm): Pad métallisé 3 [SDA] de U9
+    @(75.2700 mm, 85.7500 mm): Pad métallisé 16 [SDA] de U11
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(29.2700 mm, 85.7500 mm): Pad métallisé 16 [SDA] de U10
+    @(75.2700 mm, 85.7500 mm): Pad métallisé 16 [SDA] de U11
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(121.2700 mm, 85.7500 mm): Pad métallisé 16 [SDA] de U12
+    @(167.2700 mm, 85.7500 mm): Pad métallisé 16 [SDA] de U13
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(111.5800 mm, 47.4300 mm): Pad métallisé 6 [SDA_C0] de U1
+    @(117.1000 mm, 79.7000 mm): Pad métallisé 9 [SDA_C0] de U9
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(111.5800 mm, 23.4300 mm): Pad métallisé 6 [SDA_C1] de U2
+    @(122.1800 mm, 79.7000 mm): Pad métallisé 11 [SDA_C1] de U9
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(124.7200 mm, 63.3000 mm): Pad métallisé 24 [SDA_C2] de U9
+    @(135.5800 mm, 47.4300 mm): Pad métallisé 6 [SDA_C2] de U3
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(119.6400 mm, 63.3000 mm): Pad métallisé 22 [SDA_C3] de U9
+    @(135.5800 mm, 23.4300 mm): Pad métallisé 6 [SDA_C3] de U4
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(114.5600 mm, 63.3000 mm): Pad métallisé 20 [SDA_C4] de U9
+    @(159.5800 mm, 47.4300 mm): Pad métallisé 6 [SDA_C4] de U5
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(109.4800 mm, 63.3000 mm): Pad métallisé 18 [SDA_C5] de U9
+    @(159.5800 mm, 23.4300 mm): Pad métallisé 6 [SDA_C5] de U6
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(104.4000 mm, 63.3000 mm): Pad métallisé 16 [SDA_C6] de U9
+    @(183.5800 mm, 47.4300 mm): Pad métallisé 6 [SDA_C6] de U7
+[unconnected_items]: Connexion manquante entre les éléments
+    Forçage local; error
+    @(99.3200 mm, 63.3000 mm): Pad métallisé 14 [SDA_C7] de U9
+    @(183.5800 mm, 23.4300 mm): Pad métallisé 6 [SDA_C7] de U8
+
+** Found 0 Footprint errors **
+
+** End of Report **

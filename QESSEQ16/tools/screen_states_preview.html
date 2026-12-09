@@ -338,7 +338,7 @@ function lfoSyncedWave(u, rate, shape, sync) {
 /* =========================================================================
  * kHelp[] — the help row's table, matched the firmware's way (strstr).
  * ========================================================================= */
-const HICON = { NONE: 0, PULSE: 1, STEP: 2, KNOB: 3, KEY: 4, SPARK: 5, CHORD: 6, GEAR: 7, DECK: 8, SPEEDO: 9 };
+const HICON = { NONE: 0, PULSE: 1, STEP: 2, KNOB: 3, KEY: 4, SPARK: 5, CHORD: 6, GEAR: 7, DECK: 8, SPEEDO: 9, ARP: 10 };
 // the settings mark's row bitmap: 40 bits a row, drawn as its runs
 const GEAR_TRAIN_W = 40;
 const GEAR_TRAIN = [
@@ -355,6 +355,13 @@ const GEAR_TRAIN = [
   ".##.###.##...........##.###.##..........",
   "....###.................###.............",
 ];
+// the ARP pictogram's note heads, one row per SeqArpMode: the y of each head
+// in the order the walk takes the chord's notes (RANDOM2 shares RANDOM's row,
+// CONV/DIV are arrows on the pivot instead)
+const ARP_WALK_Y = [
+  [8, 6, 4, 2], [2, 4, 6, 8], [8, 4, 2, 4], [6, 9, 2, 5], [6, 9, 2, 5],
+  [9, 2, 7, 4], [7, 4, 9, 2], [0, 0, 0, 0], [0, 0, 0, 0]
+];
 const K_HELP = [
   ["DRUM PATTERN", "Kit and pattern of the drum track", HICON.STEP],
   ["CHANNEL SELECT", "Pick the MIDI channel to edit", HICON.KEY],
@@ -370,7 +377,7 @@ const K_HELP = [
   ["STRUM ADDS", "Extra notes on a strum", HICON.KEY],
   ["FLAVOR", "The second row's drawing", HICON.KNOB],
   ["CC CONFIG", "What each knob sends", HICON.KNOB],
-  ["ARP", "Arpeggiator order and options", HICON.SPARK],
+  ["ARP", "Arpeggiator order and options", HICON.ARP],
   ["ERASE", "Hold to clear this track", HICON.NONE],
   ["MOTION", "Lane length, speed and destination", HICON.GEAR],
   ["EDIT", "Genre, mood, tool and step type", HICON.CHORD],
@@ -665,7 +672,7 @@ function drawBarsRow(bars, play, written, recBar) {
   }
 }
 
-function drawHelpIcon(icon) {
+function drawHelpIcon(icon, walk) {
   const x0 = HELP_ICON_X, y0 = HELP_ICON_Y, cy = y0 + (HELP_ICON_H >> 1);
   g.strokeStyle = ACCENT;
   g.fillStyle = ACCENT;
@@ -726,6 +733,31 @@ function drawHelpIcon(icon) {
     g.moveTo(x0 + 42 + 0.5, cy + 0.5); g.lineTo(x0 + 38 + 0.5, cy - 3 + 0.5);
     g.moveTo(x0 + 42 + 0.5, cy + 0.5); g.lineTo(x0 + 38 + 0.5, cy + 3 + 0.5);
     g.stroke();
+  } else if (icon === HICON.ARP) {
+    // the chord walked in the order it plays: four note heads with stems, one
+    // per note in the walk's order; CONV/DIV are arrows on the pivot's tick
+    const w = walk === undefined ? 0 : walk;
+    if (w === 7 || w === 8) {
+      const cx = x0 + 40;
+      vline(cx, cy - 4, 9, ACCENT);
+      g.beginPath();
+      for (const side of [-1, 1]) {
+        const inner = cx + side * 6, outer = cx + side * 24;
+        const tip = w === 7 ? inner : outer, tail = w === 7 ? outer : inner;
+        const d = tip > tail ? 1 : -1;
+        g.moveTo(tail + 0.5, cy + 0.5); g.lineTo(tip + 0.5, cy + 0.5);
+        g.moveTo(tip + 0.5, cy + 0.5); g.lineTo(tip - d * 4 + 0.5, cy - 3 + 0.5);
+        g.moveTo(tip + 0.5, cy + 0.5); g.lineTo(tip - d * 4 + 0.5, cy + 3 + 0.5);
+      }
+      g.stroke();
+    } else {
+      const row = ARP_WALK_Y[w] || ARP_WALK_Y[0];
+      for (let k = 0; k < 4; k++) {
+        const nx = x0 + 23 + k * 10, ny = y0 + row[k];
+        g.fillRect(nx, ny, 4, 3);
+        vline(nx + 3, ny - 2, 3, ACCENT);
+      }
+    }
   } else if (icon === HICON.GEAR) {
     // a train of four cogwheels, in a zigzag, drawn from its bitmap as runs
     const gx = x0 + ((HELP_ICON_W - GEAR_TRAIN_W) >> 1);
@@ -786,7 +818,8 @@ function drawHelp(spec) {
 
   // SEQMODE3's page keeps its speedometer while the channel picker is up, so a
   // spec may name the icon the page carries instead of the header's
-  drawHelpIcon(spec.icon === undefined ? (h ? h.icon : HICON.NONE) : spec.icon);
+  drawHelpIcon(spec.icon === undefined ? (h ? h.icon : HICON.NONE) : spec.icon,
+               spec.arpWalk);
   drawBarsRow(spec.bars === undefined ? 1 : spec.bars,
               spec.barPlay === undefined ? -1 : spec.barPlay,
               spec.barWritten === undefined ? 1 : spec.barWritten,

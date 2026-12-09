@@ -119,6 +119,8 @@ void        seqArpModeAdjust(int16_t counts);  // edit channel; 4 counts = 1
 uint8_t     seqArpModeOf(uint8_t idx);
 void        seqArpModeSet(uint8_t idx, uint8_t v);
 const char *seqArpModeName(uint8_t v);         // "UP" ... "DIV" (OLED)
+uint8_t     seqArpWalkOf(uint8_t idx);         // the walk it really plays (SEQ_ARP_*): MODE,
+                                               // or the F1 ORDER knob when that names one
 void        seqArpInstAdjust(int16_t counts);  // edit channel; 4 counts = 1
 uint8_t     seqArpInstOf(uint8_t idx);
 void        seqArpInstSet(uint8_t idx, uint8_t v);

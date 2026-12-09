@@ -2448,6 +2448,22 @@ static void arpEngPass(uint32_t seed, uint8_t engine, uint8_t range,
   }
 }
 
+// The walk a track really plays: the MODE knob's shape, unless the F1 ORDER
+// knob names one of its own - 0 = MODE, 1..3 = UP/DOWN/UPDN, 4..7 = OUTIN..
+// DIV, 8 = PLAY (the chord as played, whose notes still walk in the MODE
+// knob's shape).  One table for the engine and for the panel's ARP pictogram,
+// so the mark can never show an order the arp is not playing.
+static uint8_t arpWalkOf(uint8_t mode, uint8_t pOrder) {
+  if (pOrder == 0 || pOrder == 8) return mode;
+  if (pOrder <= 3) return (uint8_t)(pOrder - 1);
+  return (uint8_t)(pOrder + 1);
+}
+
+uint8_t seqArpWalkOf(uint8_t idx) {
+  if (idx >= 16) return SEQ_ARP_UP;
+  return arpWalkOf(seqArpModeOf(idx), seqArpPOf(idx, ARP_P_ORDER));
+}
+
 static uint8_t arpNoteAt(const uint8_t *ch, uint8_t n, uint8_t seq,
                          uint8_t idx, uint8_t *outLen) {
   *outLen = 0;
@@ -2492,10 +2508,7 @@ static uint8_t arpNoteAt(const uint8_t *ch, uint8_t n, uint8_t seq,
   // ORDER 0 follows the MODE knob (which carries all nine shapes now);
   // 1..3 are UP/DOWN/UPDN, 4..7 the pivot shapes, 8 = as-played (src0
   // above), and PLAY still takes its shape from the MODE knob
-  uint8_t order;
-  if (pOrder == 0 || pOrder == 8)  order = mode;
-  else if (pOrder <= 3)            order = (uint8_t)(pOrder - 1);
-  else                             order = (uint8_t)(pOrder + 1);
+  uint8_t order = arpWalkOf(mode, pOrder);
   uint8_t piv = arpPivotIdx(arpSrc, L, n, sorted, pPivot);
 
   // stable fingerprint of the walked chord: every stochastic decision
