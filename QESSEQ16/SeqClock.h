@@ -30,10 +30,20 @@ uint16_t seqTempo();
 void    seqTempoDecAdjust(int16_t counts);
 uint8_t seqTempoDec();
 
+// SEQMODE4 NEXT = TAP TEMPO.  Each press is one beat, so the tempo follows
+// the music you tap: it averages the last four gaps (whole BPM AND its
+// hundredths), clamped to the same 40..240 the knobs use, and a pause longer
+// than two seconds starts a new series.  The first tap only arms a series -
+// there is no gap to read yet.  Returns the number of gaps in the average
+// (0 = the series just started); *bpm gets the new whole tempo (0 when the
+// tap only armed the series).  RAM only, like the tempo itself
+uint8_t seqTapTempo(uint16_t *bpm);
+
 // SEQMODE4 NUDGE (ENC6): a CDJ-style jog bend.  The knob never moves the
 // stored tempo - it bends the running clock away from it while it is turned
-// and springs back when it stops, like pushing a jog wheel.  2 counts =
-// 1 BPM, clamped to +/-12 BPM around the stored tempo, heard with SYNC = INT.
+// and springs back when it stops, like pushing a jog wheel.  4 counts =
+// 1 BPM (one detent), clamped to +/-12 BPM around the stored tempo, heard
+// with SYNC = INT.
 void   seqBendAdjust(int16_t counts);   // one encoder turn, in counts
 void   seqBendPoll();                   // hold, then glide back home
 int8_t seqBendDir();                    // -1 / 0 / +1 for the cell text

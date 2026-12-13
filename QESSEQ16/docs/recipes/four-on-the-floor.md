@@ -31,7 +31,7 @@ fill every bar if you left `VAR` on.
   write all four lanes; the per-lane knobs trim them.
 - `SEQUENCER 3 → ENC6` stays on the track; **ENC7 = `MAP`** switches the kit between
   `CUSTOM` and `GM`, and re-bakes the pattern onto the new map.
-- The 18 styles are independent of the KEY 4 progression genre: a jazz progression can run
+- The 41 styles are independent of the KEY 4 progression genre: a jazz progression can run
   over a trap beat on purpose.
 
 ## Why it works this way

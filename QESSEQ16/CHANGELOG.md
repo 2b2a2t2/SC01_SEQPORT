@@ -6,6 +6,302 @@ de-facto version marker is the size of the saved-settings block (see
 
 ## Unreleased
 
+### SEQMODE4: `NEXT` is now `TAP` — tap tempo
+
+- Tap the `NEXT` key on the timing screen once per beat and the tempo follows: the average of the
+  last four gaps sets the whole BPM **and its hundredths** (a steady tap at 123,4 leaves `BPM 123`
+  and `DEC 40`), clamped to 40–240. One sloppy gap cannot throw the number, and the header reads
+  `Tap 120,00` after a set tap.
+- A pause longer than two seconds starts a new series; the first tap of a series only arms it
+  (header `Tap Tempo`), since there is no gap to read yet. The press is the beat, not the release.
+- The key is labelled **`TAP`** on this variant instead of `NEXT`, and it no longer sets the
+  KEYMODE2 `Sus` chord quality it inherits on the other variants.
+- `SeqClock.cpp` (`seqTapTempo`), `SeqClock.h`, `Events.cpp` (the `NEXT` press), `Display.cpp`
+  (the label), `docs/modes/timing.md`, `docs/cheatsheet.md`, `docs/reference/display.md`.
+  RAM only, like the rest of the tempo. Compiled for the SC01 target (787 543 B flash / 60 %,
+  RAM 235 900 B / 71 %); not heard here (no board attached).
+- First build never moved the tempo: the series' "not armed" test was `tapGapN == 0`, which the
+  arming press itself leaves at zero, so every press re-armed and no gap was ever read (the header
+  said `Tap Tempo` and the BPM stayed put). `seqTapTempo` now keeps a separate `tapArmed` flag.
+  Checked on the host: taps at 120, 90 and 160 BPM land on 120,00 / 89,95 / 160,00, a 60 ms bounce
+  is ignored, and a pause over two seconds re-arms without touching the tempo.
+
+### SEQMODE4: the `NUDGE` knob is less sensitive
+
+- The jog bend now moves **4 counts per BPM** instead of 2, so one detent is one BPM. On the panel's
+  detentless knobs a light touch no longer crosses a whole BPM and a turn no longer pins the ±12 BPM
+  clamp at once. Leftover counts still carry, so a slow push adds up. The clamp, the ~120 ms hold and
+  the spring-back home are unchanged.
+- `SeqClock.cpp` (`seqBendAdjust`, `SEQ_BEND_COUNTS`), `SeqClock.h`, `docs/modes/timing.md`.
+  Compiled for the SC01 target (786 843 B flash / 60 %, RAM 235 884 B / 71 %); **not flashed, not
+  heard** (no board attached).
+
+### CC motion: `SMOOTH` waits for the take to end
+
+- A CC lane records properly with `SMOOTH` on. While a motion take is armed on a channel, that
+  channel's lanes send their step values as stored and no longer mirror onto the knobs; `SMOOTH`
+  ramps again when the arm clears. So smoothing now comes **after** the recording, not during it.
+- Why it broke: the armed channel's lane still played back through the ramp, about eight sends per
+  step, and every send wrote its value back into the knob's stored position (`encCcIncoming`). The
+  take reads that position as its base, so the next count added its step to a ramp value instead of
+  the position under the hand — a new lane came out as jumps and could not be laid down.
+- `Mot.cpp` (`motPoll`), `docs/modes/encmode.md`, `docs/modes/seqmode.md`. Compiled for the SC01
+  target (786 839 B flash / 60 %, RAM 235 884 B / 71 %); **not flashed, not heard** (no board
+  attached).
+
+### SEQMODE3: a length change keeps the playhead's place
+
+- Halving a pattern no longer throws playback back to step 1. The playhead folds into the new
+  length instead: a 16-step pattern cut to 8 while step 13 was sounding carries on at step 5, the
+  same place in the bar. The same fold runs on the `LENGTH` dial, a paste and the undo of a paste;
+  doubling never moves the playhead. A looped bar that starts at or past the pattern end keeps its
+  own 16 steps, so those positions are left alone.
+- `Keyboard.cpp` (`seqPlayheadFoldToLen`), `Keyboard.h`, `SeqClock.cpp` (`patLenApply`,
+  `seqPatLenAdjust`), `docs/modes/seqmode.md`. Compiled for the SC01 target (786 823 B flash /
+  60 %, RAM 235 884 B / 71 %); **not flashed, not heard** (no board attached).
+
+### Drum page: a short closed hat on the perc lane (`h`)
+
+- The lane voice map grows from seven to **eight letters** (`a`..`h`, ghosts `A`..`H`).
+  **PERC `h` is 38 closed hat** (42 on the General MIDI map) — the short, dry hat that
+  a hi-hat foot plays.
+- Why: the perc lane mapped no closed hat. To read a foot chick you had to use `c`, the
+  39 open hat, which rings over the bar. `h` fixes that without touching any existing
+  letter, so all 41 styles play exactly as before.
+- JAZZ now writes its hi-hat foot on `h` instead of `c`.
+- `Drum.h` (`DRUM_VOICES 8`), `Drum.cpp` (voice map, the `A`..`H` ghost range, JAZZ),
+  `docs/reference/drum_styles.md` (letter rules, voice table, JAZZ row). Compiled for the
+  SC01 target (786 699 B flash / 60 %, RAM 235 884 B / 71 %); **not flashed, not heard**
+  (no board attached).
+
+### Drum page: JAZZ is the fast swing
+
+- **JAZZ** is rewritten from the NMEA All-State Jazz Drum Kit Style Patterns **Set D**
+  (nmeanebraska.org, "Fast Swing with Sticks", h = c. 132). The ride now plays the
+  six-note pattern **1 / 2 / "2 a" / 3 / 4 / "4 a"** — steps 0/4/7/8/12/15 of each bar on
+  this straight 16th grid — instead of the dense eighth line, the hi-hat closes with the
+  foot on 2 and 4 (perc lane), the bass drum feathers the quarters instead of playing 1
+  and 3 only, and the snare comps in short off-beat figures instead of running a groove.
+  Line B moves the comping, drops the bar-3 foot hat and adds the bass drum bomb. Four
+  bars stay: the comping answers itself and the phrase turns around in bar 4.
+- `Drum.cpp` (the JAZZ block), `docs/reference/drum_styles.md` (section 09 rebuilt), the
+  JAZZ text in `docs/generators/drum-styles.md` and `docs/status.md`. Compiled for the
+  SC01 target (786 687 B flash / 60 %, RAM 235 884 B / 71 %); **not flashed, not heard**
+  (no board attached).
+
+### Drum page: a real B line on every lane
+
+- The 25 lanes whose line B was the same bar as line A now have a second authored line, so
+  the lane selector changes something on every lane of every style. Checked with a script:
+  no lane has A == B any more, every line is 16, 32 or 64 steps and no lane is silent.
+- Per lane: **BREAKS / FUNK** snare B moves the two-in-a-row onto the bar line, **DRILL**
+  kick B adds the 3-3-2 push in bar 2 and the hats go to 16ths with an open hat,
+  **BOOMBAP** kick and snare B go sparse with a ghost on the `a` of 2 and the hats get the
+  open hat on the 4&, **LOFI** kick drops the last push and the snare gains a ghost,
+  **POP** kick / clap / hats get a pickup, a last-16th clap and 16ths with an open hat,
+  **RNB** kick gets the 4& push, **JERSEY** gets the five-kick variation, a double clap
+  and straight 8ths, **AMAPIANO** gets the log-drum push, a clap answer on the rim line
+  and 16th shaker, **DUBSTEP** kick moves to beat 3 with the snare rolling into it and
+  16th hats, **REGGAETON** kick gains the 4& push, the dembow drops its last hit and the
+  hats get the open hat.
+- `docs/reference/drum_styles.md` rebuilt; the `kGenre` header comment now says line B is
+  never a copy of line A. Compiled for the SC01 target (786 751 B flash / 60 %, RAM
+  235 884 B / 71 %); **not flashed, not heard** (no board attached).
+
+### Drum page: MAMBO, MERENGUE and CUMBIA
+
+- Three styles after SALSA (values 38..40, slots 39..41), each with authored lines on all
+  four lanes and A and B different, each written from a page whose figure can be diffed:
+- **MAMBO** — Rhythm Dictionary, *Mambo bell (timbale bell, 2-3)*
+  (`rhythmdictionary.com/p/mambo-bell`): the page gives the bell as "x.xx.xx. | x.x.xx.x"
+  on the eighth-note grid, i.e. steps 0/4/6/10/12 | 16/20/24/26/30 here, so line A is
+  that bell. The 2-3 son clave sits on the snare lane as claves, the hats are the 8th
+  shaker, line B is the conga marcha (slap on 2, open tones on 4 and 4&) and the kick
+  pushes the fifth on the `&` of 2.
+- **MERENGUE** — Rhythm Dictionary, *Merengue (piano jaleo + tambora)*
+  (`/p/merengue-jaleo`): tambora palitos on the rim through the first half of each bar
+  (snare lane), muted slap on beat 3 (hi tom), three open tones rolling into the next
+  downbeat (low drum), güira scrape on every eighth (hat lane), kick on 1 and 3.
+- **CUMBIA** — Rhythm Dictionary, *Cumbia* (`/p/cumbia`): guacharaca "chk - chk-chk" (a
+  hit on each beat, two short ones on the `&` and the `a`) on the hat lane, llamador on 2
+  and 4 and alegre on every off-beat (perc lane), kick on 1 and 3, and the snare lane
+  reads the style's off-beat chord stab as a clap.
+- `DRUM_GENRES` 38 → 41 (`Drum.h`), the three blocks + names + `kFourFloor` (`Drum.cpp`),
+  `docs/reference/drum_styles.md` rebuilt (41 sections), the counts in
+  `docs/start-here.md`, `docs/status.md`, `docs/modes/drum.md`,
+  `docs/recipes/four-on-the-floor.md`, `docs/README.md` and
+  `docs/generators/drum-styles.md`. Compiled for the SC01 target (786 015 B flash /
+  59 %, RAM 235 884 B / 71 %); **not flashed, not heard** (no board attached).
+
+### Drum page: the study names become genres, and SALSA
+
+- **HALFTIME → HARDROCK, DRIVE → POPROCK, LINEAR → FUSION, GHOST → NEOSOUL, OPENHAT →
+  BOOGIE.** Those five were named after the Lumbeat page headings ("half-time rock",
+  "driving eighths", "a linear groove", "ghost notes around the backbeat", "open hats on
+  the offbeat") — pattern descriptions, not genres. The style list is a genre list, so
+  each slot now shows the genre it plays. **Values 32..36 do not move**, so a saved track
+  keeps its beat; only the name changes.
+- **New style 38: SALSA** — son clave 2-3 on the rim (snare lane, claves), conga tumbao
+  on the perc lane (hi conga on the beats, mid conga answering, low conga open tone on
+  the `&` of 2 and 4), shaker 8ths on the hat lane and a soft bombo on the ONE, over two
+  bars; line B adds the cascara answer on the clave.
+- `DRUM_GENRES` 37 → 38 (`Drum.h`), `kGenreName` + the SALSA block + `kFourFloor`
+  (`Drum.cpp`), `docs/reference/drum_styles.md` rebuilt (38 sections), the counts in
+  `docs/start-here.md`, `docs/status.md`, `docs/modes/drum.md`,
+  `docs/recipes/four-on-the-floor.md`, `docs/README.md` and
+  `docs/generators/drum-styles.md`. Compiled for the SC01 target (785 535 B flash / 59 %,
+  RAM 235 884 B / 71 %); **not flashed, not heard** (no board attached).
+
+### Drum page: ten more styles, from the Lumbeat reference
+
+- The DRUM page grows from **27 to 37 styles**. The ten new ones come from the Lumbeat
+  drum-machine reference grids (`lumbeat.com/drum-machine/patterns/`): **BOSSA, SAMBA,
+  SON, RUMBA, CHACHA** (Latin page), **HARDROCK, POPROCK** (rock and pop), **FUSION,
+  NEOSOUL, BOOGIE** (funk and soul). Values 27..36, appended after `REGGAETON`, so every
+  saved style keeps its number. The last five shipped as the study names HALFTIME,
+  DRIVE, LINEAR, GHOST and OPENHAT and were renamed in the entry above.
+- Each style is the page's own 16-step grid folded into the four lanes: rimshot / clave
+  → SNARE `c` (claves on the CUSTOM kit, side stick on GM), shaker / guiro → HAT `c`
+  (maracas), cowbell → PERC `g`, high / low conga → PERC `a` / `d`, open hat → HAT `b`,
+  soft hits on a line A written upper-case so they ride `FILL %`, line B promoting them.
+  **SON** and **RUMBA** are two-bar (32-step) lines: the page counts the clave in
+  eighths over two bars, so every stroke sits on a 16th of the 32 steps.
+- **BOSSA and SAMBA also carry conga lines** on the PERC lane, so no lane is dead on
+  them: BOSSA has the hi conga on the `&` of every beat and the low conga on 2 and 4,
+  SAMBA the hi conga on the 8ths with the low conga on the last 16th of each beat; line
+  B swaps in the mid conga and (BOSSA) a pickup on the last 16th. **HALFTIME, DRIVE,
+  LINEAR, GHOST and OPENHAT carry percussion too**: cowbell on the quarters with a tom
+  pickup (HALFTIME), cowbell on the offbeats (DRIVE), cowbell on the 8ths as a separate
+  layer so the linear kit keeps its one-drum-per-step rule (LINEAR), cowbell and congas
+  on the backbeat (GHOST), cowbell on the quarters with the mid conga on the `&` of each
+  beat on line B (OPENHAT).
+- The tempo and the 12/8 jazz grids of the site do not fit this engine (16 steps per
+  bar, no swing offset), so the five jazz and shuffle grids and the reggae page are not
+  used here.
+- `DRUM_GENRES` 27 → 37 (`Drum.h`), the table + `kGenreName` + `kFourFloor` (`Drum.cpp`),
+  `docs/reference/drum_styles.md` (37 sections), the counts in `docs/start-here.md`,
+  `docs/status.md`, `docs/modes/drum.md`, `docs/recipes/four-on-the-floor.md`,
+  `docs/README.md` and `docs/generators/drum-styles.md`. Compiled for the SC01 target
+  (785 343 B flash / 59 %, RAM 235 884 B / 71 %); **not flashed, not heard** (no board
+  attached).
+
+### Drum page: JUNGLE and DNB are the two-step again
+
+- **JUNGLE and DNB** now start from the **two-step** their genre is known by: kick on
+  beat 1 and on the `&` of beat 3 (steps 0 and 10), snare on beats 2 and 4 (steps 4 and
+  12), so the bar reads "boom, tchak ... boom, tchak". Both were transcriptions of the
+  break canon (the Amen's bars 3-4, the Think chop) and the backbeat pulse was lost.
+- **Line A** is the clean two-step: DNB ride/hat 8ths with the crash on the `&` of 3 of
+  bar 4, JUNGLE ride 8ths with the Apache bongo figure on the perc lane. **Line B** is
+  the chopped break over 16th hats: the Amen's e-of-1 kick, the double kick on the `&`/`a`
+  of 3, the a-of-2 snare pickup, plus (JUNGLE, bar 3) the Think break's two-in-a-row
+  snare into 2 and 4. DNB perc B is the cowbell on the `&` of 3, perc A the tom pickup
+  into the next phrase.
+- Style numbers do not move, so saved tracks keep their patterns: the change is inside
+  slots 05 (JUNGLE) and 13 (DNB). `Drum.cpp`, `docs/reference/drum_styles.md`
+  (regenerated from the tables), `docs/generators/drum-styles.md`, `docs/status.md`,
+  `docs/TODO.md`; SC01 compile exit 0 (783 247 B / 59 %, RAM 235 884 / 71 %); **not
+  flashed, not heard** (no board attached).
+
+### Drum page: nine more styles, from the patterns cheat sheet
+
+- The DRUM page (`M2` on a DRUM track) grows from **18 to 27 styles**. The nine new
+  ones follow the two-bar grids in `docs/reference/drum-patterns-cheat-sheet.pdf` (The
+  Sonic Secrets): **DRILL, BOOMBAP, LOFI, POP, RNB, JERSEY, AMAPIANO, DUBSTEP, REGGAETON**
+  (values 18..26, appended after `REGGAE`, so every saved genre keeps its number and the
+  pattern it played). The 18 existing styles are unchanged.
+- Each new style is the sheet's two bars of 16ths (32 steps) folded into the four lanes:
+  Kick → KICK; Snare / Clap / Rim → SNARE (`a` / `b` / `c`, the rim read as claves on the
+  CUSTOM kit and side stick on GM); Closed / Open / Crash / Shaker → HAT (`a` / `b` / `d` /
+  `c`). A sheet **ghost note** is written upper-case, so it rides that lane's `FILL %` as a
+  soft layer, and line B is the same pattern with the ghosts promoted to plain hits. The
+  sheet's 1/32 **rolls** have no step here, so a rolled hit is a plain hit. PERC started
+  empty on the nine; it was filled in a later change (see below), and the `VAR` bar-end
+  fill adds its snare/tom run on top of whatever the perc lane plays.
+- **All nine carry percussion now**, A and B different, so no lane is dead: DRILL cowbell
+  stabs with the kick (B: cowbell on 2 and 4, hi conga answering), BOOMBAP mid conga on the
+  offbeat 8ths (B: cowbell on the backbeat, hi conga on 7 and 23), LOFI lazy hi conga (B:
+  mid conga offbeats, hi conga on the ONE), POP cowbell on the quarters (B: mid conga
+  offbeats), RNB hi conga with the low conga answering (B: cowbell on the clap), JERSEY
+  cowbell with the clap (B: hi conga offbeats), AMAPIANO hi conga 8ths with the low conga
+  on the beats (B: mid conga on the `a` of each beat), DUBSTEP cowbell with the drop kick
+  plus hi tom (B: cowbell on the backbeat, mid tom), REGGAETON cowbell with the dembow (B:
+  hi conga on the dembow, low conga answering).
+- A 32-step line needs no engine change: `drumProduce()` already stamps `cell % len` over
+  the 64-cell phrase. The track still boots at LEN 16, so bar 1 loops until you raise LEN.
+  `AMAPIANO` and `REGGAETON` join the four-on-the-floor accent list (`HOUSE`, `TECHNO`,
+  `DISCO`, `REGGAE`): their kick is accented on every beat whatever `MOT` rolls.
+- `DRUM_GENRES` 18 → 27 (`Drum.h`), the table + `kGenreName` + `kFourFloor` (`Drum.cpp`),
+  `docs/reference/drum_styles.md` regenerated for the 27, the style counts in
+  `docs/start-here.md`, `docs/status.md`, `docs/recipes/four-on-the-floor.md` and
+  `docs/generators/drum-styles.md`. Compiled for the SC01 target (783 591 B flash / 59 %,
+  RAM 235 884 / 71 %) — **not flashed or heard** (no board attached here).
+
+### Halving a pattern also shortens a bar it is looping
+
+- **`C#` (length ÷2) now affects the pattern while a bar loop is armed on it.** The play range of a
+  looped bar was always its full 16 steps, so with a loop on the bar you were looking at, halving 16
+  to 8 steps left the pads showing and reading all 16 — `SEQMODE3` said 8, the sequence still ran
+  16. `seqPlayRange()` now clips a looped bar to the pattern length when the length runs through it,
+  so the loop plays, records and lights only the steps the pattern still has; a bar that starts at
+  or past the pattern end keeps its full 16 steps, which is the only place its content can play
+  ([`seqmode.md`](modes/seqmode.md)).
+
+### A MONO STRUM track plays its per-step OCT and TRANS
+
+- **A per-step OCT or TRANS now applies on a MONO `STRUM` track**, like on `ARP`, `LEAD`, `BASS`
+  and `ROOT`. The rake was built from the stored notes and sent straight through `shNoteK()`, so
+  the step's own pitch modifiers never reached it. Both now go through `stepPitchMod()`, which
+  applies the OCT (still gated by the step's modifier roll) and the TRANS, then snaps the sum into
+  the scale when the track's `KLOCK` is ON. The ascending rake order is taken before the shift, so
+  the scratch still runs from the lowest note up.
+
+### A per-step TRANS stays in scale with `KLOCK` on a MONO/ARP track
+
+- **A step's TRANS no longer leaves the scale when the track's `KLOCK` is ON.** On the MONO paths
+  (`ARP`, `LEAD`, `BASS`, `ROOT`) the per-step OCT/TRANS were added **after** `shNoteK()`, so the
+  scale snap had already run and the extra semitones went out raw; POLY was right because its
+  per-step TRANS goes in before the snap. Both MONO send sites (the single-note engine and the
+  OVERDUB/RECORDED stack) now go through a new `stepPitchMod()`, which applies the step's OCT (when
+  its modifier roll allows it) and TRANS, then snaps the **sum** with `klockSnap()` when the track's
+  `KLOCK` is ON. Nothing is stored differently: it is still a playback-only modifier.
+
+### A bar loop starts on the bar line, not with a jump
+
+- **Activating a loop no longer moves the playhead.** It used to teleport the head to the looped
+  bar, so turning a loop on cut the bar that was sounding and restarted from that bar's first step
+  — an audible jump. Activation now only changes the track's play range: a head already inside the
+  bar keeps counting and wraps at its end, a head before it walks in, and a loop on a bar past the
+  pattern length is entered at the next pattern wrap. Transport start still snaps to the range head
+  and disabling a loop still resumes at the shadow position, so the loop starts on that bar's next
+  pass and nothing is cut mid-bar ([ADR 0011](adr/0011-bar-loop-enters-at-the-bar-line.md)).
+
+### SEQMODE4 is reachable from an open M2 page
+
+- **A mode change now closes the open M2 page and hands the row back.** The DRUM pattern page (and
+  the ARP / BASS / LEAD / HARM / COMP / SKANK / DRIFT pages) belongs to the variant that opened it:
+  the page's own context tests the mode family and the track, so leaving `SEQMODE` or moving the
+  track always dropped it — but a **variant** change inside `SEQMODE` did not. With `DRUM PATTERN`
+  up, a double tap on `SEQ` did switch the variant, yet the row kept the page's eight knobs and the
+  header kept reading `DRUM PATTERN`, so `SEQMODE 4` looked unreachable. Any mode change now
+  dismisses the page and lands back on step edit (radio on, `M1` `STEPS`), the same exit a channel /
+  `TRACK` / `TYPE` switch takes — so `SEQ 4` shows its own `NUDGE` / `BPM` / `DEC` row and its
+  `SEQUENCER 4` header. `M2` in `SEQMODE 4` opens the page again (`seqPageDismissAll()` in
+  `Events.cpp`, called from `modeOnEvent()`).
+
+### A CC motion lane keeps the CC it was recorded for
+
+- **A lane no longer follows its knob onto another F bank.** Recording `ENC8` on `F4` and then
+  switching to `F2` used to replay that motion as `F2`'s `ENC8` CC, because the lane stored only the
+  knob and the CC was resolved at send time from the page under the hand. A lane now stores its own
+  CC number as well: `DEST` still says which knob records it, the number is taken when `DEST` is set
+  or when a take writes the lane, and playback sends that stored number — so the `F4` lane keeps
+  playing `F4`'s CC whatever page is on screen.
+- **The same rule keeps a page switch from stealing the knob.** With no take running, a knob turn
+  feeds only the lane bound to the CC that knob sends now, so turning `ENC8` on `F2` no longer moves
+  an `F4` lane's value. A **running take** rebinds its lane to the page it is played on, so `ENC8` on
+  `F2` can still be recorded — arm, turn, and the lane sends `F2`'s number.
+
 ### Four pages get a pictogram that says what they are
 
 - **KEYMODE4 draws the chord progression** (`HICON_CHORD`): two three-note chords with an arrow

@@ -295,6 +295,13 @@ bool drumPageActive();
 uint8_t drumSetSelGet();          // 0..3 = armed F set, 0xFF = base row
 void drumSetSelSet(uint8_t s);
 
+// A SEQMODE M2 page belongs to the variant it was opened in: on a mode change
+// (family OR variant) every page leaves and the radio lands back on STEPS, the
+// same exit a channel / TRACK / TYPE switch takes (ADR 0004).  Called from
+// modeOnEvent(); SEQMODE4 in particular is the tempo / SAVE row and must not
+// inherit the page's knobs and header
+void seqPageDismissAll();
+
 // BASS TIE span fill (MONO+BASS, TIE target only): HOLD a step to arm the
 // span start, the next tap on another step stamps TIE across the span
 // (called on target / mode / channel / track switches so a stale arm can

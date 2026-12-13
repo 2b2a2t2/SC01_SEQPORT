@@ -469,6 +469,10 @@ const uint8_t* stepChordAtCh(uint8_t ch, uint8_t step, uint8_t *len);
 // playback path then captures on the follower's first frozen step
 bool           seqFollowFreezeCapture(uint8_t ch);
 void           seqFollowFreezeClear(uint8_t ch);
+// SEQMODE3 length change (SeqClock's patLenApply / seqPatLenAdjust call this):
+// fold the track's playhead into the new length so a halved or doubled
+// pattern keeps its place in the bar instead of restarting at step 1
+void           seqPlayheadFoldToLen(uint8_t ch);
 void           stepSnapshotTake();     // snapshot the edit sequence for undo
 int            stepSnapshotRestore();  // 0 = restored (switches back the ch), -1 = none
 // true when the step already holds exactly these notes as stepChordWrite

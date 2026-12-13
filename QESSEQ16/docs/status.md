@@ -38,7 +38,7 @@ A blank means the feature predates the initial import or cannot be attributed to
 | Polimeter / polyrhythm per track | SEQ 3 | Stable | 2026-09-30 | Length is per track, so tracks drift out of phase on purpose |
 | Step edit radio (TIE / GLIDE / ACCENT / PROB), shift/transpose | SEQ 1 | Stable | 2026-09-30 | Attributes are step content and move with rotate |
 | Live record | SEQ 1/2 | **Beta** | 2026-10-03 | `LISTEN` / `PLAY` / `OVERDUB` on the M1 step-edit row (`seqmode.md`); the arp capture path is compiled, not yet auditioned on hardware |
-| Bar loop, teleports on activation | SEQ 1 | Stable | 2026-10-03 | Global position kept in `chStepShadow` |
+| Bar loop, entered on the bar line | SEQ 1 | Stable | 2026-10-03 | Activation moves no playhead; global position kept in `chStepShadow` (ADR 0011) |
 | Swing, 8 style tables | SEQ 4 | Stable | 2026-11-01 | Effective ratio = 50 + (AMT/100) × (max − 50) |
 | External input, USB / DIN / BOTH | SEQ 4 | **Beta** | 2026-11-01 | DIN carries **notes only**; clock stays USB so two sources cannot double-advance |
 | Follow (a track reading another's timeline) | SEQ 3 | Stable | 2026-10-03 | Single level, non-recursive |
@@ -59,7 +59,7 @@ A blank means the feature predates the initial import or cannot be attributed to
 | SKANK walking voicings | SEQ, POLY/SKANK | Stable | 2026-10-22 | Eight knobs + per-step locks (RAM only) |
 | DRIFT derived progression (feeder chords → second progression) | SEQ, POLY/DRIFT | **Beta** | 2026-12-06 | Compiled and host-tested, not yet auditioned on hardware; page settings RAM only. `HOW = PATH` anchors the answer at both ends of the feeder's phrase |
 | HAND strum zone | KEY, POLY/HAND | Stable | 2026-10-07 | Pink→seagreen string gradient, black keys are option toggles |
-| 18 preset drum styles | SEQ, DRUM | Stable | 2026-10-25 | Style list is independent of the progression genre; HOUSE/TECHNO/DISCO/REGGAE accent every beat kick; the eight dynamic styles are four-bar phrases, a preset keeps the track's own pattern length (16 at boot) and the whole phrase sits in the steps past it, so raising LEN uncovers the rest; FUNK / DNB / BREAKS / JUNGLE are transcriptions (Funky Drummer, the Amen break, Think + Apache, the Winstons' other bars chopped) |
+| 41 preset drum styles | SEQ, DRUM | Stable | 2026-12-12 | Style list is independent of the progression genre; HOUSE/TECHNO/DISCO/REGGAE accent every beat kick; the eight dynamic styles are four-bar phrases, a preset keeps the track's own pattern length (16 at boot) and the whole phrase sits in the steps past it, so raising LEN uncovers the rest; FUNK / BREAKS are transcriptions (Funky Drummer, Think + Apache); JUNGLE / DNB are the two-step with the chopped break on line B; JAZZ is the NMEA Set D fast swing (six-note ride, hat foot on 2 and 4, comping snare); BOSSA / SAMBA / SON / RUMBA / CHACHA follow the Lumbeat Latin page, HARDROCK / POPROCK its rock page, FUSION / NEOSOUL / BOOGIE its funk page; SALSA is the salsa convention (clave 2-3, tumbao, shaker); MAMBO / MERENGUE / CUMBIA follow the Rhythm Dictionary pages (mambo bell, tambora + guira, guacharaca + llamador) |
 
 ## Encoder, I/O, persistence
 

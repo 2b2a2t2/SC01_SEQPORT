@@ -145,6 +145,10 @@ static const char* ctrlLegend(uint8_t i) {
     static const char* ext[4] = { "6", "m7", "M7", "9" };
     return ext[i - 5];
   }
+  // ...and SEQMODE4 names NEXT after its own job there: TAP TEMPO (the
+  // timing screen has nothing else for the key, and it takes priority over
+  // the KEYMODE2 Sus quality the other variants inherit)
+  if (i == 1 && modeBase == MODE_SEQ && modeVariant == 4) return "TAP";
   // KEYMODE4 advertises the EMB menu on the NEXT key itself
   if (i == 1) return key2 ? "Sus" : (key4 ? "EMB" : "NEXT");
   if (i == 2) {

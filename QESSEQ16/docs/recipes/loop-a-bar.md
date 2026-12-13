@@ -10,8 +10,8 @@
    that track: the white keys `C–F` become bar buttons and the black keys carry the verbs.
    The row keeps working in every mode until you give it back.
 2. Tap `C`–`F` to select the 16-step edit window. Tap the **selected** bar again to toggle
-   its loop. The playhead **teleports** to the looped bar immediately — no waiting to walk
-   there.
+   its loop. The playhead is **not** moved: it finishes the bar it is in and the loop starts
+   on that bar's next pass, so nothing is cut off.
 3. Edit steps in `SEQUENCER 1`. The loop keeps running.
 4. Use the verbs: **`C#`** pattern length ÷2, **`D#`** ×2 (the new steps are filled from the
    old pattern), **`F#`** copy the track, **`A#`** paste it here, **`G#`** bar follow (the
@@ -22,9 +22,10 @@
 
 ## What you should hear
 
-The looped bar repeating under everything, with your edits appearing on the next pass.
-Disabling the loop resumes at the position the transport *would* have reached — the shadow
-position kept advancing while you were looping.
+The looped bar repeating under everything, with your edits appearing on the next pass. It
+starts on that bar's next pass, not with a jump. Disabling the loop resumes at the position
+the transport *would* have reached — the shadow position kept advancing while you were
+looping.
 
 ## Variations
 

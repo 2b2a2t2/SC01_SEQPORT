@@ -7,6 +7,12 @@
 // channel carries MOT_LANES rows of 64 values (one value per step) that the
 // playback sends as CC, through the knob each lane is DESTINED to.
 //
+// A lane keeps the CC NUMBER it was bound to as well as the knob: DEST says
+// which knob records it, the stored CC says what it sends.  The CC is taken
+// when the lane is assigned (DEST turn) or when a take records it, so changing
+// the F bank / M3 page moves the KNOB to another CC without dragging the lanes
+// that were recorded for the old one along with it.
+//
 // A lane is independent of the note pattern: it keeps a phase of its own that
 // advances one entry per step of its channel and wraps at its own LEN (1..64),
 // so a 4-step lane repeats inside a 16-step pattern and a 64-step lane runs
@@ -27,7 +33,7 @@
 #define MOT_LEN_DEF   16        // a fresh lane loops over one bar
 #define MOT_SPEED_DEF  6        // rung 6 = one update per step
 #define MOT_SPEED_RUNGS 7       // 1/64 .. 1, the values the SPEED knob steps
-#define MOT_CLIP_BYTES 268      // 4 x (dest, len, speed, 64 values)
+#define MOT_CLIP_BYTES 272      // 4 x (dest, len, speed, cc, 64 values)
 
 // --- ENCMODE3 page (hold ENC) ---------------------------------------------
 bool        motPageCtx();               // the page owns the knobs right now
@@ -50,7 +56,10 @@ uint8_t     motLanePhase(uint8_t ch, uint8_t lane);
 uint8_t     motLaneWritten(uint8_t ch, uint8_t lane);
 
 // --- record / playback -----------------------------------------------------
-void        motCapture(uint8_t ch, uint8_t ei, uint8_t v);  // a knob moved
+// a knob moved: `cc` is the number the knob sends RIGHT NOW.  Only the lane
+// bound to that number follows it; a running take rebinds the lane to it (the
+// page the take is played on decides the CC, the take is what stores it)
+void        motCapture(uint8_t ch, uint8_t ei, uint8_t v, uint8_t cc);
 void        motPoll(void);              // loop context (pollSeqClock)
 void        motResetOutputs(void);      // transport start/stop: resend all
 const char* motSpeedName(uint8_t rung); // "1/64" .. "1"

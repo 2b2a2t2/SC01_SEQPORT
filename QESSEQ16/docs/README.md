@@ -57,7 +57,7 @@ docs/
 │   ├── skank.md           walking voicings
 │   ├── drift.md           second progression from a feeder's chords
 │   ├── hand-strum.md      strummed pads (POLY TYPE = HAND)
-│   └── drum-styles.md     18 preset drum styles
+│   └── drum-styles.md     41 preset drum styles (review sheet)
 ├── reference/
 │   ├── bindings.md        every encoder/control/pad set
 │   ├── display.md         OLED layout and header rules

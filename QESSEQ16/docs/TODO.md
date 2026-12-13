@@ -23,6 +23,122 @@ so everything below can be compiled and linted here; no board is attached, so th
 rows need one. The build commands are in [Build & flash](build.md) (`tools/fw.sh` was
 removed as confusing — the raw `arduino-cli` command is the supported path).
 
+- [ ] **TAP TEMPO on SEQMODE4 `NEXT`** (requested 2026-12-13, added that day): *"would be nice to put
+  a TAP TEMPO function on NEXT button when in SEQMODE4"*. `NEXT` had no job on the timing screen, so a
+  press is now one beat of the tempo: `seqTapTempo()` (`SeqClock.cpp`) averages the **last four gaps**
+  (bounce under 120 ms ignored, a pause over 2 s starts a new series, the first press only arms it) and
+  sets the whole BPM **and its hundredths**, clamped 40–240 — so a steady tap at 123,4 lands on
+  `BPM 123` / `DEC 40`, and one sloppy gap cannot throw the number. The press, not the click, is the
+  beat. The header reads `Tap Tempo` while the series arms and `Tap 120,00` after a set tap, and the
+  cells repaint; the strip labels the key **`TAP`** on this variant, and `NEXT` no longer sets the
+  inherited KEYMODE2 `Sus` chord quality there. RAM only, like the tempo.
+  **Fixed the same day** (reported: *"tapping tempo does not actually change the tempo, the
+  information stripe says tap tempo but the tempo stays on 120"*): the series' "not armed" test was
+  `tapGapN == 0`, and the arming press itself leaves that count at zero — so every press took the
+  arming branch again and no gap was ever read. `seqTapTempo` now keeps a separate `tapArmed` flag.
+  The arithmetic is checked on the host (120 / 90 / 160 BPM taps land, a 60 ms bounce is ignored, a
+  pause over two seconds re-arms); the SC01 build compiles (787 543 B flash / 60 %, RAM 235 900 B /
+  71 %). **Still not auditioned** — check that a slow 90 and a fast 160 both land, that the first tap
+  only arms, and that a pause over two seconds starts over.
+
+- [ ] **SEQMODE4 `NUDGE` was too sensitive** (reported 2026-12-13, fixed that day): *"the nudge knob
+  in SEQMODE4 is a little too sensitive"*. Cause: the bend took **2 counts per BPM**, so on the
+  panel's detentless `AS5600` knobs a light touch already crossed a whole BPM and a real turn pinned
+  the `±12 BPM` clamp. Fix (`SeqClock.cpp`, `seqBendAdjust`): the rate is **4 counts = 1 BPM** — one
+  detent is one BPM, and the leftover counts still carry in `bendRes`, so a slow nudge lands. The
+  clamp, the hold and the spring-back are unchanged. The SC01 build compiles; **not auditioned** —
+  check that a detent on `ENC6` in `SEQ 4` moves one BPM and that a slow push still adds up.
+
+ (reported 2026-12-12, fixed that day): *"in CC mode, when
+  recording a CC lane with smooth ON, i cannot properly record an new CC lane (Smooth is disturbing the
+  recording, smooth should be applied after the recording)"*. Cause: the armed channel's lane still
+  played back through the `SMOOTH` ramp while the take ran — about eight sends per step — and every one
+  of those sends mirrored onto the knob's stored value (`encCcIncoming`). The take reads its value
+  from that store, so the next knob count added its step to a ramp value instead of the position under
+  the hand, and the lane recorded jumps. Fix (`Mot.cpp`, `motPoll`): a channel with a motion take armed
+  sends its lanes without the ramp and without the mirror onto the knobs, so the value the take reads
+  stays put; `SMOOTH` ramps again as soon as the arm clears, and the next step boundary restarts the
+  ramp from the value on the wire. The SC01 build compiles; **not auditioned** — check that a take
+  recorded with `SMOOTH` on reads back as the knob's own movement, and that the lane ramps again after
+  the take ends.
+
+ (reported 2026-12-11, fixed that
+  day): a lane recorded on `ENC8` of `F4` replayed as the newly selected page's `ENC8` CC after a
+  switch to `F2`. A lane now stores its own CC number (`Mot.cpp`: `MotLane::cc`, set when `DEST` is
+  assigned or when a take writes the lane, sent by playback), and a knob turn outside a take only
+  feeds the lane bound to the CC that knob sends now; a running take rebinds its lane, so the new
+  page can still be recorded. The SC01 build compiles; **not auditioned** — check that the `F4` lane
+  keeps sending its own CC after an `F2` switch, and that arm + turn on `F2` records `F2`'s number.
+
+- [ ] **Halving a pattern restarted the playhead at step 1** (reported 2026-12-12, fixed that
+  day): *"halving a pattern can also lead to a strange step jump behavior (the sequencer starts
+  from the begining of the pattern instead of reading from where it was in the previous bar)"*.
+  Cause: nothing moved the playhead when the length changed, so the next advance found it past the
+  new end (`chStep >= phi`) and wrapped it to 0 — the pattern restarted, and with a loop armed on
+  a bar the pattern covers, the clipped loop range (`seqPlayRange`) made that jump certain. Fix:
+  new `seqPlayheadFoldToLen(ch)` (`Keyboard.cpp`, declared in `Keyboard.h`) folds `chStep` and
+  `chStepShadow` into the new length when the change lands (`patLenApply` for `C#` / `D#`, a paste
+  and its undo, and `seqPatLenAdjust` for the `LEN` dial), so step 13 of a 16-step pattern cut to
+  8 carries on at step 5 — the same place in the bar. It also clears `advPrev`, so no TIE / GLIDE
+  carries across the fold, and it leaves a looped bar that starts at or past the pattern end alone
+  (those positions are legal there). The SC01 build compiles; **not auditioned** — check that
+  halving while the playhead runs bar 2 carries on inside the bar instead of jumping to step 1,
+  that doubling does not move it at all, and that the `LEN` dial behaves the same.
+
+- [ ] **Halving a pattern left a bar loop playing all 16 steps** (reported 2026-12-12, fixed that
+  day): `C#` set `LEN` to 8 and `SEQMODE3` echoed `Pattern 8 Steps`, but the pads still showed and
+  read 16 steps. Cause: `seqPlayRange()` (`SeqClock.cpp`) returned the looped bar's full 16 steps
+  whatever the length, and `headSounds()` keeps every step of a looped bar live — so with a loop
+  armed on the bar under the hand the halve changed nothing on the pads and nothing in playback.
+  Fix: the range is now clipped to the pattern length when the length runs through the looped bar
+  (`if (l < patLen && h > patLen) h = patLen`); a bar that starts at or past the pattern end keeps
+  its full 16 steps. Pads, recording pass length, swing parity and playback all read that one
+  range, so they move together. The SC01 build compiles; **not auditioned** — check that halving
+  16 → 8 with a loop on bar 1 darkens pads 9-16 and loops 8 steps, and that a 16-step pattern with
+  a loop on bar 3 still plays all 16 of that bar.
+
+- [ ] **A per-step OCT/TRANS was ignored on a MONO `STRUM` track** (reported 2026-12-12, fixed
+  that day): the rake path in `Keyboard.cpp` built its notes from the stored chord and went through
+  `shNoteK()` alone, so `stepOctM`/`stepTrM` never reached it — the only MONO type that ignored
+  them. Fix: the STRUM branch now takes the ascending rake order from the stored notes, then runs
+  each note through `stepPitchMod()` (step OCT gated by the modifier roll, step TRANS, `KLOCK`
+  snapping the sum), the same transform the other MONO types use. The SC01 build compiles; **not
+  auditioned** — check that a step with OCT +1 and one with TRANS −2 change the raked chord, and
+  that `KLOCK` keeps it in scale.
+
+- [ ] **A per-step TRANS went out of scale on an ARP track with `KLOCK` ON** (reported
+  2026-12-12, fixed that day): holding a step and turning `TRANS` on a MONO track (`ARP`, `LEAD`,
+  `BASS`, `ROOT`) produced semitones that the scale does not have. Cause: the MONO send sites in
+  `Keyboard.cpp` added `stepOctM`/`stepTrM` **after** `shNoteK()`, i.e. after `klockSnap()`, so the
+  snap never saw the per-step offset; POLY folds its per-step TRANS in before the snap and was
+  already right. Fix: new `stepPitchMod()` applies the step's OCT (still gated by the modifier roll)
+  and TRANS, then snaps the sum at both MONO sites — the single-note engine and the
+  OVERDUB/RECORDED stack. The SC01 build compiles; **not auditioned** — check that a transposed
+  step of an arp line lands on an in-scale pitch with `KLOCK` on and stays raw with it off.
+
+- [ ] **Activating a bar loop cut the sounding bar** (reported 2026-12-12, fixed that day): turning
+  a loop on jumped the playhead to the looped bar's first step, so the bar under the hand was heard
+  cut in the middle. Cause: `seqAdvanceOnce()` (`Keyboard.cpp`) teleported `chStep[]` to `lo[]` on
+  the loop-on edge (`!loopWasOn && lp`), and a loop on a bar past the pattern length was jumped into
+  from inside the pattern. Fix: activation only changes the play range — the head keeps walking,
+  enters the bar when it gets there, and a far bar is entered at the next pattern wrap; the loop-on
+  edge is gone (`loopWasOn` now detects the disable edge only). Disabling still resumes at the
+  shadow position. The SC01 build compiles; **not auditioned** — check that a loop turned on during
+  a bar stops on that bar's next pass with no jump, and that a loop on bar 2–4 of a 16-step pattern
+  starts at the bar line.
+
+- [ ] **An open M2 page made SEQMODE4 look unreachable** (reported 2026-12-12, fixed that day):
+  with the `DRUM PATTERN` page open on a drum track, a double tap on `SEQ` did set the variant to 4
+  but the encoder row kept the page's eight knobs and the header kept reading `DRUM PATTERN`, so the
+  timing row (`NUDGE` / `BPM` / `DEC`) and the `SEQUENCER 4` label never appeared. Cause: the page
+  contexts test `modeBase` and the track type only (`drumTrackCtx()` and its siblings ask
+  `modeVariant != 3`), and `modeOnEvent()` dismissed the ARP / BASS / strum pages but not the other
+  five or the DRUM page — a `channel / TRACK / TYPE / mode` switch was documented to close them, and
+  a variant change was not. Fix: new `seqPageDismissAll()` (`Events.cpp`) closes every SEQMODE M2
+  page and lands the radio back on `STEPS`, and `modeOnEvent()` calls it whenever the family **or**
+  the variant changes. The SC01 build compiles; **not auditioned** — check that a double tap on `SEQ`
+  from the open drum page lands on the tempo row, and that `M2` there opens the page again.
+
 - [ ] **The unreleased working tree builds but has never been flashed or heard**
   (2026-12-03): the uncommitted
   batch — `M3`'s own four CC-page `FLAVOR` memories (24 slots, repacked to 8 bytes at
@@ -239,7 +355,8 @@ is queued in *Active*.
 - **Carrier PCB 1 (front panel) — designed, not built** (2026-12-08): `Hardware/top_PCB/`
   generates the 190 × 110 mm passive panel — 42 electrodes (16 steps, 16 piano
   whites + controls, 10 offset black/mode keys) on 4 × 1×12 headers, 50
-  reverse-mounted SK6812MINI-E, 8 × Ø4 magnet holes, display window — from
+  reverse-mounted SK6812MINI-E with a 100 nF cap each and one 330 Ω data resistor,
+  8 × Ø4 magnet holes, display window — from
   `mech.json` and verifies it with the KiCad 9 CLI. Before any of it matters the
   1:1 sheet has to be checked against the real plate (`python3 gen_carrier.py`,
   then print `fitcheck-1to1.pdf`), and the routing/enclosure is the ProtoFlow step
@@ -252,6 +369,120 @@ is queued in *Active*.
   and nothing is routed, powered or connected to the Teensy yet.
 
 ## ✅ Done (ticked items; prune occasionally)
+
+- [x] **DRUM: the hi-hat foot needs a short voice** (user report: *"the open-hat voice on
+  the perc lane rings over the bar and blurs the comping"*). The perc lane truly had no
+  closed hat: its seven letters were hi / mid / low conga, open hat, hi / mid tom and
+  cowbell, and the kit's closed hat (38 D1) sat only on the HAT lane. Fix: the voice map
+  now has **eight letters** (`a`..`h`), and **PERC `h` = 38 closed hat** (42 GM). 'h' is
+  a new slot, so no existing letter changed and all 41 styles play as before. JAZZ writes
+  its foot hatch on `h`. `Drum.h`, `Drum.cpp` (voice map, ghost range `A`..`H` now follows
+  `DRUM_VOICES`, JAZZ), review sheet letter rules + voice table; SC01 compile exit 0
+  (786 699 B / 60 %, RAM 235 884 / 71 %); **not flashed, not heard** (no board attached).
+  2026-12-12
+
+- [x] **DRUM: JAZZ is the fast swing** (user report: *"the jazz beat is not jazzy at
+  all"*, with the NMEA All-State Jazz Set D PDF). The style was a dense eighth ride and a
+  groove snare, so it read as pop. Rewritten from the Set D "Fast Swing with Sticks" page
+  (h = c. 132): ride = the six-note pattern 1 / 2 / "2 a" / 3 / 4 / "4 a" (steps
+  0/4/7/8/12/15 per bar), hi-hat foot on 2 and 4 on the perc lane, feathered bass drum on
+  the quarters, snare comping in short off-beat figures. Line B moves the comping, drops
+  the bar-3 foot hat and adds the bass drum bomb. `Drum.cpp`, review sheet section 09,
+  `docs/generators/drum-styles.md`, `docs/status.md`; SC01 compile exit 0 (786 687 B /
+  60 %, RAM 235 884 / 71 %); **not flashed, not heard** (no board attached). 2026-12-12
+
+- [x] **DRUM: a real B line on every lane** (user report: *"25 lanes still play the same
+  bar on line A and line B, so the lane selector does nothing there"*). The 25 lanes
+  were: BREAKS / FUNK snare, DRILL kick + hats, BOOMBAP kick + snare + hats, LOFI kick +
+  snare, POP kick + snare + hats, RNB kick, JERSEY kick + snare + hats, AMAPIANO kick +
+  snare + hats, DUBSTEP kick + snare + hats, REGGAETON kick + snare + hats. Each got a
+  second line that fits the style (two-in-a-row onto the bar line, the 3-3-2 push, an
+  open hat, a ghost on the `a` of 2, the five-kick variation, 16th shaker, the dembow
+  without its last hit, ...). A script now confirms no lane has A == B and no lane is
+  silent. `Drum.cpp` (the `kGenre` header comment too), review sheet rebuilt; SC01
+  compile exit 0 (786 751 B / 60 %, RAM 235 884 / 71 %); **not flashed, not heard** (no
+  board attached). 2026-12-12
+
+- [x] **DRUM: MAMBO, MERENGUE and CUMBIA** (user request: *"Add MAMBO, MERENGUE and CUMBIA
+  as new slots after SALSA, each with real lines on all four lanes and a diff'able source
+  for the beat"*). Values 38..40, four authored lanes each, A and B different, every one
+  written from a Rhythm Dictionary page so the beat can be checked line by line: MAMBO
+  from `rhythmdictionary.com/p/mambo-bell` (the page's bell "x.xx.xx. / x.x.xx.x" on the
+  eighths = steps 0/4/6/10/12 | 16/20/24/26/30, plus the conga marcha on line B,
+  2-3 clave on the snare lane, shaker 8ths), MERENGUE from `/p/merengue-jaleo` (tambora
+  palitos through the first half, muted slap on 3, three open tones into the downbeat,
+  güira 8ths), CUMBIA from `/p/cumbia` (guacharaca "chk - chk-chk", llamador 2 and 4,
+  alegre on the off-beats, kick 1 and 3, the off-beat chord stab as a clap on the snare
+  lane). `DRUM_GENRES` 38 → 41, review sheet rebuilt (41 sections), counts in the docs;
+  SC01 compile exit 0 (786 015 B / 59 %, RAM 235 884 / 71 %); **not flashed, not
+  heard** (no board attached). 2026-12-12
+
+- [x] **DRUM: the five study names become genres, plus SALSA** (user report: *"halftime,
+  linear, drive ghost, openhat ? what kind of genres is that ? no salsa ?"*). HALFTIME →
+  **HARDROCK**, DRIVE → **POPROCK**, LINEAR → **FUSION**, GHOST → **NEOSOUL**, OPENHAT →
+  **BOOGIE**: those were the Lumbeat page headings, not genre names. Values 32..36 do not
+  move, so a saved track keeps its beat. **SALSA** added as slot 38 (value 37): son clave
+  2-3 on the rim as claves, conga tumbao on the perc lane, shaker 8ths, soft bombo on the
+  ONE, two bars, line B with the cascara answer. `Drum.h/cpp`, review sheet rebuilt (38
+  sections), counts in `start-here`, `status`, `modes/drum`, `recipes/four-on-the-floor`,
+  `README`, `generators/drum-styles`; SC01 compile exit 0 (785 535 B / 59 %, RAM
+  235 884 / 71 %); **not flashed, not heard** (no board attached). 2026-12-12
+
+- [x] **DRUM: ten more styles from the Lumbeat reference** (user request: *"could we add
+  some more beats (rhythmdictionary.com, lumbeat.com/drum-machine/patterns/latin,
+  pulsegriddrums.com/pattern-library)"*). Only the Lumbeat pages carry read-able step
+  grids (PulseGrid lists patterns but opens them in its own app; Rhythm Dictionary
+  lists names). `DRUM_GENRES` 27 → 37 with its 16-step grids: **BOSSA, SAMBA, SON,
+  RUMBA, CHACHA** (Latin), **HARDROCK, POPROCK** (rock and pop), **FUSION, NEOSOUL,
+  BOOGIE** (funk and soul), values 27..36 after `REGGAE...REGGAETON` (the last five
+  shipped as HALFTIME, DRIVE, LINEAR, GHOST, OPENHAT and were renamed), so saved styles
+  keep their numbers. Rim / clave → SNARE `c`, shaker / guiro → HAT `c`, cowbell →
+  PERC `g`, congas → PERC `a` / `d`, open hat → HAT `b`; soft hits are upper-case
+  (FILL-rolled) with line B promoting them. SON and RUMBA are 32-step lines (the site
+  counts the clave in eighths over two bars). BOSSA and SAMBA got conga lines on the
+  PERC lane in a follow-up (user report: *"BOSSA and SAMBA both leave the perc lane
+  empty ... give them real conga lines like SON and RUMBA"*): hi conga on the offbeats
+  with the low conga on 2 and 4 (BOSSA), hi conga 8ths with the low conga on the last
+  16th of each beat (SAMBA), line B on the mid conga. HALFTIME, DRIVE, LINEAR, GHOST
+  and OPENHAT got perc lines too (user report: *"still have empty PERC lines on A and
+  B"*): cowbell and a tom pickup (HALFTIME), cowbell on the offbeats (DRIVE), cowbell
+  8ths over the linear kit (LINEAR), cowbell + congas on the backbeat (GHOST), cowbell
+  quarters with the mid conga on the & on B (OPENHAT). The 12/8 jazz grids and the reggae page
+  are not used: the engine has 16 steps per bar and no swing offset. `Drum.h/cpp`,
+  `docs/reference/drum_styles.md` (37 sections), counts in `start-here`, `status`,
+  `modes/drum`, `recipes/four-on-the-floor`, `README`, `generators/drum-styles`;
+  SC01 compile exit 0 (785 343 B / 59 %, RAM 235 884 / 71 %); **not flashed, not
+  heard** (no board attached). 2026-12-12
+
+- [x] **DRUM: JUNGLE and DNB are the two-step again** (user report: *"the dnb and jungle
+  do not really correspond to the typical beat of their genre (we lost the two step
+  classic 'boom tchak, boom tchak')"*). Both slots were break transcriptions (the Amen's
+  bars 3-4, the Think chop) with no steady pulse. They now sit on the **two-step**: kick
+  on beat 1 and the `&` of 3 (steps 0 and 10), snare on 2 and 4 (steps 4 and 12), ride
+  8ths, DNB crash on the `&` of 3 of bar 4; JUNGLE keeps the Apache bongo figure on the
+  perc lane. Line B is the chopped break over 16th hats (e-of-1 kick, double kick on the
+  `&`/`a` of 3, a-of-2 snare pickup; JUNGLE bar 3 the Think two-in-a-row snare), DNB
+  perc B the cowbell on the `&` of 3. Style numbers unchanged, so saved tracks still
+  match. `Drum.cpp`, `docs/reference/drum_styles.md` (regenerated), `CHANGELOG.md`,
+  `docs/status.md`, `docs/generators/drum-styles.md`; SC01 compile exit 0 (783 247 B /
+  59 %, RAM 235 884 / 71 %); **not flashed, not heard** (no board attached). 2026-12-12
+
+- [x] **Nine drum styles from the patterns cheat sheet** (user: *"i added
+  drum-patterns-cheat-sheet.pdf so you can fix the beats"*, and chose to keep the 18
+  existing names/numbers and add the missing genres as new slots). `DRUM_GENRES` 18 → 27:
+  the sheet's **DRILL, BOOMBAP, LOFI, POP, RNB, JERSEY, AMAPIANO, DUBSTEP, REGGAETON**
+  appended after `REGGAE`, each its two bars of 16ths (32-step lines, which the engine
+  already loops via `cell % len`) folded into the four lanes — Kick → KICK, Snare/Clap/Rim
+  → SNARE `a`/`b`/`c`, Closed/Open/Crash/Shaker → HAT `a`/`b`/`d`/`c`; a sheet ghost is
+  upper-case (FILL-rolled soft layer) with line B promoting the ghosts to hits, a 1/32 roll
+  is a plain hit. PERC got its own lines in a follow-up (user report: *"the nine
+  cheat-sheet styles still have empty PERC lines"*): cowbell / conga / tom per style, A
+  and B different, and the VAR fill adds its snare+tom run on top of the lane. `AMAPIANO` / `REGGAETON`
+  joined the four-on-the-floor accent flags. `Drum.h/cpp`, `docs/reference/drum_styles.md`
+  regenerated (27), counts in `start-here`, `status`, `recipes/four-on-the-floor`,
+  `generators/drum-styles`; SC01 compile exit 0 (783 591 B / 59 %, RAM 235 884 / 71 %),
+  **not flashed or heard** (no board attached) — play 19..27 on the DRUM page and check bar 1
+  first, then raise LEN to 32 to hear bar 2. 2026-12-06
 
 - [x] **ENCMODE1 channel traffic + the blink's clock cost** (user requests: *"the played
   step blinking should also happen in ENCMODE1 when selecting channel or when holding M1

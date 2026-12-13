@@ -42,7 +42,7 @@ static uint8_t  tempoDec = 0;
 static int16_t  tempoDecRes = 0;
 
 // SEQMODE4 NUDGE (ENC6) state - see seqBendAdjust(): the bend offset applied
-// on top of tempoBpm, its encoder residual (2 counts = 1 BPM) and the two
+// on top of tempoBpm, its encoder residual (4 counts = 1 BPM) and the two
 // timestamps of the hold / spring-back
 static int16_t bendBpm = 0;
 static int16_t bendRes = 0;
@@ -343,13 +343,16 @@ bool seqIsRunning() { return clockRun; }
 // The knob never moves the stored tempo: it bends the clock away from it
 // while it is turned and springs back when it stops, the way a jog wheel
 // pushes a CDJ and lets it settle.  Counts accumulate into an offset in BPM
-// (2 counts = 1 BPM, the odd count kept in bendRes), clamped to
+// (4 counts = 1 BPM, the leftover counts kept in bendRes), clamped to
 // +/-SEQ_BEND_MAX, held for SEQ_BEND_HOLD_MS after the last count and then
 // walked back one BPM every SEQ_BEND_STEP_MS - a quick glide home, not a
 // jump.  bendBpm = 0 is the idle state ("<>" on the cell).  The bend is
 // heard only with SYNC = INT, since an EXT clock comes from the host;
 // nothing is saved either way.
 #define SEQ_BEND_MAX 12        // +/- BPM at the deepest push
+#define SEQ_BEND_COUNTS 4      // counts per BPM: one detent is one BPM, so a
+                               // light touch on the panel's detentless knobs
+                               // no longer crosses a whole BPM
 #define SEQ_BEND_HOLD_MS 120   // keep the push this long after the last count
 #define SEQ_BEND_STEP_MS 12    // ...then one BPM back per this many ms
 
@@ -364,8 +367,8 @@ static void seqApplyTempo() {
 
 void seqBendAdjust(int16_t counts) {
   int32_t acc = (int32_t)bendRes + (int32_t)counts;
-  int16_t step = (int16_t)(acc / 2);        // 2 counts = 1 BPM
-  bendRes = (int16_t)(acc - (int32_t)step * 2);
+  int16_t step = (int16_t)(acc / SEQ_BEND_COUNTS);
+  bendRes = (int16_t)(acc - (int32_t)step * SEQ_BEND_COUNTS);
   bendLast = millis();
   if (!step) return;                        // still inside the detent
   long b = (long)bendBpm + (long)step;
@@ -443,6 +446,64 @@ void seqTempoDecAdjust(int16_t counts) {
 }
 
 uint8_t seqTempoDec() { return tempoDec; }
+
+// ---- SEQMODE4 NEXT: tap tempo --------------------------------------------
+// NEXT has no other job on the timing screen, so a press there is one BEAT of
+// the tempo you want: the last few gaps between presses are averaged (one
+// sloppy gap cannot throw the number) and the pair is set to that tempo, the
+// whole BPM and its hundredths, so a tap at 123,4 lands on 123,4.  A pause
+// longer than two seconds starts a new series - the first press of a series
+// only arms it, since there is no gap to read yet.  Clamped to the same
+// 40..240 the knobs use; the tempo is heard with SYNC = INT and nothing is
+// saved, like every other tempo change.
+#define SEQ_TAP_GAPS 4           // gaps kept in the average
+#define SEQ_TAP_GAP_MIN_MS 120   // shorter than this = one press's bounce
+#define SEQ_TAP_RESET_MS 2000    // a pause this long starts a new series
+
+static uint16_t tapGap[SEQ_TAP_GAPS] = {0, 0, 0, 0};
+static bool     tapArmed = false;  // false = the next press starts a series
+static uint8_t  tapGapN = 0;       // gaps in the average
+static uint8_t  tapGapI = 0;       // next slot to write
+static uint32_t tapLastMs = 0;     // the previous press's timestamp
+
+uint8_t seqTapTempo(uint16_t *bpm) {
+  if (bpm) *bpm = 0;
+  const uint32_t now = millis();
+  const uint32_t since = now - tapLastMs;
+  // the FIRST press of a series only starts the clock for the next gap.  The
+  // armed flag is its own state: testing tapGapN == 0 here would re-arm on
+  // every press, because arming is exactly what leaves that count at zero
+  if (!tapArmed || since > SEQ_TAP_RESET_MS) {
+    tapArmed = true;
+    tapLastMs = now;
+    tapGapN = 0;
+    tapGapI = 0;
+    return 0;                      // a new series: this press only arms it
+  }
+  if (since < SEQ_TAP_GAP_MIN_MS) return tapGapN;   // bounce, not a beat
+  tapLastMs = now;
+  tapGap[tapGapI] = (uint16_t)since;
+  tapGapI = (uint8_t)((tapGapI + 1) % SEQ_TAP_GAPS);
+  if (tapGapN < SEQ_TAP_GAPS) tapGapN++;
+  uint32_t sum = 0;
+  for (uint8_t i = 0; i < tapGapN; i++) sum += tapGap[i];
+  uint32_t avg = sum / tapGapN;
+  if (avg < 1) avg = 1;
+  // one press = one beat: 60000 ms / avg = the BPM, x100 for the hundredths
+  uint32_t v = 6000000UL / avg;
+  if (v < 40UL * 100UL)  v = 40UL * 100UL;
+  if (v > 240UL * 100UL) v = 240UL * 100UL;
+  const uint16_t nb = (uint16_t)(v / 100UL);
+  const uint8_t  nd = (uint8_t)(v % 100UL);
+  if (nb != tempoBpm || nd != tempoDec) {
+    tempoBpm = nb;
+    tempoDec = nd;
+    tempoDecRes = 0;               // the tap owns the tempo now
+    seqApplyTempo();
+  }
+  if (bpm) *bpm = nb;
+  return tapGapN;
+}
 
 // SEQMODE3 TRACK knob: per-sequence track type (clamped, no wrap).
 // channel 1 = DRUM by default, channels 2..16 = POLY
@@ -803,7 +864,8 @@ const char *seqArpPValue(uint8_t p, uint8_t v) {
 // SEQMODE3 pattern setup, per track: length (ENC2, 0..64 steps, boot 16),
 // the 16-step edit window picked by the C D E F bars, and which bar loops
 // playback on itself.  Independent per track - every playhead wraps at its
-// own length (polymeter); a looped bar plays regardless of the length
+// own length (polymeter); a looped bar plays by itself, bounded by the length
+// when the pattern covers it (see seqPlayRange)
 static uint8_t patLen[16] = {16, 16, 16, 16, 16, 16, 16, 16,
                              16, 16, 16, 16, 16, 16, 16, 16};
 static int16_t patRes = 0;               // leftover encoder counts (ENC2)
@@ -823,6 +885,7 @@ void seqPatLenAdjust(int16_t counts) {
   if (v > 64) v = 64;
   if ((uint8_t)v == patLen[ch]) return;
   patLen[ch] = (uint8_t)v;
+  seqPlayheadFoldToLen(ch);  // the dial keeps the phase the same way as C#/D#
   harmFeederChanged(ch);   // the feeder window moved: HARM tracks that feed
                            // from this channel re-bake (deferred, loop pass)
   driftFeederChanged(ch);  // ...and DRIFT tracks re-derive their blocks
@@ -848,6 +911,7 @@ static void patLenApply(uint8_t ch, uint8_t v) {
   harmFeederChanged(ch);   // same feeder-window mark as seqPatLenAdjust
   driftFeederChanged(ch);
   driftOwnLengthChanged(ch);  // the DRIFT track's own fit follows its length
+  seqPlayheadFoldToLen(ch);   // playback keeps its place in the bar
 }
 
 // public form for the clipboard (paste / undo): the same 0..64 clamp, the
@@ -1013,8 +1077,15 @@ uint16_t seqSwingDepthOf(uint8_t ch) {
 void seqPlayRange(uint8_t ch, uint8_t *lo, uint8_t *hi) {
   if (ch >= 16) { *lo = 0; *hi = STEPS_COUNT; return; }
   if (loopOn[ch]) {                        // a looped bar plays by itself
-    *lo = (uint8_t)(loopPage[ch] * STEPS_COUNT);
-    *hi = (uint8_t)(*lo + STEPS_COUNT);
+    uint8_t l = (uint8_t)(loopPage[ch] * STEPS_COUNT);
+    uint8_t h = (uint8_t)(l + STEPS_COUNT);
+    // the pattern length still bounds a bar it covers: halving 16 to 8 steps
+    // must shorten the loop it plays and the pads it shows too, instead of
+    // leaving the whole 16 live.  A bar that starts at or past the end keeps
+    // its full 16 steps - that is the only place its content can play
+    if (l < patLen[ch] && h > patLen[ch]) h = patLen[ch];
+    *lo = l;
+    *hi = h;
   } else {
     *lo = 0;
     *hi = patLen[ch];                      // 0 = silent track

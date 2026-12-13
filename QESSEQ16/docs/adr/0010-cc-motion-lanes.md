@@ -22,9 +22,15 @@ Automation is a **fixed four CC lanes per channel** (channel = track in this fir
    A lane stores one value per step, `uint8_t`, 64 steps — 4,288 B for all 16 channels, ~5.3 KB
    with its headers and the pattern-clipboard copy, plus 4 KB for the per-lane erase undo. No lane
    exists for anything that is not a knob.
-2. **A lane rides a knob, not a CC number.** `DEST` = `ENC1..ENC8`; the CC is resolved at send
-   time from the map and the channel's remembered F bank / M3 page group, so bank changes carry
-   the automation with them and a remapped `CcConfig.h` stays the single source of truth.
+2. **A lane rides a knob and keeps its CC.** `DEST` = `ENC1..ENC8` says which knob records the
+   lane; the lane also stores the CC number it was bound to, taken from the map with the channel's
+   remembered F bank / M3 page group when `DEST` is assigned or when a take records the lane, and
+   that stored number is what playback sends. Resolving the CC at send time instead (the first
+   implementation) made a bank change hand a recorded lane to whatever CC the same knob sent on the
+   new page — an `F4` lane's motion played on `F2`'s `ENC8` — so the number is part of the lane. A
+   running take rebinds its lane to the page it is played on, and a lane with no number yet (the
+   boot lanes on `ENC1..ENC4`) still resolves live. A remapped `CcConfig.h` stays the single source
+   of truth.
 3. **Recording is driven by the motion, not by the clock.** A knob turn is what starts a lane (at
    the head step of that channel, while the channel is armed and the transport runs); a lane nothing
    is turned on is never written, so a pass that touches nothing leaves nothing behind. Once a take

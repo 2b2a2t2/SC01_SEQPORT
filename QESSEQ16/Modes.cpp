@@ -1454,6 +1454,7 @@ void modeOnEvent(uint8_t pad, uint8_t ev) {
   // variant mutations below must not be able to lose that fact
   bool wasK4 = (modeBase == MODE_KEY && modeVariant == 4);
   ModeBase wasBase = modeBase;
+  uint8_t wasVariant = modeVariant;
 
   if (ev == EV_RELEASED) {
     // releasing the held mode button ends the hold.  ENCMODE3 always exits
@@ -1570,6 +1571,12 @@ void modeOnEvent(uint8_t pad, uint8_t ev) {
   // CC CONFIG is a latched toggle: it survives mode/variant changes and
   // is dismissed only by its own PREV tap, so do not clear it here
   encFlavorHold(false, 0);  // nor a held ENCMODE4 FLAVOR menu
+  // a SEQMODE M2 page belongs to the variant that opened it: any mode change
+  // (family OR variant) closes it and lands the radio back on step edit, as a
+  // channel / TRACK / TYPE switch does.  Without this SEQMODE4 - the tempo /
+  // SAVE row - inherited the DRUM PATTERN page's knobs and header, so the
+  // variant looked unreachable
+  if (modeBase != wasBase || modeVariant != wasVariant) seqPageDismissAll();
   arpPageDismiss();         // nor the M2 arp encoder page
   strumFRowDismiss();       // nor the M2 strum ADDS row
   genPageDismiss();         // nor the M2 BASS encoder page

@@ -2,6 +2,7 @@
 #include "Keyboard.h"    // seqHeadStep / seqHeadInRange / seqIsMuted / seqSpeed*
 #include "SeqClock.h"    // seqTempo / seqIsRunning / seqSpeedNumOf / DenOf
 #include "Events.h"      // encCcNumOfCh / encCcIncoming
+#include "CcConfig.h"    // CC_MAP_MAX, the store the lane's CC has to live in
 #include "Encoders.h"    // encChannel
 #include "Modes.h"       // modeBase / modeVariant
 #include "Display.h"     // headerShow / refreshMainScreen
@@ -9,10 +10,11 @@
 #include <string.h>
 #include <stdio.h>
 
-// One lane: which knob feeds it, how long its loop is, how often it emits,
-// and the 64 values (MOT_NONE = empty, hold the previous value).
+// One lane: which knob feeds it, which CC it sends, how long its loop is, how
+// often it emits, and the 64 values (MOT_NONE = empty, hold the previous value).
 struct MotLane {
   uint8_t dest;                 // 1..8 = ENC1..ENC8, 0 = unassigned
+  uint8_t cc;                   // the CC it sends; 0 = resolve live (boot lanes)
   uint8_t len;                  // loop length 1..64
   uint8_t speed;                // rung 0..6 = 1/64 .. 1 updates per step
   uint8_t val[MOT_STEPS];
@@ -56,6 +58,7 @@ static void motInit() {
     for (uint8_t l = 0; l < MOT_LANES; l++) {
       // boot: lane A..D on ENC1..ENC4 (CC17..20), one bar, one update per step
       mot[c][l].dest = (uint8_t)(l + 1);
+      mot[c][l].cc = 0;          // lanes A..D ride ENC1..4, the fixed CCs
       mot[c][l].len = MOT_LEN_DEF;
       mot[c][l].speed = MOT_SPEED_DEF;
       memset(mot[c][l].val, MOT_NONE, sizeof(mot[c][l].val));
@@ -284,6 +287,9 @@ void motPageAdjust(uint8_t ei, int16_t d) {
       if (L.dest) {
         for (uint8_t k = 0; k < MOT_LANES; k++)
           if (k != motSelLane && mot[c][k].dest == L.dest) mot[c][k].dest = 0;
+        // the lane is bound to the CC that knob sends on this page NOW: the
+        // later F bank / M3 page switches move the knob, not this lane
+        L.cc = encCcNumOfCh((uint8_t)(c + 1), (uint8_t)(L.dest - 1));
         snprintf(hb, sizeof(hb), "Dest ENC%u", (unsigned)L.dest);
       } else {
         snprintf(hb, sizeof(hb), "Dest off");
@@ -353,7 +359,7 @@ static void motRecStore(uint8_t c, uint8_t l, uint8_t slot, uint8_t v) {
   L.val[slot] = v;                             // the entry the lane is on
 }
 
-void motCapture(uint8_t ch, uint8_t ei, uint8_t v) {
+void motCapture(uint8_t ch, uint8_t ei, uint8_t v, uint8_t cc) {
   motInit();
   if (ch < 1 || ch > 16 || ei >= 8) return;
   uint8_t c = (uint8_t)(ch - 1);
@@ -363,8 +369,20 @@ void motCapture(uint8_t ch, uint8_t ei, uint8_t v) {
   for (uint8_t l = 0; l < MOT_LANES; l++) {
     MotLane &L = mot[c][l];
     if (L.dest != (uint8_t)(ei + 1) || !L.len) continue;
+    if (!rec) {
+      // no take: only the lane bound to THIS CC follows the knob.  A lane
+      // recorded on another F bank / M3 page rides the same knob but sends a
+      // different CC, so it keeps its own value and its own CC - switching
+      // page must not hand its motion to the newly selected page's knob
+      if (L.cc && L.cc != cc) continue;
+      motLast[c][l] = v;
+      continue;
+    }
+    // a running take binds the lane to the CC the knob sends on the page it is
+    // played on, so turning the knob on a new page records that page's CC
+    L.cc = cc;
     motLast[c][l] = v;
-    if (rec) motRecStore(c, l, motPos[c][l], v);
+    motRecStore(c, l, motPos[c][l], v);
   }
 }
 
@@ -453,6 +471,12 @@ void motPoll() {
 
   for (uint8_t c = 0; c < 16 && budget; c++) {
     if (!seqHeadInRange(c) || seqIsMuted(c)) continue;   // motSent stays
+    // a take armed on this channel owns its CCs: SMOOTH waits until the take is
+    // done (the ramp is a playback shape, and its ~8 sends per step pull the
+    // stored knob value around while the hand is recording from it), and the
+    // lane's sends do not mirror back onto the knobs either, so the value the
+    // take reads stays the position under the hand
+    bool take = motArm[c] != 0;
     uint8_t num = seqSpeedNumOf(c), den = seqSpeedDenOf(c);
     uint32_t sd = masterMs;
     if (num && den) sd = masterMs * den / num;
@@ -477,7 +501,7 @@ void motPoll() {
       uint32_t iv = sd / motUpd(L.speed);
       if (iv < MOT_MIN_MS) iv = MOT_MIN_MS;
       uint8_t val = target;
-      if (motSmooth[c]) {
+      if (motSmooth[c] && !take) {
         // SMOOTH turns the jump into a ramp: the value leaves what is on the
         // wire and reaches the step's own value over the lane's update
         // interval, and the ramp is EMITTED as it travels.  Sampling it once,
@@ -496,13 +520,17 @@ void motPoll() {
       motNext[c][l] = now + iv;
       if (val == motSent[c][l]) continue;
 
-      uint8_t cc = encCcNumOfCh((uint8_t)(c + 1), (uint8_t)(L.dest - 1));
+      // the lane's OWN CC, not the one its knob happens to send now: a lane
+      // recorded on F4 keeps sending F4's number after the page moves to F2
+      uint8_t cc = L.cc ? L.cc
+                        : encCcNumOfCh((uint8_t)(c + 1), (uint8_t)(L.dest - 1));
       motSent[c][l] = val;
       budget--;
       usbMIDI.sendControlChange(cc, val, (uint8_t)(c + 1));
       // mirror onto the dials, but never from the lane page (variant 3 shows
-      // the lane parameters, and the mirror would repaint the row per send)
-      if (!(modeBase == MODE_ENC && modeVariant == 3))
+      // the lane parameters, and the mirror would repaint the row per send),
+      // and never onto an armed take (it reads that value as the knob position)
+      if (!(modeBase == MODE_ENC && modeVariant == 3) && !take)
         encCcIncoming((uint8_t)(c + 1), cc, val);
     }
   }
@@ -558,6 +586,7 @@ void motChTo(uint8_t ch0, uint8_t *dst) {
     *dst++ = L.dest;
     *dst++ = L.len;
     *dst++ = L.speed;
+    *dst++ = L.cc;
     memcpy(dst, L.val, MOT_STEPS);
     dst += MOT_STEPS;
   }
@@ -571,9 +600,11 @@ void motChFrom(uint8_t ch0, const uint8_t *src) {
     L.dest = *src++;
     L.len = *src++;
     L.speed = *src++;
+    L.cc = *src++;
     if (L.dest > 8) L.dest = 0;
     if (!L.len || L.len > MOT_STEPS) L.len = MOT_LEN_DEF;
     if (L.speed > 6) L.speed = MOT_SPEED_DEF;
+    if (L.cc > CC_MAP_MAX) L.cc = 0;   // a pasted lane outside the store resolves live
     memcpy(L.val, src, MOT_STEPS);
     src += MOT_STEPS;
     motSent[ch0][l] = MOT_NONE;      // the pasted lane must go out again

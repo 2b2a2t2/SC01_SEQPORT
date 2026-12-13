@@ -22,8 +22,9 @@
 // one-level step snapshot).  Everything is per drum track (16 slots) and
 // persists in the SEQ EEPROM block.
 
-#define DRUM_GENRES 18
-#define DRUM_VOICES 7      // letters a..g per lane (see Drum.cpp)
+#define DRUM_GENRES 41
+#define DRUM_VOICES 8      // letters a..h per lane (h = the short closed hat on
+                           // PERC, the hi-hat foot; see Drum.cpp)
 #define DRUM_PHRASE 64     // the longest authored phrase (4 bars); a 16-step
                            // line repeats inside it
 

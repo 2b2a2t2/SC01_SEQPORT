@@ -199,8 +199,8 @@ stay unused and are grounded here.
 * `ELEg_nn` — electrode `nn` of group `g`, from the PCB 1 socket to the matching
   MPR121 pin. 48 of them.
 * `IRQ0..3`, `ADDR0..3` — per MPR121 board. `ADDR` sets 0x5A…0x5D.
-* `LED_DATA` — J5 pin 2 to the Teensy, one 330 Ω resistor and a 3.3 V→5 V
-  level shifter in between (both on this board, not placed yet).
+* `LED_DATA` — J5 pin 2 to the Teensy, with a 3.3 V→5 V level shifter in between
+  (on this board, not placed yet). The 330 Ω series resistor is R1 on PCB 1.
 * `TCA_RST`, `ANA0..7`, `GPO0..7` — wired but not used yet; the encoders are read
   over I2C, so `ANA`/`GPO` are spare.
 * `J7_T` … `J11_S` — three pads per jack, one net each. They are not wired to
@@ -223,6 +223,6 @@ board holes and every module, and the generator fails if it is not.
 
 1. Print `fitcheck-pcb2-1to1.pdf` and put each module on its 1:1 outline. Fix any
    pad or hole that misses, and measure the AS5600 chip offset.
-2. Place the Teensy 4.1 (or the ribbon pads to it) and the 330 Ω + level shifter.
+2. Place the Teensy 4.1 (or the ribbon pads to it) and the level shifter.
 3. Route: 5 V, 3.3 V, ground, the main I2C bus, then the eight channel pairs.
 4. Only then a ProtoFlow brief, like PCB 1 has.

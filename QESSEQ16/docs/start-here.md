@@ -42,7 +42,7 @@ More: [Keyboard modes](modes/keymode.md).
    overlay, tap a step pad to choose the drum part, then tap steps to place it.
 5. **PLAY** starts the internal clock.
 
-A DRUM track also has a preset page: **M2** opens 18 authored styles with live FILL and
+A DRUM track also has a preset page: **M2** opens 41 authored styles with live FILL and
 MOT. [DRUM preset styles](generators/drum-styles.md).
 
 ## Path C — knobs as a controller (1 minute)

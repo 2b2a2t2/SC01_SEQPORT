@@ -1,6 +1,8 @@
 # 0007 — Per-track length and speed (polimeter, polyrhythm)
 
-**Status** — Accepted
+**Status** — Accepted — the bar-loop consequence below is superseded by
+[0011](0011-bar-loop-enters-at-the-bar-line.md) (a loop is entered on the bar line, not by a
+teleport)
 
 ## Context
 

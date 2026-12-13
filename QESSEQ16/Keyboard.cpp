@@ -3219,6 +3219,22 @@ static uint8_t shNoteK(uint8_t c, uint8_t n, int8_t sh, int8_t tr) {
   return klockSnap(v);
 }
 
+// per-step pitch modifiers on top of the playback note: OCT (only when the
+// step's modifier roll allowed it), then TRANS.  The track's Klock snaps the
+// SUM - the MONO (ARP / LEAD / BASS / ROOT) send sites used to add the
+// per-step TRANS after shNoteK(), which handed the note back out of scale
+static uint8_t stepPitchMod(uint8_t c, uint8_t note, uint8_t stp, bool octOn) {
+  if (stp >= STEP_MAX) return note;
+  int v = (int)note;
+  if (octOn && stepOctM[c][stp]) v += 12 * (int)stepOctM[c][stp];
+  v += (int)stepTrM[c][stp];
+  if (v < 0) v = 0;
+  if (v > 127) v = 127;
+  uint8_t out = (uint8_t)v;
+  if (seqKlockM[c] && seqTrackOf(c) != SEQ_TRACK_DRUM) out = klockSnap(out);
+  return out;
+}
+
 // KEYMODE4 AUDITION (Key4.cpp): the edit step's chord as playback would pitch
 // it - the track's octave shift + TRANS through shNoteK, so Klock snaps it the
 // same way.  Per-step OCT/TRANS mods stay out (the tap hears the chord the
@@ -3250,7 +3266,8 @@ static bool headSounds(uint8_t ch, uint8_t p) {
 
 // is this absolute step of the EDIT track ever read?  steps past the
 // pattern length are unused and their pads go dark + inert (an armed bar
-// loop still covers its own 16 steps, so those stay live)
+// loop covers the steps of its own bar, so a bar past the pattern end stays
+// live - inside the pattern the length wins, and seqPlayRange clips it)
 bool seqStepUsed(uint8_t step) {
   return step < STEP_MAX && headSounds(seqEditCh, step);
 }
@@ -3514,6 +3531,31 @@ void seqFollowFreezeClear(uint8_t ch) {
   if (ch < SEQ_CH_COUNT) frzN[ch] = 0;
 }
 
+// SEQMODE3 length change (C# / D#, the ENC2 dial, a paste and its undo): fold
+// the track's playheads into the new length instead of letting the next step
+// advance throw them back to step 1.  A 16-step pattern cut to 8 while step
+// 13 is sounding carries on at step 5 - the same place in the bar it was
+// reading - so the change never restarts the pattern.  A looped bar that
+// starts at or past the pattern end keeps its own 16 steps (see
+// seqPlayRange), so those positions are legal and are left alone
+void seqPlayheadFoldToLen(uint8_t ch) {
+  if (ch >= SEQ_CH_COUNT) return;
+  uint8_t n = seqPatLenOf(ch);
+  if (!n) return;                        // silent track: nothing to fold onto
+  uint8_t lo, hi;
+  seqPlayRange(ch, &lo, &hi);
+  if (lo >= n) return;                   // the looped bar plays by itself
+  bool moved = false;
+  if (chStep[ch] >= n) {
+    chStep[ch] = (uint8_t)(chStep[ch] % n);
+    moved = true;
+  }
+  if (chStepShadow[ch] >= n) chStepShadow[ch] = (uint8_t)(chStepShadow[ch] % n);
+  // the step that held the attributes before the change is no longer this
+  // position's previous step: no TIE / GLIDE carry across the fold
+  if (moved) advPrev[ch] = 0xFF;
+}
+
 // EXT IN = LIVE: is sequence s's live gesture currently HELD?  External
 // notes held on its input (extHeld), or the keyboard engine sounding on a
 // channel the sequence listens to - the same gate updatePending() uses to
@@ -3531,11 +3573,13 @@ static bool liveGestureHeld(uint8_t s) {
 static void seqAdvanceOnce(bool start, const bool *go,
                            uint32_t now, uint32_t stepDur) {
   // position of every track for this tick: it walks its own pattern toward
-  // an armed bar loop.  Activating a loop TELEPORTS the playhead directly
-  // to the looped bar (immediate loop).  A looped bar wraps at its own
-  // end, a loop beyond the pattern falls in right away.  Disabling a loop
-  // resumes at the global position (shadow).  inRng = allowed to
-  // sound (pattern OR looped bar)
+  // an armed bar loop.  Activating a loop never moves the playhead by hand:
+  // a step already inside the bar keeps counting (the bar then wraps at its
+  // own end), a step before it walks forward into it, and a bar that lies
+  // beyond the pattern is entered at the next pattern wrap - so the bar that
+  // is sounding is never cut in the middle.  Disabling a loop resumes at the
+  // global position (shadow).  inRng = allowed to sound (pattern OR looped
+  // bar)
   uint8_t lo[SEQ_CH_COUNT], hi[SEQ_CH_COUNT];
   bool inRng[SEQ_CH_COUNT];
   for (uint8_t c = 0; c < SEQ_CH_COUNT; c++) {
@@ -3552,12 +3596,11 @@ static void seqAdvanceOnce(bool start, const bool *go,
       chStepShadow[c]++;
       if (phi == 0 || chStepShadow[c] >= phi) chStepShadow[c] = 0;
 
-      // detect loop activation: was off, now on -> teleport to loop start
-      if (!loopWasOn[c] && lp) {
-        chStep[c] = lo[c];                // jump directly to looped bar
-      }
-      // detect loop disable: was looping, now not looping
-      else if (loopWasOn[c] && !lp) {
+      // detect loop disable: was looping, now not looping.  (Activation
+      // needs no edge: the walk below enters the looped bar by itself on the
+      // first tick that reaches it, and one that is already inside it just
+      // keeps counting)
+      if (loopWasOn[c] && !lp) {
         chStep[c] = chStepShadow[c];      // resume at global position
       }
 
@@ -3566,8 +3609,10 @@ static void seqAdvanceOnce(bool start, const bool *go,
         if (chStep[c] >= hi[c]) chStep[c] = lo[c];   // wrap at the bar's end
       } else {
         chStep[c]++;                        // walking the pattern toward it
-        if (lp && lo[c] >= phi) chStep[c] = lo[c];   // bar beyond pattern: fall in
-        else if (phi == 0 || chStep[c] >= phi) chStep[c] = 0;  // pattern wrap
+        // pattern wrap: a looped bar beyond the pattern is entered here, on
+        // the bar line, instead of being jumped into mid-pattern
+        if (phi == 0 || chStep[c] >= phi)
+          chStep[c] = (lp && lo[c] >= phi) ? lo[c] : 0;
       }
     }
     loopWasOn[c] = lp;                    // remember for next tick
@@ -4024,8 +4069,15 @@ static void seqAdvanceOnce(bool start, const bool *go,
           while (j > 0 && order[j - 1] > v) { order[j] = order[j - 1]; j--; }
           order[j] = v;
         }
+        // per-step modifiers like every other MONO type: the roll gates
+        // OCT (TRANS is never rolled) and Klock snaps the sum.  They land
+        // after the sort, so the rake still runs from the lowest note up
+        bool hasMod = stepOctM[c][stp] != 0;
+        bool modOn = !hasMod ||
+                     (uint8_t)random(100) < (uint8_t)stepModP[c][stp];
         for (uint8_t i = 0; i < n; i++) {
-          order[i] = shNoteK(c, order[i], sh, tr);
+          order[i] = stepPitchMod(c, shNoteK(c, order[i], sh, tr),
+                                  stp, modOn);
           ovel[i] = vel;
         }
         uint32_t e = n ? (sd / ((uint32_t)n * 2)) : sd;
@@ -4066,19 +4118,8 @@ static void seqAdvanceOnce(bool start, const bool *go,
               v = (uint8_t)foldWin((int)v, wlo, whi);
             }
             v = shNoteK(c, v, sh, tr);
-            if (modOn && stepOctM[c][stp]) {  // OCT: octave shift, clamped
-              int w = (int)v + 12 * (int)stepOctM[c][stp];
-              if (w < 0) w = 0;
-              if (w > 127) w = 127;
-              v = (uint8_t)w;
-            }
-            if (stepTrM[c][stp]) {            // TRANS: plain offset, clamped
-              int w = (int)v + (int)stepTrM[c][stp];
-              if (w < 0) w = 0;
-              if (w > 127) w = 127;
-              v = (uint8_t)w;
-            }
-            out[sn++] = v;
+            out[sn++] = stepPitchMod(c, v, stp, modOn);  // OCT + TRANS, and
+                                                         // Klock snaps the sum
           }
           if (defer[c]) {
             // GLIDE: new note-ons BEFORE the old note-offs (legato overlap)
@@ -4137,18 +4178,9 @@ static void seqAdvanceOnce(bool start, const bool *go,
             }
             note = shNoteK(c, note, sh, tr);
           }
-          if (modOn && stepOctM[c][stp]) {  // OCT: shift, 0..127 clamp
-            int v = (int)note + 12 * (int)stepOctM[c][stp];
-            if (v < 0) v = 0;
-            if (v > 127) v = 127;
-            note = (uint8_t)v;
-          }
-          if (stepTrM[c][stp]) {            // TRANS: plain offset, clamped
-            int v = (int)note + (int)stepTrM[c][stp];
-            if (v < 0) v = 0;
-            if (v > 127) v = 127;
-            note = (uint8_t)v;
-          }
+          // per-step OCT (rolled) + TRANS, then Klock snaps the sum: a
+          // per-step transpose of an ARP/LEAD/BASS step stays in scale
+          note = stepPitchMod(c, note, stp, modOn);
           // LISTEN = NOTE capture (hook b): the injected EXT IN = LIVE pass
           // sounds through the engine - record the note onto the step it
           // sounds on.  The track's own stored-step playback never gets

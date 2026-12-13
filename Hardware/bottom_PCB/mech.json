@@ -41,9 +41,9 @@
     "encoder x0/pitch/y0), chip under hole, so each magnet turns its own chip. If a",
     "chip is off the board centre, set chip_dx/chip_dy for it and the placement moves",
     "the module instead.",
-    "Only two layers are used. Routing, the 3.3 V rail, the level shifter, the 330R",
-    "LED-data resistor and the Teensy link are the next steps; this file is the",
-    "mechanical placement."
+    "Only two layers are used. Routing, the 3.3 V rail, the level shifter and the",
+    "Teensy link are the next steps (the 330R LED-data resistor is R1 on PCB 1);",
+    "this file is the mechanical placement."
   ],
 
   "board": {

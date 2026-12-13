@@ -27,9 +27,9 @@ CCs there (the sends own `ENCMODE 1/2/4`).
 |---|---|
 | `ENC1` | `LANE` — which of the four lanes (`A`–`D`) the other knobs edit |
 | `ENC2` | `LEN` — that lane's loop length, **1–64 steps (boot 16), independent of the note pattern**: a 4-step lane repeats inside the pattern, a 64-step lane runs four bars over a 16-step one |
-| `ENC3` | `SMOOTH` — ramp between stored values (a step jump becomes a slope, sent in ~8 steps of the lane's update interval), `OFF` / `ON` (per channel) |
+| `ENC3` | `SMOOTH` — ramp between stored values (a step jump becomes a slope, sent in ~8 steps of the lane's update interval), `OFF` / `ON` (per channel). It shapes **playback only**: while a motion take is armed on that channel the lane sends its step values as stored, and ramping starts again when the take ends |
 | `ENC4` | `SPEED` — `1/64 · 1/32 · 1/16 · 1/8 · 1/4 · 1/2 · 1` updates per sequencer step, the rung's own name in the cell |
-| `ENC5` | `DEST` — the knob the lane rides, `ENC1`–`ENC8` (or `off`); taking a knob away from another lane clears that lane's destination |
+| `ENC5` | `DEST` — the knob the lane rides, `ENC1`–`ENC8` (or `off`); taking a knob away from another lane clears that lane's destination, and the lane takes the CC that knob sends at that moment |
 | `ENC6` | `OVERDUB` — `OFF` punches the lane in fresh on the next take, `ON` writes over the old values |
 | `ENC7` | `ERASE` — the cell reads `EMPTY` when the lane holds nothing and `ERASE` when it does: **CW** empties it (`Lane Erased`), **CCW** puts back that lane's last erase (`Lane Undone` / `Nothing To Undo`). Every lane keeps its own snapshot, so another lane's erase is not lost |
 | `ENC8` | idle (`--`) |
@@ -37,9 +37,12 @@ CCs there (the sends own `ENCMODE 1/2/4`).
 `PREV` (tap, the `CONFIG` key on this page) swaps the grid for the [`CC CONFIG`](#encoder--cc-mode-encmode)
 map of the eight CC numbers while `ENC` stays held; the knobs keep editing the lane behind it.
 
-The header reads `MOTION Ch n Lane c`. A lane **sends the CC that its destination knob sends**, resolved
-on that lane's own channel with its remembered F bank and M3 page group, so switching banks moves the
-automation with the knob. Lanes are RAM only, like every pattern field (see
+The header reads `MOTION Ch n Lane c`. A lane **keeps the CC number it was bound to**: `DEST` says
+which knob records it, and the number is taken from the map with the lane's own channel's remembered
+F bank / M3 page group when `DEST` is set or when a take writes the lane. Switching the F bank or the
+M3 page group moves the **knob** to another CC and leaves the recorded lane on its own number, so an
+`F4` lane does not follow `ENC8` onto `F2`. To record that page's CC, arm a take and turn the knob
+while it runs: a running take binds the lane to the page it is played on. Lanes are RAM only, like every pattern field (see
 [ADR 0010](../adr/0010-cc-motion-lanes.md)); recording and arming them live in `SEQMODE`, and the erase is `ENC7` right here
 (a `REC` tap on `SEQ 1/2`, where the page's note pass arms with it) — see
 [CC Motion Record](seqmode.md#cc-motion-record-seq-3). An

@@ -78,7 +78,7 @@ mysteries:
 | Stuck notes on mode change | Channel change without note-off | `keySetChannel()` / `chordCut()` / `chordRestore()` handle this |
 | MPR121 not found | I²C address conflict / wiring | Check ADDR pins (0x5A–0x5D), 4.7 kΩ pull-ups on SDA/SCL |
 | Encoder jitter | Mechanical bounce / no debounce | Encoder library handles quadrature; add an RC filter if needed |
-| Loop doesn't start immediately | Old code waited for the playhead to reach the bar | Updated: the loop teleports on activation (`seqStepAdvance`) |
+| Bar loop cut the sounding bar | Activation teleported the playhead to the looped bar | Fixed: the playhead keeps walking and the loop starts on the bar line (`seqAdvanceOnce`) |
 | Wrong bar after loop disable | Playhead didn't track the global position | `chStepShadow` advances silently during the loop |
 
 ## Still stuck?

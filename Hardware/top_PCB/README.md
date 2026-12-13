@@ -18,8 +18,8 @@ order another colour.
 
 | Row | y (mm) | n | pitch | Ø electrode | what |
 | --- | --- | --- | --- | --- | --- |
-| T | 37.0 | 10 | 11.4 (half-offset) | 7.0 | `C# D#` · gap · `F# G# A#` · gap · `ENC SEQ` · gap · `KEY PLAY REC` |
-| M | 23.0 | 16 | 11.4 | 7.0 | the piano whites from **A**: `A B C D E F G`, then `PREV NEXT M1 M2 M3 F1 F2 F3 F4` |
+| T | 37.0 | 10 | 11.4 (half-offset) | 7.0 | `ENC SEQ KEY PLAY REC` · gap · `C# D#` · gap · `F# G# A#` |
+| M | 23.0 | 16 | 11.4 | 7.0 | nine controls `PREV NEXT M1 M2 M3 F1 F2 F3 F4`, then the piano whites `C D E F G A B` |
 | B | 9.0 | 16 | 11.4 | 7.0 | `S1` … `S16`, the step pads |
 
 All 42 electrodes are the same Ø7.0 pad on a 11.4 mm pitch, so the 4.4 mm gap
@@ -31,14 +31,15 @@ electrode at all: on the real panel those MPR121 inputs are simply never populat
 which is what the firmware's six "spare" slots always meant.
 
 The top row sits on half-pitch offsets, so each of its buttons falls over the seam
-between two buttons of the middle row, and it occupies **seams 2, 3 · 5, 6, 7 ·
-9, 10 · 12, 13, 14** of the 15 seams available. That is the keyboard black-key
-pattern `XX-XXX-XX-XXX` shifted two seams to the right, which is what a keyboard
-starting on **A** looks like once the A# above the first A|B seam is left out: the
-row opens with two empty seams, plays `C# D#`, skips the E–F gap, plays `F# G# A#`
-(last of the five blacks, over the G|PREV seam), skips the B–C gap, and puts the
-five mode/transport buttons in the remaining slots at the right-hand end.
+between two buttons of the middle row. It occupies **seams 2, 3, 5, 6, 7** (the five
+mode/transport buttons, over `M1|M2` … `F3|F4`) and **seams 9, 10 · 12, 13, 14** of
+the 15 seams available. That right-hand group is the piano's black-key pattern
+`XX-XXX-XX-XXX`: `C# D#` over `C|D` and `D|E`, the E–F seam empty, then `F# G# A#`
+over `F|G`, `G|A` and `A|B`. The seams over `PREV|NEXT` and `NEXT|M1` (0, 1), over
+`M3|F1` (4) and over `F4|C` (8) carry no top button.
 `mech.json` stores exactly these offsets, so the sheet, the DXF and the PCB follow.
+The generator fails if a top button does not sit over a seam, or if a black key
+sits over anything but its own two white keys.
 
 ## Files
 
@@ -52,6 +53,7 @@ five mode/transport buttons in the remaining slots at the right-hand end.
 | `QESSEQ16-Carrier.kicad_pro` | Board rules (copper-to-edge at the fab minimum, 0.2 mm). |
 | `placement.csv` | refdes, side, X/Y from the bottom-left, rotation — for ProtoFlow or a JLCPCB CPL. |
 | `render-front.png`, `render-back.png` | What the board looks like; regenerate with the commands below. |
+| `plot-back-copper.png` | Flat 2D plot of In1.Cu, read from the `.kicad_pcb`: the 42 electrode traces as plain lines, with the pads and vias that sit on B.Cu and the board outline. No solder mask hides them. |
 | `PROTOFLOW-BRIEF.md` | The paste-ready brief for ProtoFlow's design step. |
 
 ## Regenerate and verify
@@ -59,12 +61,14 @@ five mode/transport buttons in the remaining slots at the right-hand end.
 ```sh
 cd Hardware/top_PCB
 python3 gen_carrier.py            # validate mech.json, write every artefact
+python3 gen_carrier.py noroute    # same files, no electrode traces (check the pin table)
 python3 gen_carrier.py verify     # re-read DXF + KiCad, cross-check against mech.json
+python3 gen_carrier.py plot       # flat 2D plot of In1.Cu into plot-back-copper.png
 
 CLI="/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli"
 "$CLI" pcb drc --output drc.rpt --severity-all --units mm QESSEQ16-Carrier.kicad_pcb
-"$CLI" pcb render -o render-front.png --side top    --width 1800 --height 1100 QESSEQ16-Carrier.kicad_pcb
-"$CLI" pcb render -o render-back.png  --side bottom --width 1800 --height 1100 QESSEQ16-Carrier.kicad_pcb
+"$CLI" pcb render -o render-front.png --side top    --width 1800 --height 1100 --quality high QESSEQ16-Carrier.kicad_pcb
+"$CLI" pcb render -o render-back.png  --side bottom --width 1800 --height 1100 --quality high QESSEQ16-Carrier.kicad_pcb
 ```
 
 `verify` fails if a magnet hole, mounting hole or jack hole in the DXF is not
@@ -110,10 +114,9 @@ is what confirms them.
    positions against the real knobs, the display window against the glass, and the
    three button rows — each electrode on the sheet is labelled with the function it
    will play.
-3. On the top row, check the black-key reading: two empty seams at the left, then
-   `C# D#`, one empty seam, `F# G# A#`, one empty seam, `ENC SEQ`, one empty seam,
-   `KEY PLAY REC`. Every top button must sit over a seam of the middle row (that is
-   the half-pitch offset). If your plate has a different grouping, edit the `off`
+3. On the top row, check the reading: `ENC SEQ KEY PLAY REC` over the control seams
+   at the left, then `C# D#`, one empty seam, `F# G# A#` over their white-key seams. Every top button must sit over a seam of the middle row (that is the
+   half-pitch offset). If your plate has a different grouping, edit the `off`
    values in the `T` row of `mech.json` — nothing else depends on them.
 4. Correct the wrong number (`count` via the `slots` list, `off`, `pitch`, `y`,
    `electrode_d`, the encoder `pitch` / `x0` / `y0`, the display aperture) and re-run
@@ -123,34 +126,65 @@ is what confirms them.
 
 * **LED chain:** strip index `k` (0–49) is the LED the firmware paints for function
   `k`; 0–41 sit behind electrodes, 42–49 behind the knobs. Data comes in on J5 pin 2
-  (`LED0` = DIN of LED 0) and chains `DOUT(k) → DIN(k+1)`. `LED_END` (DOUT of LED 49)
+  (`LED_DIN`), through **R1** (330 Ω, 0603, 2.6 mm right of J5) to `LED0` = DIN of
+  LED 0, and chains `DOUT(k) → DIN(k+1)`. `LED_END` (DOUT of LED 49)
   is a dead end by design. J5 is the vertical 1×3 on the left-hand edge, centred in
   the gap between the bottom and middle rows (y 16), pin 1 (5 V) at the bottom.
-* **Electrodes:** pad `n` goes to pin `n mod 12 + 1` of header `n / 12 + 1`, so
-  J1 = pads 0–11, J2 = 12–23, J3 = 24–35, J4 = 36–41 and J4's remaining six pins are
-  the unused MPR121 inputs — leave them unconnected here and ground them on PCB 2.
+* **Electrodes:** every pad has a **0.6 mm via with a 0.3 mm drill at 6 o'clock**
+  2.9 mm below its centre, on the pad's own net, so the trace leaves downwards on
+  the   back (1.1 mm clear of the LED cut-out above it). The pin map is fixed by
+  hand in `mech.json` (`headers.pin_functions`), one list of 12 names per header:
+  J1 `S1 PREV NEXT S2 M1 S3 ENC M2 S4 SEQ M3 S5`, J2 `F1 S6 KEY F2 S7 PLAY F3 S8
+  REC F4 C S9`, J3 `S10 C# D S11 D# E S12 F# F G S13 S14`, J4 `G# A S15 A# B S16`.
+  J4's pins 7–12 are unused MPR121 inputs — leave them unconnected here and ground
+  them on PCB 2. The list is printed next to each header on the 1:1 sheet and
+  written to `QESSEQ16/config_PCB.h`.
 * **Power:** 5 V and GND on J5 only, 500 mA ceiling (the firmware already caps the
-  strip at `setMaxPowerInVoltsAndMilliamps(5, 500)`). 50 LEDs at that ceiling need no
-  bulk capacitance on this board; if the strip is ever raised, add 10 × 100 nF and
-  one 470 µF.
-* **Level shifting and the 330 Ω series resistor belong on PCB 2**, with the ESP32 —
-  SK6812 needs ≥3.7 V, so a 3.3 V data line must be shifted there.
+  strip at `setMaxPowerInVoltsAndMilliamps(5, 500)`). Every LED has its own **100 nF
+  0603** capacitor across 5 V and GND (C1–C50), directly **above its LED** on the
+  back side, 2.2 mm up from the LED centre. The cap thus sits **behind its own
+  electrode**: all of its copper stays inside the electrode circle, and that keeps the
+  whole band between the electrode rows free for the electrode traces. The cost is
+  about 0.06 pF of standing load on the sensor, roughly 1 % of a fingertip touch. The
+  eight knob LEDs have no electrode, and the AS5600 breakout sits behind them: their
+  cap stays beside the LED, 5.6 mm to the right.
+  That is enough filtering at 500 mA; add one 470 µF near J5 only if the
+  strip is ever raised.
+* **The board has 4 copper layers.** F.Cu holds only the electrode pads. In1.Cu
+  holds the 42 electrode traces. B.Cu holds the LED pads, the 51 data links and the
+  short stubs to the power vias. In2.Cu holds the 5 V and GND trees. Stackup:
+  0.035 + 0.1 + 0.035 + 1.26 + 0.035 + 0.1 + 0.035 mm = 1.6 mm.
+* **Electrode traces are generated** by `gen_carrier.py`: 0.15 mm on In1.Cu, from
+  each 6 o'clock via to a drop via 1.6 mm before its J1–J4 pin, then a 0.15 mm
+  stub on B.Cu into the pin. Right angles, 0.2 mm clearance. The routing grid
+  still treats the B.Cu parts as walls, so the traces keep the same paths they
+  had on 2 layers. All 42 route.
+* **5 V and GND are routed, not poured.** Each power pad gets its own 0.6/0.3 mm
+  via in a gap between the electrodes, a short 0.3 mm stub on B.Cu, and the net
+  runs as a 0.4 mm tree on In2.Cu. No pour: a plane under an electrode loads it,
+  and the 42 electrodes share four MPR121s.
+* **The 330 Ω data resistor is on this board** (R1, 0603, in the free band between
+  rows B and M next to J5, pad 1 = `LED_DIN`, pad 2 = `LED0`). **Level shifting
+  belongs on PCB 2**, with the ESP32 — SK6812 needs ≥3.7 V, so a 3.3 V data line
+  must be shifted there.
 
 ## Firmware, when the board exists
 
-`kLedForPad` in `Buttons.cpp` maps pad → strip index. The carrier wires pad `n` to
-the function this table names, so it must be replaced when the new panel is fitted
-(do **not** flash it before the carrier exists — the current panel uses the current
-table):
+`kLedForPad` in `Buttons.cpp` maps pad → strip index. The carrier numbers the panel
+so that pad `n` plays function `n` — steps 0–15, controls 16–24, whites 25–31, modes
+32–34, transport 35–36, blacks 37–41 — so that table is the identity, and only pads
+42–47 (the six unused MPR121 inputs) have no function. Replace the old table when
+the carrier is fitted (do **not** flash it before the board exists — the current
+panel uses the current table):
 
 ```c
 static const int8_t kLedForPad[NUM_PADS] = {
    0,  1,  2,  3,  4,  5,  6,  7,  // pads  0.. 7  row B, steps 1-8
    8,  9, 10, 11, 12, 13, 14, 15,  // pads  8..15  row B, steps 9-16
-  30, 31, 25, 26, 27, 28, 29, 16,  // pads 16..23  row M, A B C D E F G PREV
-  17, 18, 19, 20, 21, 22, 23, 24,  // pads 24..31  row M, NEXT M1 M2 M3 F1 F2 F3 F4
-  37, 38, 39, 40, 41, 32, 33, 34,  // pads 32..39  row T, C# D# F# G# A# ENC SEQ KEY
-  35, 36, 42, 43, 44, 45, 46, 47   // pads 40..47  row T, PLAY REC, then the six empty inputs
+  16, 17, 18, 19, 20, 21, 22, 23,  // pads 16..23  row M, PREV NEXT M1 M2 M3 F1 F2 F3
+  24, 25, 26, 27, 28, 29, 30, 31,  // pads 24..31  row M, F4 C D E F G A B
+  32, 33, 34, 35, 36, 37, 38, 39,  // pads 32..39  row T, ENC SEQ KEY PLAY REC C# D# F#
+  40, 41, 42, 43, 44, 45, 46, 47   // pads 40..47  row T, G# A#, then the six empty inputs
 };
 ```
 
@@ -175,4 +209,4 @@ pad, so it is plated; the DXF still shows it as a Ø4 cut circle for the CNC.
 Generated from the same `mech.json`, so the four mounting holes and the 8 × Ø4
 magnet holes line up by construction: 8 × AS5600 on the 24.000 mm grid, a
 TCA9548A, 4 × MPR121 (with the six unused inputs grounded), the SC01 connectors,
-the level shifter, the 330 Ω and the capacitance this board deliberately leaves out.
+the level shifter, the Teensy link and the rest of the routing this board leaves out.

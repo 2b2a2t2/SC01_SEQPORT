@@ -14,10 +14,11 @@ update the old one's status line.
 | [0004](0004-one-radio-at-a-time.md) | One radio at a time: edit radio vs page | Accepted |
 | [0005](0005-stored-vs-derived-notes.md) | Stored notes vs notes derived at send time | Accepted |
 | [0006](0006-usb-only-clock.md) | Clock and transport on USB only; DIN carries notes | Accepted |
-| [0007](0007-per-track-length-and-speed.md) | Per-track length and speed (polimeter, polyrhythm) | Accepted |
+| [0007](0007-per-track-length-and-speed.md) | Per-track length and speed (polimeter, polyrhythm) | Accepted (loop entry superseded by 0011) |
 | [0008](0008-docs-split.md) | Split the documentation into a landing page and `docs/` | Accepted |
 | [0009](0009-drift-baked-progression.md) | DRIFT writes its derived progression (extends 0005) | Accepted |
 | [0010](0010-cc-motion-lanes.md) | Four CC motion lanes per channel, bound to the eight knobs | Accepted |
+| [0011](0011-bar-loop-enters-at-the-bar-line.md) | A bar loop is entered on the bar line, not by a jump | Accepted |
 
 ## Writing a new one
 

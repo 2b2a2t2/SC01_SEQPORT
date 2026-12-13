@@ -499,6 +499,29 @@ static bool stepEditLand() {
   return true;
 }
 
+// a mode change closes every SEQMODE M2 page and lands the radio back on
+// STEPS, like a channel / TRACK / TYPE switch does (ADR 0004).  The page
+// contexts already test modeBase and the track type, so leaving the family or
+// moving the track dropped them - but a VARIANT change inside SEQMODE did not,
+// and SEQMODE4 (the tempo / SAVE row) inherited the open page's knobs and its
+// header (SEQMODE's M2 DRUM page kept the row reading "DRUM PATTERN"), so the
+// variant looked unreachable.  M2 in SEQMODE4 opens the page again
+void seqPageDismissAll() {
+  bool was = arpPageActive() || genPageActive() || leadPageActive() ||
+             harmPageActive() || compPageActive() || skankPageActive() ||
+             driftPageActive() || drumPageActive();
+  arpPageDismiss();
+  genPageDismiss();
+  leadPageDismiss();
+  harmPageDismiss();
+  compPageDismiss();
+  skankPageDismiss();
+  driftPageDismiss();
+  drumPageDismiss();
+  stepChainDisarm();       // the F row leaves with the page
+  if (was) stepEditLand(); // ...and the page hands back step edit
+}
+
 // selected step for the mod dials (F2/F3/F4), or -1: nothing picked yet,
 // or the pattern shrank / the step lost its content under the selection
 int8_t genStepSelStep() {
@@ -1467,6 +1490,39 @@ void handleButtonEvents() {
       }
     }
 
+    // SEQMODE4 NEXT: TAP TEMPO.  NEXT has no other job on the timing screen,
+    // so a press is one beat of the tempo you want - the average of the last
+    // four presses sets the BPM and its hundredths (see seqTapTempo).  The
+    // press, not the click, so the taps land where the hand expects; the
+    // first press of a series only arms it, and the header says so
+    if (ev == EV_PRESSED && modeBase == MODE_SEQ && modeVariant == 4 &&
+        kl == groupControls[1]) {
+      uint16_t tapBpm = 0;
+      uint8_t  tapN = seqTapTempo(&tapBpm);
+      if (tapBpm == 0) {
+        headerShow("Tap Tempo");         // series armed: tap again on the beat
+      } else {
+        char tv[12];
+        char tb[24];
+        tempoValueText(tv, sizeof(tv));  // whole BPM and its hundredths
+        snprintf(tb, sizeof(tb), "Tap %s", tv);
+        headerShow(tb);
+        refreshMainScreen();             // the BPM / DEC cells follow
+      }
+      if (logRoom(48)) {
+        Serial.print("  tap tempo " );
+        Serial.print(tapN);
+        if (tapBpm) {
+          Serial.print(" -> ");
+          Serial.print(seqTempo());
+          Serial.print(",");
+          Serial.println(seqTempoDec());
+        } else {
+          Serial.println(" armed");
+        }
+      }
+    }
+
     // M3 in ENCABLETONMODE: swaps the F row to the clip-action set
     // (fill track / fill scene / stop track / stop all)
     if (ev == EV_CLICKED && modeBase == MODE_ENC && abltOn() &&
@@ -1915,13 +1971,16 @@ void handleButtonEvents() {
       bool fEnc = (ci >= 5 && modeBase == MODE_ENC);
       bool m3Enc = (ci == 4 && modeBase == MODE_ENC);
       // NEXT belongs to the ENCABLETONMODE toggle in this family, not to
-      // the KEYMODE2 quality momentaries
+      // the KEYMODE2 quality momentaries; SEQMODE4's NEXT is TAP TEMPO, so
+      // it never sets a chord quality there either
       bool nextEnc = (ci == 1 && modeBase == MODE_ENC);
+      bool nextTap = (ci == 1 && modeBase == MODE_SEQ && modeVariant == 4);
       // F1-F4 belong to the SEQMODE edit radio (target / accent / prob)
       // plus the F3 accent-velocity hold - they never touch the chords
       // there, on any track type; in ENCMODE they are the CC-bank radio
       // and M3 the page-group toggle
-      if (ci > 0 && !nextEnc && !m1SeqRadio && !m1Enc && !m2Enc && !m2Seq3 &&
+      if (ci > 0 && !nextEnc && !nextTap && !m1SeqRadio && !m1Enc && !m2Enc &&
+          !m2Seq3 &&
           !m3Enc && !fSeq && !fEnc) {                     // ci 0 = PREV
         bool on = (ev == EV_PRESSED);
         static const uint8_t extOf[4] = { CHORD_EXT_6, CHORD_EXT_m7,
@@ -3514,7 +3573,7 @@ void handleEncoderEvents() {
       if (v != ccVal[cc - 1][cch - 1]) {
         ccVal[cc - 1][cch - 1] = v;
         usbMIDI.sendControlChange(cc, (uint8_t)v, cch);
-        motCapture(cch, ei, (uint8_t)v);   // motion record: this knob's lanes
+        motCapture(cch, ei, (uint8_t)v, cc);   // motion record: this knob's lane
         char ccb[24];
         // an armed take only writes while the playhead moves - a parked
         // transport would have every turn land on the same step, so the
@@ -3552,7 +3611,7 @@ void handleEncoderEvents() {
       if (v != (int16_t)ccVal[cc - 1][cch - 1]) {
         ccVal[cc - 1][cch - 1] = (uint8_t)v;
         usbMIDI.sendControlChange(cc, (uint8_t)v, cch);
-        motCapture(cch, ei, (uint8_t)v);   // writes while the transport runs
+        motCapture(cch, ei, (uint8_t)v, cc);   // writes while the transport runs
         char mb[24];
         if (seqIsRunning())
           snprintf(mb, sizeof(mb), "Mot CC %u = %d", (unsigned)cc, (int)v);
