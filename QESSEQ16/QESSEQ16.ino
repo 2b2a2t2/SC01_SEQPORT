@@ -80,6 +80,7 @@ static bool bootDisplayUp = false;     // a report needs a live panel
 static bool bootSettled = false;
 static bool uiHandedOff = false;
 static uint32_t bootStartMs = 0;
+static uint32_t bootPageMs = 0;   // when setup() returned: the boot page's own clock
 
 static const char* stageName(uint32_t s) {
   switch (s) {
@@ -159,9 +160,16 @@ static void bootSettle() {
                 (unsigned)uxTaskGetStackHighWaterMark(NULL));
 }
 
-// The boot page hands the panel to the normal UI a few seconds after bring-up.
+// The boot page hands the panel to the normal UI a few seconds after bring-up
+// is over, not a few seconds after the board was switched on: setup() draws the
+// page and then works for a second or two, so counting from the switch-on left
+// the page up less than a second of loop() - and the logo in its corner had no
+// time to turn.  The page's clock starts on the first pass of loop(), which is
+// the moment the board is up and the wait is the user's.
 static void bootHandoff() {
-  if (uiHandedOff || millis() - bootStartMs < BOOT_REPORT_MS) return;
+  if (uiHandedOff) return;
+  if (bootPageMs == 0) bootPageMs = millis() ? millis() : 1;
+  if (millis() - bootPageMs < BOOT_REPORT_MS) return;
   uiHandedOff = true;
   refreshHeader();
   refreshMainScreen();
@@ -286,7 +294,7 @@ void setup() {
 void loop() {
 #ifdef use_SC01Plus
   bootSettle();     // 5 s of loop() = this boot counts as good
-  bootHandoff();    // the boot page makes way for the UI after 3 s
+  bootHandoff();    // the boot page makes way for the UI 3 s after setup()
 #endif
 
   // pump USB MIDI FIRST: clockMe() only runs when usbMIDI.read() runs.

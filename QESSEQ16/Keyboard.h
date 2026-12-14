@@ -200,6 +200,17 @@ bool encMuteActive();                 // overlay up (flag + ENCMODE)
 bool seqIsMuted(uint8_t seq);         // sequence index 0..15
 void seqMuteToggle(uint8_t seq);      // step pad press
 
+// SEQMODE4 PREV = the MUTE page: a LATCHED page (tap on, tap off, RAM only)
+// that puts both mute stores on the panel at once - step pad N mutes channel
+// N+1 (the ENCMODE M2 overlay's pads) and the twelve keyboard keys mute the
+// drum voices, each key muting the note it would play, so the keyboard's
+// octave shift reaches the upper part of the kit.  encMuteActive() reads it
+// too, so the pads, the LEDs and the traffic flash follow without a copy of
+// their own.  A mode / variant change clears it
+void    seq4MuteSet(bool on);
+bool    seq4MutePage();               // page up (flag + SEQMODE4)
+uint8_t keyDrumNoteOf(uint8_t semi);  // drum note key `semi` (0..11) plays
+
 // --- overdub layers (hold M2 = keyboard overlay, SEQMODE 1/2/4) -------------
 // Every stored note carries the layer of the record PASS that wrote it
 // (4 layers max; pre-existing content reads as layer 1, a pass picks the

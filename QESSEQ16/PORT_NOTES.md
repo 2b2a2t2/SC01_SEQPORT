@@ -218,7 +218,9 @@ the mechanism `SC01_SEQPORT.ino` was built around:
   used to reset its own failure count)
 * the boot page — `displayShowBoot()`, drawn straight through `Screen.h` before
   any mode state exists — shows RESET / LAST STAGE / FAILED BOOTS / FREE HEAP /
-  MPR121 PADS, and hands the panel to the normal UI after 3 s
+  MPR121 PADS, and hands the panel to the normal UI 3 s after `setup()` returns
+  (the clock starts on the first pass of `loop()`, so the wait is the user's)
+  while the maker's logo turns in the legend band's bottom-right corner
 * a boot only settles after `loop()` has run for 5 s, so a board that gets the
   panel up and still resets is counted too; "setup done" as the stage says the
   fault is in `loop()`, not in bring-up

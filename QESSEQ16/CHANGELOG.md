@@ -6,6 +6,71 @@ de-facto version marker is the size of the saved-settings block (see
 
 ## Unreleased
 
+### The boot page turns the maker's mark
+
+- The `wipidim` logo now sits in the **page's bottom-right corner** while the board brings
+  itself up — a 140 px square (disc 120 px across) over the three legend rows where the button
+  labels would be, and over the right end of the step lane and the info stripe above them:
+  bring-up has no buttons to name, and the mark is worth more there than the readout it hides.
+  It **turns on the spot** for as long as the load lasts: 6° every 50 ms, one turn in 3 s.
+- The page stays up for 3 s **after `setup()` returns**, not 3 s after the board was switched on:
+  counting from the switch-on left the page barely a second of `loop()`, so the mark turned about
+  90° and looked like it arrived last. The clock now starts on the first pass of `loop()`, so the
+  wait is the user's and the mark goes round twice.
+- The badge is drawn from the logo itself, not redrawn by hand: `tools/logo_bitmap.py` turns
+  `tools/Logo.jpeg` into two 1-bit planes at two samples per panel pixel
+  (`fonts/logo_wipidim.h`) — the disc, in the card's grey, and the white ink of the arcs and the
+  wordmark — and the panel samples them backwards about the centre, 2 × 2 per pixel, one angle at
+  a time. Nothing outside the disc is drawn, so the JPEG's white paper never becomes a white
+  square (and a square could not turn).
+- **The turn is slower, so it reads as one revolution.** The badge's ring and its two sets of wave
+  arcs are almost the same at 0° and at 180° (only the wordmark is not), so 9° every 40 ms — a turn
+  in 1.6 s — read as two identical halves: the mark seemed to turn half way and start again. It is
+  now 6° every 50 ms, so a turn takes the whole 3 s the page stays up and the lettering is slow
+  enough to follow.
+- The mark now leaves a **clean corner**. It is taller than the legend band, so it sits on the
+  step lane and the help row too, and the one-pixel gaps between those bands belong to no repaint:
+  the old hand-back repainted only the band and left a grey arc of the disc behind. `scrBootLogoEnd()`
+  now paints the whole square back to the page colour and marks the lane, the help row and the band
+  stale, so each comes back with its own text and chips.
+- Every bring-up report keeps the angle it is on, so the mark turns through the whole boot
+  instead of snapping back to the top at each stage; when the UI takes the page back the corner
+  returns to the legend band.
+- `QESSEQ16.ino` (`bootPageMs`, `bootHandoff()`), `Display.cpp` (`displayShowBoot()`,
+  `displayUpdate()`, `refreshMainScreen()`), `PORT_NOTES.md`,
+  `Screen.h`, `ScreenPanel.cpp` (`drawBootLogo()`, `scrBootLogoShow/Step/End()`),
+  `ScreenOled.cpp` (no-ops: the 128x64 strip has no corner to spare), `fonts/logo_wipidim.h`,
+  `tools/logo_bitmap.py`, `docs/reference/display.md`. Compiled for the SC01 target (808 951 B flash /
+  61 %, RAM 235 932 B / 72 %); **not flashed, not seen on the panel** (no board attached).  The source
+  bitmap is 280 x 280 (two samples per panel pixel of the 140 px square), 9 800 bytes a plane.
+  The frame was rendered on the host from the same sampling as `drawBootLogo()` at 0°, 6°, 17°,
+  90°, 137° and 270°: every pixel of the square is painted, the mark stays round and readable, and
+  the wordmark is bigger than the first cut's.
+
+### SEQMODE4: `PREV` is the `MUTE` page
+
+- `PREV` on the timing screen is now a **latched mute page** (tap on, tap again off), and the strip
+  labels it `MUTE` and fills it while the page is up. It takes the `SHIFT` / `TRANS` hold away from
+  this variant only.
+- While it is up the panel is one mute board: **step pad N mutes output channel N+1** and the
+  **twelve keyboard keys mute the drum voices**, each key the note it would play, so the keyboard's
+  octave shift reaches the upper part of the kit. Pads read dim orange-red = playing, bright
+  orange-red = muted (and flash while the channel sounds); keys read dim orange-red = on, orange =
+  muted, and flash **dim green** while their voice sounds on any drum track (the kit's meter on the
+  keyboard row).
+- The page **opens on the keyboard's octave 1** (C1 = 36 under the twelve keys) whatever octave the
+  edit track sat on, so the keys are the kit; the `OCTAVE` knob still walks up from there for the top
+  of the kit. Closing the page (or leaving the mode) **restores the selected track's own octave** —
+  turns made on the page are never written to the track's per-track octave.
+- Both stores are the ones the ENCMODE overlays use, so a mute set on one screen reads on the other.
+  Mute gates playback only; recording, pending chords and the live keyboard stay untouched. RAM only,
+  and a mode or variant change clears the page.
+- `Keyboard.cpp` (`seq4MuteSet`, `seq4MutePage`, `keyDrumNoteOf`, `encMuteActive`), `Keyboard.h`,
+  `Events.cpp` (`PREV` tap, the keyboard keys), `Modes.cpp` (key LEDs, the mode-change clear),
+  `Display.cpp` (`MUTE` label, the filled key), `docs/modes/timing.md`, `docs/cheatsheet.md`,
+  `docs/reference/display.md`. Compiled for the SC01 target (788 515 B flash / 60 %, RAM 235 916 B /
+  71 %); **not flashed, not heard** (no board attached).
+
 ### SEQMODE4: `NEXT` is now `TAP` — tap tempo
 
 - Tap the `NEXT` key on the timing screen once per beat and the tempo follows: the average of the

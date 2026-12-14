@@ -131,6 +131,7 @@ static const uint16_t COL_TEAL = 0x0596;    // written:   #00B0B0 (a bar's inner
 // leaves the built-in faces selected, so a bad font can never blank the panel.
 // ---------------------------------------------------------------------------
 #include "fonts/nasa_fonts.h"
+#include "fonts/logo_wipidim.h"   // the boot logo, made by tools/logo_bitmap.py
 
 static lgfx::BFFfont nasaHeader;
 static lgfx::BFFfont nasaGrid;
@@ -1704,6 +1705,133 @@ static void drawLegendBand() {
   drawKeyLegend();         // third column: the keyboard legend draws its own box
   drawLegendRow(1, 2, 3);
   drawLegendRow(2, 5, 4);
+}
+
+// ---------------------------------------------------------------------------
+// Boot logo: the maker's mark, in the legend band's bottom-right corner where
+// the button labels sit, turning on the spot while bring-up runs.
+//
+// Bring-up has no buttons to name and the boot report fills the cells and the
+// lane, so the corner is the one piece of the page to give to it: a 140 px
+// square in the bottom-right (332..471 x 172..311) that takes the three legend
+// rows, the right end of the step lane and the whole right end of the info
+// stripe above them - the mark is worth more there than the readout it hides
+// during bring-up, and its own frame paints the rest of the square back to the
+// page colour.  The disc inside the square is 120 px across.
+//
+// One turn takes the whole 3 s the page stays up, and that is on purpose: the
+// ring and the two sets of wave arcs are almost the same at 0 and at 180
+// degrees (only the wordmark is not), so at 1.6 s a turn the badge read as two
+// identical halves - it seemed to turn half way and start again.  At 3 s a turn
+// the lettering is slow enough to follow and the turn reads as one revolution.
+//
+// The
+// bitmap is two 1-bit planes at two samples per panel pixel
+// (fonts/logo_wipidim.h, made by tools/logo_bitmap.py from tools/Logo.jpeg):
+// the disc, drawn in the card's grey so the badge reads as a disc on the black
+// page, and the white ink of the arcs and the wordmark.  A frame samples the
+// source backwards about the badge's centre and draws each row as the runs it
+// is made of - a dozen lines a row, not 76 pixels - so a new angle is a few
+// hundred short fills and needs no sprite in RAM.  It turns between the boot
+// report's own draws, in loop(), for as long as the load lasts.
+// ---------------------------------------------------------------------------
+#define LOGO_W        140                       // the badge's square (disc: 120 px)
+#define LOGO_X        (PANEL_W - LOGO_W - 8)    // 332: the corner, 8 px in
+#define LOGO_Y        (PANEL_H - LOGO_W - 8)    // 172: the band and the cells above it
+#define LOGO_DEG       6                        // 60 frames a turn ...
+#define LOGO_STEP_MS  50                        // ...50 ms apart: 3 s a turn
+
+static uint8_t  logoDeg = 0;                    // where the mark is turned to
+static bool     logoUp = false;
+static uint32_t logoMs = 0;
+
+static inline bool logoBit(const uint8_t* plane, int x, int y) {
+  if ((unsigned)x >= LOGO_SRC || (unsigned)y >= LOGO_SRC) return false;
+  return (plane[(uint16_t)y * LOGO_ROW_BYTES + (uint16_t)(x >> 3)] &
+          (uint8_t)(0x80u >> (x & 7))) != 0;
+}
+
+// One frame at the current angle.  Each destination pixel asks where it came
+// from, so the turn leaves no hole and the badge stays a circle at every
+// angle; the 2 x 2 source samples its pixel covers are counted, and two of the
+// four decide the pixel (a coin flip at the edge, averaged by eye).  Equal
+// pixels are drawn together, so a row of the badge goes out as the few runs it
+// is made of.
+static void drawBootLogo() {
+  const float a = (float)logoDeg * 0.0174533f;
+  const float ca = cosf(a);
+  const float sa = sinf(a);
+  const float half = LOGO_W * 0.5f;      // the badge's centre, in panel pixels
+  const float mid = LOGO_SRC * 0.5f;     // ...and the source's, in samples
+  tft.startWrite();
+  for (int j = 0; j < LOGO_W; j++) {
+    const float v = ((float)j + 0.5f - half) * 2.0f;
+    int runX = 0;                        // the run being collected ...
+    int runW = 0;
+    uint16_t runCol = COL_BG;
+    for (int i = 0; i <= LOGO_W; i++) {
+      uint16_t col = runCol;
+      if (i < LOGO_W) {                  // ...and this pixel's colour
+        const float u = ((float)i + 0.5f - half) * 2.0f;
+        const int bx = (int)floorf(u * ca + v * sa + mid);
+        const int by = (int)floorf(v * ca - u * sa + mid);
+        uint8_t disc = 0;
+        uint8_t ink = 0;
+        for (uint8_t o = 0; o < 4; o++) {
+          const int x = bx + (o & 1);
+          const int y = by + (o >> 1);
+          if (logoBit(kLogoDisc, x, y)) disc++;
+          if (logoBit(kLogoInk, x, y)) ink++;
+        }
+        col = (disc >= 2) ? ((ink >= 2) ? COL_TEXT : COL_CARD) : COL_BG;
+      }
+      if (i < LOGO_W && runW && col == runCol) {
+        runW++;
+        continue;
+      }
+      if (runW) tft.drawFastHLine(LOGO_X + runX, LOGO_Y + j, runW, runCol);
+      runCol = col;
+      runX = i;
+      runW = 1;
+    }
+  }
+  tft.endWrite();
+}
+
+// The boot page has just been drawn: put the mark up at the angle it is on and
+// start its clock.  A later report (one per bring-up stage) keeps turning from
+// there instead of snapping back to the top.
+void scrBootLogoShow() {
+  logoUp = true;
+  logoMs = millis();
+  drawBootLogo();
+}
+
+// One frame, if one is due.  loop() calls this every pass while the boot page
+// is up, so the mark turns for as long as the board is loading.
+void scrBootLogoStep() {
+  if (!logoUp) return;
+  const uint32_t now = millis();
+  if (now - logoMs < LOGO_STEP_MS) return;
+  logoMs = now;
+  logoDeg = (uint8_t)((logoDeg + LOGO_DEG) % 360);
+  drawBootLogo();
+}
+
+// The UI takes the page back: the square goes back to being the page's own.  The
+// mark is taller than the legend band, so it sits on the lane and on the help
+// row as well, and the one-pixel gaps between those bands belong to no repaint
+// at all - a plain band repaint left a grey arc of the disc in the gaps.  So the
+// whole square is painted back to the page colour first, and then the three
+// bands it covered are marked stale and come back with their own draws in the
+// next scrUpdate() (the lane's chips are cached, so a flag is what brings them).
+void scrBootLogoEnd() {
+  if (!logoUp) return;
+  logoUp = false;
+  tft.fillRect(LOGO_X, LOGO_Y, LOGO_W, LOGO_W, COL_BG);
+  laneDirty = true;
+  helpDirty = true;
+  legendDirty = true;
 }
 
 // ---------------------------------------------------------------------------

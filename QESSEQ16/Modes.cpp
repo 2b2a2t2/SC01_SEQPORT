@@ -119,6 +119,14 @@ static bool fBlinkOn = false;
 static uint16_t encTraffic = 0;
 static bool encTrafficPad(uint8_t i) { return (encTraffic >> i) & 1u; }
 
+// SEQMODE4 mute page: bit n = drum voice 36+n sounding right now on ANY drum
+// track (the page's keyboard keys are the kit's voices whichever channel
+// plays them, so this cannot ride the keyboard channel's own flash).  Kept
+// apart from encTraffic, whose bits are channels while the step pads show
+// them - the page shows both at once
+static uint16_t drumTraffic = 0;
+static bool drumTrafficPad(uint8_t i) { return (drumTraffic >> i) & 1u; }
+
 // the traffic flash is a background meter, not a highlight: the encoder's own
 // channel (or the step edit's voice) flashes full green, the rest sit dim so
 // the selected pad stays the one the eye lands on.  A muted channel keeps
@@ -595,6 +603,24 @@ static CRGB modeLedHook(uint8_t pad, bool isTouched, CRGB defaultColor) {
       if (!drum && kv != 2 && kv != 4 && !chordKeyLock() && !inScale)
         return CRGB(40, 0, 0);
       return CRGB::White;
+    }
+    // SEQMODE4 MUTE page (PREV): the keyboard row is the kit's mute panel -
+    // each key's voice dim orange-red = on, bright orange = muted.  It needs
+    // no DRUM track: the page mutes the voices the keyboard itself plays
+    if (seq4MutePage()) {
+      if (k < 0) return CRGB::Black;
+      uint8_t dn = keyDrumNoteOf((uint8_t)k);
+      // traffic: the voice this key mutes, flashing while a drum track sounds
+      // it - the same dim green the DRUM track's keyboard row uses
+      if (dn >= 36 && dn <= 51 && drumTrafficPad((uint8_t)(dn - 36))) {
+        CRGB g = CRGB::Green;
+        g.nscale8(DRUM_KEY_HIT);
+        return g;
+      }
+      if (drumVoiceMuted(dn)) return CRGB::Orange;
+      CRGB o = CRGB::OrangeRed;
+      o.nscale8(DRUM_KEY_IDLE);
+      return o;
     }
     if (drum) {
       if (k < 0) return CRGB::Black;          // 32..36 are not keys
@@ -1108,6 +1134,33 @@ void pollModeLeds() {
     flashChanged = true;
   }
 
+  // SEQMODE4 mute page: its keyboard keys are the kit's voices, so they flash
+  // on every drum note that sounds on ANY drum track.  A step edge is the
+  // moment to read them, exactly like the pad traffic above, and the mask is
+  // cleared after the flash so the key settles back to its mute colour
+  static uint32_t drumOff = 0;
+  const bool seq4Mute = seq4MutePage();
+  if (seq4Mute && tick) {
+    uint16_t hits = 0;
+    for (uint8_t c = 0; c < 16; c++) {
+      if (seqTrackOf(c) != SEQ_TRACK_DRUM) continue;
+      uint8_t n = seqSoundingCount((uint8_t)(c + 1));
+      for (uint8_t i = 0; i < n; i++) {
+        uint8_t note = seqSoundingNote((uint8_t)(c + 1), i);
+        if (note >= 36 && note < 52) hits |= (uint16_t)(1u << (note - 36));
+      }
+    }
+    if (hits) {
+      drumTraffic = hits;
+      drumOff = millis() + BLINK_FLASH_MS;
+      flashChanged = true;
+    }
+  }
+  if (drumTraffic && (!seq4Mute || (long)(millis() - drumOff) >= 0)) {
+    drumTraffic = 0;
+    flashChanged = true;
+  }
+
   if (flashChanged) blinkRequest();
   blinkPoll(blinkPadMask(trafficScreen));
 
@@ -1568,6 +1621,7 @@ void modeOnEvent(uint8_t pad, uint8_t ev) {
   abltSet(false);           // ...and neither does the NEXT Ableton overlay
   encMuteHold(false);       // the M2 mute overlay never outlives the ENC mode
   drumMuteHold(false);      // nor the M1 drum-voice mute overlay
+  seq4MuteSet(false);       // nor does SEQMODE4's latched MUTE page
   // CC CONFIG is a latched toggle: it survives mode/variant changes and
   // is dismissed only by its own PREV tap, so do not clear it here
   encFlavorHold(false, 0);  // nor a held ENCMODE4 FLAVOR menu

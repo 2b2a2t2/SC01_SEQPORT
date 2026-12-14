@@ -105,6 +105,12 @@ void scrBarChips(uint8_t, uint8_t, uint8_t, uint8_t) {}
 // is the pads themselves there: the keyboard legend is a panel-only cell.
 void scrKeyLegend(const char*) {}
 
+// The boot logo takes the panel's legend corner; the 128x64 strip has no room
+// to spare while the boot report is on screen.
+void scrBootLogoShow() {}
+void scrBootLogoStep() {}
+void scrBootLogoEnd() {}
+
 static int cellX(uint8_t i) { return (i & 3) * SCR_COL_W + 1; }
 static int cellLabelY(uint8_t i) { return (i >> 2) ? 38 : 22; }
 static int cellValueY(uint8_t i) { return (i >> 2) ? 46 : 30; }

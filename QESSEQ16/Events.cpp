@@ -2318,7 +2318,24 @@ void handleButtonEvents() {
           Serial.print("  cc config ");
           Serial.println(ccCfgOpen() ? "on" : "off");
         }
-      } else if (ev == EV_PRESSED && modeBase == MODE_SEQ) {
+      } else if (ev == EV_CLICKED && modeBase == MODE_SEQ && modeVariant == 4) {
+        // SEQMODE4 PREV = the MUTE page, latched: a tap turns it on, another
+        // tap turns it off.  It replaces the SHIFT/TRANS hold on this variant
+        // - the timing screen is where a set is driven, and a tap is what
+        // mute is worth there.  Step pads = the 16 channels, the keyboard
+        // keys = the drum voices
+        bool on = !seq4MutePage();
+        seq4MuteSet(on);
+        headerShow(on ? "Mute Ch + Drums" : "Mute Off");
+        refreshAllLeds();       // the pads swap to the mute colours
+        refreshMainScreen();
+        refreshHeader();        // the strip fills / empties the MUTE key
+        if (logRoom(48)) {
+          Serial.print("  seq4 mute page ");
+          Serial.println(on ? "on" : "off");
+        }
+      } else if (ev == EV_PRESSED && modeBase == MODE_SEQ &&
+                 modeVariant != 4) {
         // SEQMODE: PREV held = the SHIFT/TRANS row (ENC1 = pattern rotate,
         // ENC2 = semitone transpose of the sequence's playback).  The BASS
         // page's old rotate row lives on this same overlay (ENC1 still =
@@ -2455,6 +2472,31 @@ void handleButtonEvents() {
         refreshAllLeds();   // arm / mute / erase / undo all move the LEDs
         continue;           // the overlay owned this event
       }
+      // SEQMODE4 MUTE page (PREV tap): the twelve keys are the kit's voices -
+      // a press mutes the very note that key would play, and nothing sounds.
+      // The press is remembered (muteHeld) so its release sends no note-off,
+      // even if the page was closed while the key was still down
+      static uint16_t muteHeld = 0;
+      bool muteKey = (seq4MutePage() &&
+                      (ev == EV_PRESSED || ev == EV_RELEASED ||
+                       ev == EV_HOLD || ev == EV_CLICKED)) ||
+                     (ev == EV_RELEASED && (muteHeld & (uint16_t)(1u << kidx)));
+      if (muteKey && ev == EV_PRESSED) {
+        uint8_t dn = keyDrumNoteOf((uint8_t)kidx);
+        drumVoiceMuteToggle(dn);
+        char mb[24];
+        snprintf(mb, sizeof(mb), "%s %s", drumVoiceName(dn),
+                 drumVoiceMuted(dn) ? "muted" : "on");
+        headerShow(mb);
+        muteHeld |= (uint16_t)(1u << kidx);
+        refreshAllLeds();
+        if (logRoom(48)) {
+          Serial.print("  ");
+          Serial.println(mb);
+        }
+      } else if (muteKey) {
+        muteHeld &= (uint16_t)~(1u << kidx);   // wipe the paired release
+      }
       static uint16_t barHeld = 0;         // kidx bits eaten as pattern bars /
                                            // track verbs - uint16 because
                                            // G# and A# sit at kidx 8 and 10
@@ -2471,7 +2513,9 @@ void handleButtonEvents() {
       // exactly like the bar keys, so the release sends no stray note
       bool isSeq3Fn = (ev == EV_PRESSED && seq3KbRole() &&
                        kl >= 37 && kl <= 41);
-      if (isBar) {
+      if (muteKey) {
+        // the mute page owned this key: no note, no bar, no verb
+      } else if (isBar) {
         uint8_t bar = (uint8_t)(kl - 25);  // 25,26,27,28 -> bar 0..3
         seq3KbLatch(seqEditChannel());     // the keys stay on this track's row
         barHeld |= (uint16_t)(1u << kidx);

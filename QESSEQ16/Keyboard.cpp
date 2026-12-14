@@ -913,7 +913,18 @@ int keyOctaveOf(uint8_t ch) {
   return octPitchSeen[s] ? octPitch[s] : KEY_OCT_DEF;
 }
 
+// the octave the keyboard sat on when SEQMODE4's mute page opened (saved by
+// seq4MuteSet, restored when the page closes) - the page pins the row to the
+// kit and must hand the track's own octave back, never keep the pinned one
+static int8_t seq4OctSave = KEY_OCT_DEF;
+static bool   seq4OctSaved = false;
+
 void keyOctTrackPoll() {
+  // SEQMODE4's mute page owns the octave while it is up: it snapped the row
+  // to the kit on the way in (C1 = 36 under the keys), and the knob may still
+  // walk up to the top of the kit.  Skipping the poll here keeps those turns
+  // out of the track's own octave, so leaving the page changes nothing
+  if (seq4MutePage()) return;
   uint8_t s = (uint8_t)(keyCh - 1);
   if (s >= SEQ_CH_COUNT) return;
   bool d = keyDrumTrack();
@@ -4997,9 +5008,48 @@ static bool seqMute[SEQ_CH_COUNT] = {false};    // playback output gated
 
 void encMuteHold(bool on) { encMuteSel = on; }
 
+// --- SEQMODE4 PREV: the MUTE page (latched) -------------------------------
+// One page for both mutes: the step pads gate the 16 output channels (the
+// ENCMODE M2 overlay's pads) and the keyboard's twelve keys gate the drum
+// voices.  Latched, so both hands are free - the ENC overlays need a finger
+// held.  RAM only; a mode / variant change clears it.
+static bool seq4MuteSel = false;
+
+void seq4MuteSet(bool on) {
+  if (on == seq4MuteSel) return;
+  seq4MuteSel = on;
+  if (on) {
+    // the keyboard keys ARE the kit on this page, so it opens on the kit's
+    // octave (C1 = 36 under the twelve keys, the same row a DRUM track gets)
+    seq4OctSave = (int8_t)octave;
+    seq4OctSaved = true;
+    setOctave(KEY_DRUM_OCT);
+  } else if (seq4OctSaved) {
+    setOctave(seq4OctSave);   // the selected track's own octave comes back
+    seq4OctSaved = false;
+  }
+}
+
+bool seq4MutePage() {
+  return seq4MuteSel && modeBase == MODE_SEQ && modeVariant == 4;
+}
+
+// the drum note a keyboard key plays: octave + the key's semitone, the same
+// mapping the DRUM track's keys use (Modes.cpp draws their LEDs from it), so
+// a key mutes exactly the voice it sounds
+uint8_t keyDrumNoteOf(uint8_t semi) {
+  int n = 24 + 12 * keyOctave() + (int)(semi % 12);
+  if (n < 0) n = 0;
+  if (n > 127) n = 127;
+  return (uint8_t)n;
+}
+
 // composite: the raw flag can outlive a mid-hold mode switch - only the
-// ENC mode shows the overlay (modeOnEvent clears the flag on a mode change)
-bool encMuteActive() { return encMuteSel && modeBase == MODE_ENC; }
+// ENC mode shows the overlay (modeOnEvent clears the flag on a mode change).
+// The SEQMODE4 mute page drives the same pads from its own latched flag
+bool encMuteActive() {
+  return (encMuteSel && modeBase == MODE_ENC) || seq4MutePage();
+}
 
 bool seqIsMuted(uint8_t seq) { return seq < SEQ_CH_COUNT && seqMute[seq]; }
 

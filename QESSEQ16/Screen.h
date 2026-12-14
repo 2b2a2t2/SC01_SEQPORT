@@ -83,6 +83,19 @@ void scrBarChips(uint8_t bars, uint8_t play, uint8_t written, uint8_t recBar);
 // box.  No-op on the 128x64 strip: a fifth column would not fit.
 void scrKeyLegend(const char* text);
 
+// SC01 only: the maker's mark in the page's bottom-right corner, over the
+// button labels, the info stripe and the step lane above them.  The boot report has no buttons to
+// name, so the corner is its while bring-up runs, and the mark turns on the spot
+// so a board that is still loading does not look hung.  scrBootLogoShow() puts it up at
+// the angle it is on (one call per boot report), scrBootLogoStep() turns it one
+// frame if one is due (loop(), while the boot page is up), and
+// scrBootLogoEnd() paints its square back to the page colour and marks the lane,
+// help row and legend band stale, so the UI gets a clean corner.
+// No-op on the 128x64 strip: there is no corner to spare.
+void scrBootLogoShow();
+void scrBootLogoStep();
+void scrBootLogoEnd();
+
 // Every cell's text is centred in its cell (label over value), on both
 // panels: a two-digit and a four-letter caption sit on the same axis
 void scrCellLabel(uint8_t i, const char* text);       // caption over the value

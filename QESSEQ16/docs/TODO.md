@@ -23,6 +23,34 @@ so everything below can be compiled and linted here; no board is attached, so th
 rows need one. The build commands are in [Build & flash](build.md) (`tools/fw.sh` was
 removed as confusing — the raw `arduino-cli` command is the supported path).
 
+- [ ] **SEQMODE4 `PREV` = the MUTE page** (requested 2026-12-13, added that day): *"in SEQMODE4,
+  the PREV button should be a MUTE toggle : when active we can mute channels on the step buttons and
+  mute drums on the keyboard"*. `PREV` had only the `SHIFT` / `TRANS` hold there, so a **tap now
+  latches a mute page** (`seq4MuteSet` / `seq4MutePage` in `Keyboard.cpp`, RAM only, cleared by a
+  mode or variant change) and the hold is gone from this variant. While it is up the step pads gate
+  the 16 output channels (`seqMuteToggle`, through a widened `encMuteActive()`) and the twelve
+  keyboard keys gate the drum voices — each key the note it would play (`keyDrumNoteOf`, so the
+  keyboard octave reaches the upper kit), with the pressed keys swallowed so nothing sounds. The
+  strip labels the key **`MUTE`** and fills it while the page is up; the pads keep the ENCMODE mute
+  colours (bright = muted, flash = traffic) and the keys read dim orange-red = on, orange = muted.
+  The SC01 build compiles; **not auditioned** — check that a channel mute cuts that track at once
+  and comes back on the next step, that a key mutes its voice on every drum track, and that leaving
+  `SEQ 4` closes the page.
+  **Rev (same day, user report: *"i don't see the midi traffic on the drum voices on the keyboard when
+  mute is toggled on in SEQMODE4"*)**: the keys had no traffic because the only drum flash was the
+  DRUM-track row's own (`kbDrumPlays` on the keyboard channel, inside the `drum` branch the mute
+  page returns before). The page now collects its own hits - `drumTraffic`, bit n = voice 36+n
+  sounding on **any** drum track, read at a step edge and cleared after `BLINK_FLASH_MS` - and paints
+  them **dim green** on the keys before the mute colour, so the row doubles as the kit's meter (a
+  muted voice makes no note, so it cannot flash).
+  **Rev 2 (user: *"i have to put the selected channel track keyboard in octave 1 from KEYMODE to
+  actually see the traffic... toggling MUTE mode ON should automatically show octave 1 ... exiting mute
+  mode should set the keyboard back to the selected track keyboard octave"*)**: `seq4MuteSet` saves the
+  live octave and snaps to `KEY_DRUM_OCT` (1) on entering, and restores it on leaving, and
+  `keyOctTrackPoll()` is skipped while the page is up — otherwise the per-track octave would pin the
+  row back and the page's own knob turns would overwrite the track's octave. The `OCTAVE` knob still
+  walks up on the page to reach voices 48–51.
+
 - [ ] **TAP TEMPO on SEQMODE4 `NEXT`** (requested 2026-12-13, added that day): *"would be nice to put
   a TAP TEMPO function on NEXT button when in SEQMODE4"*. `NEXT` had no job on the timing screen, so a
   press is now one beat of the tempo: `seqTapTempo()` (`SeqClock.cpp`) averages the **last four gaps**

@@ -25,6 +25,11 @@ static bool headerActive = false;
 static char headerStick[24] = "";
 static bool headerStickOn = false;
 
+// The boot page is on screen (displayShowBoot() drew it and the UI has not
+// taken the page back yet).  While it is up, loop() turns the maker's mark in
+// the page's bottom-right corner.
+static bool bootPageUp = false;
+
 // erase the header band
 void clearHeader() {
   scrHeader("", "", false);
@@ -206,6 +211,8 @@ static const char* ctrlLegend(uint8_t i) {
   // inherited KEYMODE2 overlay (NEXT = Live, M1 = drum voices, M2 = mute,
   // M3 = page group, F1..F4 = the CC banks)
   if (modeBase == MODE_ENC && modeVariant == 3 && !abltOn()) return "CONFIG";
+  // SEQMODE4: PREV is the MUTE page key (a tap latches the page on / off)
+  if (modeBase == MODE_SEQ && modeVariant == 4) return "MUTE";
   return "PREV";
 }
 
@@ -268,6 +275,10 @@ static void writeLegends() {
   }
   for (uint8_t c = 0; c < 4; c++)
     scrLegendSel((uint8_t)(5 + c), wantF == (uint8_t)(c + 1));
+
+  // PREV is filled while its SEQMODE4 mute page is up, like the other page
+  // keys: the strip says which panel the step pads and the keys belong to
+  scrLegendSel(0, modeBase == MODE_SEQ && modeVariant == 4 && seq4MutePage());
 
   // M row: M2's menu (the TONALITY page, or the track page in SEQMODE) and
   // KEYMODE4's M1 edit menu
@@ -392,6 +403,13 @@ static void panelChrome() {
 }
 
 void refreshMainScreen() {
+  // The UI takes the page back: the boot page's mark leaves the corner, the band
+  // repaints under it with the chips this page wants, and the lane and info
+  // stripe the taller square covered come back with the rest of the page.
+  if (bootPageUp) {
+    bootPageUp = false;
+    scrBootLogoEnd();
+  }
   // A frame, not a wipe: every scr*() below compares against what is already
   // on the panel and repaints only the cells, dials and legend slots that
   // really differ.  Clearing first blanked the whole model, which turned each
@@ -1495,6 +1513,11 @@ void initDisplay() {
 // died in, the failure count, the heap and what the hardware layer found, in
 // the cells every mode uses.  It bypasses refreshMainScreen() on purpose:
 // none of the firmware's mode or track state is up when it is drawn.
+//
+// The page also keeps its bottom-right corner for the maker's mark, which turns
+// while bring-up runs (scrBootLogo*): on the panel the boot takes seconds, and a
+// page that only changes per stage reads as a hung board.  The mark is taller
+// than the legend band, so it covers the lane and the info stripe above it too.
 void displayShowBoot(bool safeMode, const char* reset, const char* stage,
                      const char* boots, const char* heap, const char* devices,
                      const char* note) {
@@ -1520,8 +1543,11 @@ void displayShowBoot(bool safeMode, const char* reset, const char* stage,
   scrCellValue(7, safeMode ? "2 failed boots" : "after 2 fails");
 
   // the legend band stays empty: bring-up has no controls, and the panel's
-  // legend strip is the control row of a running mode
+  // legend strip is the control row of a running mode - except its corner,
+  // which the turn of the mark fills for as long as the load lasts
   scrUpdate();
+  scrBootLogoShow();
+  bootPageUp = true;
 }
 
 // A channel switch changes what every cell means - and two tracks of the same
@@ -1552,4 +1578,8 @@ void displayUpdate() {
     headerHide();
   }
   scrUpdate();   // OLED: one page per call; panel: only the dirty regions
+  // The mark goes on last: it is wider than the legend band and covers cells
+  // and lane chips, so a region repaint in the same pass would otherwise cut
+  // a wedge out of it until its next frame.
+  if (bootPageUp) scrBootLogoStep();   // still loading: the mark keeps turning
 }
