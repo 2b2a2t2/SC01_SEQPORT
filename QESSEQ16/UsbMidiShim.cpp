@@ -41,6 +41,26 @@ static USBMIDI sCoreMidi;
 // (Both run in task context - never in an ISR - so a mutex is legal here.)
 static SemaphoreHandle_t sTxLock = nullptr;
 
+// How long a System Real-Time byte (0xF8 clock, 0xFA/0xFC transport) may wait
+// for that lock.  The clock arrives from uClock's task every 5.2 ms at 120 BPM
+// and loop() can be in the middle of a SysEx dump; waiting for ever there made
+// the tick sit behind the dump.  The lock is held for one 4-byte packet at a
+// time, so 250 us covers the honest hold several times over; past that the byte
+// is dropped and counted instead of stalling the clock (drop= in the DIAG
+// line).
+#define RT_LOCK_WAIT_US 250
+
+static bool takeTxLockBounded(uint32_t waitUs) {
+  if (!sTxLock) return true;                       // nothing to share yet
+  if (xSemaphoreTake(sTxLock, 0) == pdTRUE) return true;
+  uint32_t start = micros();
+  while ((uint32_t)(micros() - start) < waitUs) {
+    taskYIELD();
+    if (xSemaphoreTake(sTxLock, 0) == pdTRUE) return true;
+  }
+  return false;
+}
+
 // USB-MIDI Code Index Numbers (USB-MIDI 1.0 table 4-1)
 enum {
   CIN_SYSCOM_2BYTE  = 0x02,
@@ -63,8 +83,20 @@ void TeensyUsbMidi::emit(uint8_t cin, uint8_t b1, uint8_t b2, uint8_t b3) {
   if (sTxLock) xSemaphoreGive(sTxLock);
 }
 
+// System Real-Time: same lock (a packet must never be interleaved with
+// loop()'s), but a bounded wait - see RT_LOCK_WAIT_US above
+void TeensyUsbMidi::emitRealtime(uint8_t cin, uint8_t b1, uint8_t b2, uint8_t b3) {
+  midiEventPacket_t packet = {cin, b1, b2, b3};
+  if (!takeTxLockBounded(RT_LOCK_WAIT_US)) {
+    ++rtDrops;
+    return;
+  }
+  sCoreMidi.writePacket(&packet);
+  if (sTxLock) xSemaphoreGive(sTxLock);
+}
+
 void TeensyUsbMidi::sendRealTimePacket(uint8_t type) {
-  emit(CIN_1BYTE_DATA, type, 0, 0);
+  emitRealtime(CIN_1BYTE_DATA, type, 0, 0);
 }
 
 void TeensyUsbMidi::begin() {

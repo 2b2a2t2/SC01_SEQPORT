@@ -30,7 +30,7 @@ Both commands pass the two library roots that hold the five required libraries
 To flash, add `upload --input-dir <build path> --port <port>` and take the port from
 `arduino-cli board list` (the Teensy appears as `usb:…`; the SC01 as its ESP32-S3 port).
 
-Last SC01 build (2026-12-03): 744283 B flash (56 %), 234052 B RAM (71 %), 93628 B free
+Last SC01 build (2026-12-15): 813695 B flash (62 %), 236644 B RAM (72 %), 91036 B free
 for locals.
 
 Because USB Type is MIDI the board has no serial tty: it appears only under
@@ -42,5 +42,16 @@ non-MIDI build disappears after flashing — that is success, not a disconnect.
 the shorthand codes the strip must not use again (`PROB`, `mot`, `klock`, `GNR8`,
 …), and it lists the snprintf-built messages whose worst case would overflow.
 Run it after touching a message (exit status 1 = findings).
+
+`tools/drum_vary_test.cpp` is the host check for the DRUM page's VARY lane mode:
+`clang++ -std=c++11 -O1 tools/drum_vary_test.cpp -o /tmp/drum_vary_test && /tmp/drum_vary_test`.
+It runs the seeded chop generator (`DrumVary.h`) against the real style tables
+(`DrumTables.h`) and pins the line A base (VARY 0 = line A, line B unused), the
+anchors (only the locked first half, steps 0..7 with the switch off), all seven
+moves being legal on the unlocked steps (steps 8..15), a legal 16/32/64-step
+bar length, the pass-through at 0, that a lane never goes silent, that a seed
+always gives the same line, the lowercase added hits, the Snare 2 filter
+(`drumSnareThin`, a close pair 1 or 2 steps apart), and the per-loop chops (the
+alt seeds) with the same locked steps.
 
 **No-compile fallback** — an image built elsewhere can be flashed without the toolchain: drag `QESSEQ16.ino.hex` onto the Teensy Loader window and press its button, or `teensy_loader_cli -mmcu=imxrt1062 -w QESSEQ16.ino.hex -v`. The loader only writes bytes, it does not build, so the `.hex` must come from the commit you mean to run. This also needs the board on a USB port of the machine running the command: a cloud/remote session can compile and lint the tree but has no USB, so the flash itself always happens on the local checkout.

@@ -43,6 +43,11 @@ extern int8_t ledForPad[48];
 // Teensy, on the SC01 it also remaps button order -> strip order
 void ledsShow();
 
+// one strip write per loop pass: with the deferral on, ledsShow() only marks
+// the frame dirty and ledsFlush() (end of loop) does the single write
+void ledsShowDeferred(bool on);
+void ledsFlush();
+
 extern const byte padToLedList[42];
 
 #define STEPS_NUM_G 16

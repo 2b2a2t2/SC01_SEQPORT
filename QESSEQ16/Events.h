@@ -286,8 +286,11 @@ void driftSetSelSet(uint8_t s);
 // SEQMODE M2 (variants 1/2/4) on a DRUM edit track: a click toggles the DRUM
 // pattern page (indigo pad).  The row is eight knobs - GENRE, VAR, FILL %,
 // MOT %, then the KICK/SNARE/HAT/PERC line selectors - and the F row picks a
-// knob SET that zooms the same four encoders (GROOVE / LINES / FILL% / MOT%);
-// clicking the armed set again returns to the base row.  Every turn rebuilds
+// knob SET that zooms the same four encoders (GROOVE / VARY / FILL% / MOT%);
+// clicking the armed set again returns to the base row.  On the VARY page
+// (F2) row 1 (ENC1..4) sets the per-lane Vary amount (0..3 moves per bar) and
+// row 2 (ENC5..8) the per-lane Vary probability (0..100 % per loop).
+// Every turn rebuilds
 // the pattern live (Drum.cpp), M3 re-rolls and M3 hold undoes
 void drumPageToggle();
 void drumPageDismiss();

@@ -41,11 +41,32 @@ static const int8_t kLedForPad[48] = {
 static bool stripUp = false;
 #endif
 
-void ledsShow() {
+static void stripShow() {
 #ifdef use_SC01Plus
   if (!stripUp) return;
 #endif
   FastLED.show();
+}
+
+// One strip write per loop pass.  A show asks for ~1.5 ms of loop time on this
+// panel (50 pixels), and a step edge could ask for three or four (playhead,
+// blink, mode repaint) - time the USB-MIDI pump and the clock need.  loop()
+// turns the deferral on and calls ledsFlush() once at the end of the pass, so
+// the pixels only change, and one show puts them all up
+static bool showDeferred = false;
+static bool showDirty = false;
+
+void ledsShowDeferred(bool on) { showDeferred = on; }
+
+void ledsFlush() {
+  if (!showDirty) return;
+  showDirty = false;
+  stripShow();
+}
+
+void ledsShow() {
+  if (showDeferred) { showDirty = true; return; }
+  stripShow();
 }
 
 const byte groupSteps[16] = { 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 };

@@ -36,6 +36,7 @@ _Docs home: [Teensy2048](README.md) · [Cheat sheet](cheatsheet.md) · [Glossary
 
 ```cpp
 loop() {
+  ledsShowDeferred(true); // strip changes only collect during the pass
   pollSeqClock();        // MIDI clock pump + playhead advance (highest priority)
   pollTouchChips();      // Read MPR121 IRQs → handleTouches()
   btnUpdate();           // Debounce, hold/double detection
@@ -47,12 +48,15 @@ loop() {
 
   pollSeqClock();        // Drain ticks queued during event handling
   displayUpdate();       // Paged OLED write (non-blocking)
+  ledsFlush();           // ...then ONE strip write puts every change up
 
   // Serial commands: "recal" / "diag" (see Serial Diagnostics)
 }
 ```
 
-`seqDiagNote()` timestamps each section; worst-case >3 ms reported at 1 Hz.
+`seqDiagNote()` timestamps each section (pump, inputs, events, display, EEPROM
+saves - the `sav=` column times `EEPROM.commit()` itself); worst-case over 1 ms
+reported at 1 Hz.
 
 ## Key Constants
 

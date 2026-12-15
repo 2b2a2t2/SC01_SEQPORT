@@ -856,8 +856,8 @@ void refreshMainScreen() {
         else             snprintf(val, sizeof(val), "%u%%",
                                   (unsigned)drumMot());
       } else if (drumSet == 1) {
-        snprintf(val, sizeof(val), "%s",
-                 drumLineName(drumLine((uint8_t)c)));
+        snprintf(val, sizeof(val), "%u",
+                 (unsigned)drumLineVary((uint8_t)c));     // F2: VARY amount
       } else if (drumSet == 2) {
         snprintf(val, sizeof(val), "%u%%",
                  (unsigned)drumLaneFill((uint8_t)c));
@@ -1100,10 +1100,14 @@ void refreshMainScreen() {
     // (the idle default row would contradict the live values)
     const char* l2 = encLabel(b.enc, 4 + c);
     if (drumP && !seqOv) {
-      // row 2 only carries the four lane line selectors of the base row;
-      // every F set keeps its knobs on row 1, so row 2 stays idle
+      // row 2 carries the four lane names of the base row (line selectors),
+      // F1 GROOVE (Vary 1st-half switch), F2 VARY (Vary probability) and
+      // F3 FILL% (ENC5 = Snare 2).  F4 keeps its knobs on row 1, so row 2
+      // stays idle there
       static const char *const dn[4] = { "KICK", "SNARE", "HAT", "PERC" };
-      l2 = (drumSet == 0xFF) ? dn[c] : "---";
+      if (drumSet == 0xFF || drumSet == 0 || drumSet == 1) l2 = dn[c];
+      else if (drumSet == 2 && c == 0) l2 = "SNR2";   // F3: Snare 2
+      else l2 = "---";
     } else if (seqGe) {
       static const char* sl[4] = { "GATE", "VEL", "---", "PROB" };
       l2 = sl[c];
@@ -1184,11 +1188,24 @@ void refreshMainScreen() {
         seqTrack() == SEQ_TRACK_DRUM && 4 + c == 6) {
       snprintf(val, sizeof(val), "%s", drumMapName(drumMap())); // CUSTOM / GM
     } else if (drumP && !seqOv) {
-      // DRUM page row 2 (ENC5..8): the base row's four lane selectors.
-      // The F sets own row 1, so this row is idle there
+      // DRUM page row 2 (ENC5..8): the base row's four lane selectors (A /
+      // B / VARY / OFF); on F1 GROOVE the same row is the Vary 1st-half
+      // switch of each lane (OFF = steps 0..7 locked, ON = open); on F2 VARY
+      // it is the Vary probability of each lane (% per loop); on F3 FILL%
+      // ENC5 is the Snare 2 knob.  F4 keeps its knobs on row 1, so row 2 is
+      // idle there
       if (drumSet == 0xFF)
         snprintf(val, sizeof(val), "%s",
                  drumLineName(drumLine((uint8_t)c)));
+      else if (drumSet == 0)
+        snprintf(val, sizeof(val), "%s",
+                 drumLineVaryHalf((uint8_t)c) ? "ON" : "OFF");
+      else if (drumSet == 1)
+        snprintf(val, sizeof(val), "%u%%",
+                 (unsigned)drumLineVaryProb((uint8_t)c));   // F2: VARY probability
+      else if (drumSet == 2 && c == 0)
+        snprintf(val, sizeof(val), "%u%%",
+                 (unsigned)drumSnare2());                  // F3: Snare 2
       else snprintf(val, sizeof(val), "");
     } else if (genOv) {
       snprintf(val, sizeof(val), "");              // SHIFT/TRANS row idle

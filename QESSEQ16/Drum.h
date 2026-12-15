@@ -9,13 +9,30 @@
 // (16 steps) for the straight styles, a four-bar phrase (DRUM_PHRASE = 64)
 // for the dynamic ones.  A line is a string of step characters:
 //   '-'      rest
-//   'a'..'g' core hit, that lane's voice map entry 0..6
-//   'A'..'G' optional hit, rolled by that lane's FILL %
-// A lane knob picks line A, line B or OFF, so the four lanes recombine into
-// one pattern.  FILL % is the ghost-layer density, MOT % the per-hit accent
+//   'a'..'h' core hit, that lane's voice map entry 0..7
+//   'A'..'H' optional hit, rolled by that lane's FILL %
+// A lane knob picks line A, line B, VARY or OFF, so the four lanes recombine
+// into one pattern.  VARY plays a seeded chop of the lane's own line A (line
+// B is a separate authored alternate and plays no part): Vary 0 is line A
+// unchanged, and integer moves repeat, skip, swap, push, pull, roll or drop
+// the hits of the unlocked steps, never a new voice, and never empty a bar.
+// The first half of each bar (steps 0..7) is locked while the lane's Vary
+// 1st-half switch is off (M2 F1 page, ENC5..8), so all seven moves act on
+// steps 8..15 of every bar; switched on, moves may change steps 0..7 too.
+// 1..3 = moves per bar, set per lane on the F2 VARY page (ENC1..4), together
+// with the per-lane Vary probability (ENC5..8): the chance that the lane rolls
+// a new chop at each loop pass.  FILL % is the ghost-layer density, MOT %
+// the per-hit accent
 // chance (it rides the existing per-voice drum accent mask, so the accent
 // velocity shapes the dynamics), VAR adds a rolled bar-end fill (none /
-// last beat / last half bar).
+// last beat / last half bar).  Core kick and snare hits (lowercase hits of
+// the KICK / SNARE lane; on VARY only where line A has a hit) always carry
+// the accent, while VARY-added hits stay unaccented unless MOT rolls them.
+// Manual step, accent, probability and ratchet edits sit in an overlay that
+// each bake merges on top of the style result, so VARY and style changes
+// keep them.  The Snare 2 knob (F3 FILL% page, row 2 ENC5,
+// 0..100 %, default 90) is the chance to drop the second snare hit of a
+// close pair (1 or 2 steps apart) when the pattern is baked.
 //
 // The page lives behind M2 on a DRUM track (indigo pad) and every knob turn
 // rebuilds the pattern LIVE; M3 = re-roll, M3 hold = undo (the shared
@@ -27,6 +44,7 @@
                            // PERC, the hi-hat foot; see Drum.cpp)
 #define DRUM_PHRASE 64     // the longest authored phrase (4 bars); a 16-step
                            // line repeats inside it
+#define DRUM_SNARE2_DEFAULT 90  // Snare 2 knob default (%)
 
 enum DrumLane : uint8_t {
   DRUM_KICK = 0, DRUM_SNARE, DRUM_HAT, DRUM_PERC, DRUM_LANES
@@ -36,8 +54,11 @@ enum DrumVar : uint8_t {
   DRUM_VAR_4,         // rolled fill over the last beat
   DRUM_VAR_8          // rolled fill over the last half bar
 };
+// Stored in the SEQ EEPROM block as A=0, B=1, OFF=2, VARY=3: VARY took the
+// unused code 3, so a save made before VARY existed still reads 2 as OFF
+// (Keyboard.cpp maps both ways).
 enum DrumLine : uint8_t {
-  DRUM_LINE_A = 0, DRUM_LINE_B, DRUM_LINE_OFF
+  DRUM_LINE_A = 0, DRUM_LINE_B, DRUM_LINE_VARY, DRUM_LINE_OFF
 };
 // Kit MAPPING of the DRUM track (SEQMODE3 ENC7, the TYPE slot).  CUSTOM is
 // the kit this controller drives (C1 bass drum, C#1 hand clap, D1/D#1 hats,
@@ -62,7 +83,11 @@ void    drumFillAdjust(int16_t counts);       // master FILL % (fans out)
 void    drumLaneFillAdjust(uint8_t lane, int16_t counts);
 void    drumMotAdjust(int16_t counts);        // master MOT % (fans out)
 void    drumLaneMotAdjust(uint8_t lane, int16_t counts);
-void    drumLineAdjust(uint8_t lane, int16_t counts);   // A / B / OFF
+void    drumLineAdjust(uint8_t lane, int16_t counts);   // A / B / VARY / OFF
+void    drumLineVaryAdjust(uint8_t lane, int16_t counts); // VARY moves per bar (0..3)
+void    drumLineVaryProbAdjust(uint8_t lane, int16_t counts); // VARY chance per loop (0..100 %)
+void    drumLineVaryHalfAdjust(uint8_t lane, int16_t counts); // VARY 1st-half switch (0/1)
+void    drumSnare2Adjust(int16_t counts);      // Snare 2: drop chance for a close 2nd snare (0..100 %)
 
 uint8_t drumGenre();                          // edit track
 uint8_t drumVar();
@@ -71,10 +96,14 @@ uint8_t drumLaneFill(uint8_t lane);
 uint8_t drumMot();
 uint8_t drumLaneMot(uint8_t lane);
 uint8_t drumLine(uint8_t lane);
+uint8_t drumLineVary(uint8_t lane);
+uint8_t drumLineVaryProb(uint8_t lane);   // percent 0..100
+uint8_t drumLineVaryHalf(uint8_t lane);   // 0 = steps 0..7 locked, 1 = open
+uint8_t drumSnare2();                     // percent 0..100
 
 const char* drumGenreName(uint8_t v);         // "HOUSE" ... "REGGAE"
 const char* drumVarName(uint8_t v);           // "off" "fill4" "fill8"
-const char* drumLineName(uint8_t v);          // "A" "B" "OFF"
+const char* drumLineName(uint8_t v);          // "A" "B" "VARY" "OFF"
 
 // persistence (the SEQ EEPROM block; blank 0xFF falls back to the default)
 void    drumGenreSet(uint8_t ch, uint8_t v);
@@ -84,6 +113,17 @@ void    drumLaneFillSet(uint8_t ch, uint8_t lane, uint8_t v);
 void    drumMotSet(uint8_t ch, uint8_t v);
 void    drumLaneMotSet(uint8_t ch, uint8_t lane, uint8_t v);
 void    drumLineSet(uint8_t ch, uint8_t lane, uint8_t v);
+void    drumLineVarySet(uint8_t ch, uint8_t lane, uint8_t v);
+void    drumLineVaryProbIdxSet(uint8_t ch, uint8_t lane, uint8_t idx); // 0..7 = 0..100 %
+void    drumLineVaryHalfSet(uint8_t ch, uint8_t lane, uint8_t v);      // 0/1
+void    drumSnare2Set(uint8_t ch, uint8_t v);      // 0..100 %
+// Manual edit overlay (RAM only): Keyboard.cpp calls these when the user
+// toggles a drum step/voice or its accent (the step table itself keeps
+// probability gates and ratchets through the bake).  drumBake merges the
+// overlay on top of the style result, so VARY re-chops and style / lane
+// changes keep the user's own edits.
+void    drumManualNote(uint8_t ch, uint8_t step, uint8_t note, bool on);
+void    drumManualAccent(uint8_t ch, uint8_t step, uint8_t note, bool on);
 uint8_t drumGenreOf(uint8_t ch);
 uint8_t drumVarOf(uint8_t ch);
 uint8_t drumFillOf(uint8_t ch);
@@ -91,8 +131,19 @@ uint8_t drumLaneFillOf(uint8_t ch, uint8_t lane);
 uint8_t drumMotOf(uint8_t ch);
 uint8_t drumLaneMotOf(uint8_t ch, uint8_t lane);
 uint8_t drumLineOf(uint8_t ch, uint8_t lane);
+uint8_t drumLineVaryOf(uint8_t ch, uint8_t lane);
+uint8_t drumLineVaryProbIdxOf(uint8_t ch, uint8_t lane);
+uint8_t drumLineVaryHalfOf(uint8_t ch, uint8_t lane);
+uint8_t drumSnare2Of(uint8_t ch);
 
-// Bake the preset into the edit track WITHOUT touching its pattern length: a
+// Loop poll (called once per loop pass from QESSEQ16.ino, beside driftPoll):
+// when a DRUM track is on the last step of its pass, every VARY lane rolls its
+// Vary probability; a hit moves to the next chop, so the next pass plays a new
+// chop (the locked first half stays).  No undo snapshot - the page's
+// drumProduce() still takes the snapshot.
+void    drumVaryPoll();
+
+// Bake the preset of the edit track WITHOUT touching its pattern length: a
 // DRUM track boots at 16 steps, so a style loops its first bar.  The whole
 // four-bar phrase is stamped into the step table anyway, the steps past the
 // length unplayed, so raising LEN (SEQMODE3 ENC2, or D# twice) uncovers bars

@@ -30,6 +30,14 @@ static uint8_t openVariant = 0;
 static uint8_t ledPct = 10;             // 10 % == the strip's usual 25/255
 static uint8_t scrPct = 100;            // full backlight
 
+// A brightness sweep is many detents in a row, and a save is an NVS commit:
+// the whole emulated page goes to flash with the cache off, under the playing
+// sequencer.  The record is therefore written once, when the gesture goes
+// quiet, or when the page closes - one write per sweep, not one per detent
+#define SETTINGS_SAVE_MS 300
+static bool savePending = false;
+static uint32_t saveQuietAt = 0;
+
 static void applyLedBrightness() {
   FastLED.setBrightness((uint8_t)((uint16_t)ledPct * 255 / 100));
   ledsShow();                           // otherwise it lands on the next frame
@@ -45,6 +53,18 @@ static void settingsSave() {
   b[3] = (uint8_t)(b[0] + b[1] + b[2]);
   EEPROM.put(DEV_EE_ADDR, b);   // put() writes only the bytes that changed
   cfgStoreCommit();             // ...and commit() is what reaches NVS
+}
+
+// a detent asks for the save; settingsTouchPoll() does it once the knob rests
+static void settingsSaveSoon() {
+  savePending = true;
+  saveQuietAt = millis();
+}
+
+static void settingsSaveFlush() {
+  if (!savePending) return;
+  savePending = false;
+  settingsSave();
 }
 
 static void settingsLoad() {
@@ -68,6 +88,7 @@ bool settingsOpen() { return pageUp; }
 // left slot (mode / open page) and the main band redraws from the live
 // bindings, so nothing of the page is left behind.
 static void settingsClose() {
+  settingsSaveFlush();   // closing the page ends the gesture: store it now
   pageUp = false;
   refreshHeader();
   refreshMainScreen();
@@ -79,6 +100,9 @@ void settingsTouchPoll() {
     settingsClose();
     return;
   }
+  // a pending brightness record goes out once the sweep has stopped
+  if (savePending && (uint32_t)(millis() - saveQuietAt) >= SETTINGS_SAVE_MS)
+    settingsSaveFlush();
   if (!scrTapHeader()) return;
   if (pageUp) {
     settingsClose();
@@ -101,7 +125,7 @@ void settingsAdjust(uint8_t ei, int16_t counts) {
     ledPct = (uint8_t)(v < 0 ? 0 : (v > 100 ? 100 : v));
     applyLedBrightness();
     headerAnnounceInt("LED Brightness", ledPct, "%");
-    settingsSave();
+    settingsSaveSoon();
     refreshMainScreen();
   } else if (ei == 1) {                     // screen brightness
     static int16_t res = 0;
@@ -111,7 +135,7 @@ void settingsAdjust(uint8_t ei, int16_t counts) {
     scrPct = (uint8_t)(v < 0 ? 0 : (v > 100 ? 100 : v));
     applyScrBrightness();
     headerAnnounceInt("Screen Brightness", scrPct, "%");
-    settingsSave();
+    settingsSaveSoon();
     refreshMainScreen();
   } else if (ei == 4) {                     // clock source
     // two-state, NO wrap (CW = EXTERNAL, CCW = INTERNAL), like SEQMODE3 ENC4

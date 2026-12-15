@@ -1284,15 +1284,17 @@ void handleButtonEvents() {
       refreshMainScreen();
     } else
     // DRUM page (open via M2): F1..F4 pick the knob SET - GROOVE (genre /
-    // VAR / FILL / MOT on ENC1..4), LINES (the four lane selectors on
-    // ENC1..4), FILL% and MOT% (the per-lane values on ENC1..4).  Clicking
-    // the armed set again returns to the base eight-knob row
+    // VAR / FILL / MOT on ENC1..4, Vary 1st-half switch per lane on ENC5..8),
+    // VARY (Vary amount per lane on ENC1..4, Vary probability per lane on
+    // ENC5..8), FILL% and MOT% (the per-lane values on ENC1..4).  The lane
+    // selectors (A / B / VARY / OFF) stay on the base row's ENC5..8.
+    // Clicking the armed set again returns to the base eight-knob row
     if (ev == EV_CLICKED && drumPageActive() &&
         kl >= groupControls[5] && kl <= groupControls[8]) {
       uint8_t idx = (uint8_t)(kl - groupControls[5]);      // 0..3
       uint8_t want = (drumSetSelGet() == idx) ? 0xFF : idx;
       drumSetSelSet(want);
-      static const char *const sn[4] = { "Groove", "Lines", "Fill %", "Motion %" };
+      static const char *const sn[4] = { "Groove", "Vary", "Fill %", "Motion %" };
       headerShow(want == 0xFF ? "Drum Pattern" : sn[idx]);
       if (logRoom(48)) {
         Serial.print("  drum set ");
@@ -2871,7 +2873,8 @@ void encCcIncoming(uint8_t ch, uint8_t cc, uint8_t val) {
 // block at 160 (Keyboard.cpp) when the CC set went from 8/20 CCs to 36 - the
 // two overlapped by 419 bytes, so every save of one invalidated the other
 // and nothing survived no matter how often you pressed REC.  The CC block
-// now sits after the SEQ block: 160 + 1398 = 1558, so 1600..2178 is free.
+// now sits right after the SEQ block: 160 + 1440 = 1600, so 1600..2178 is the
+// CC block itself (the SEQ block has no spare byte left before it).
 static const uint8_t CC_EE_MAGIC = 0xCE;
 static const uint16_t CC_EE_ADDR = 1600;
 static const uint16_t CC_EE_LEN = 579;
@@ -2881,7 +2884,7 @@ static const uint16_t CC_EE_LEN = 579;
 // only reaches flash on commit().  The Teensy 4.1 writes its emulated EEPROM
 // on every put() and has neither call, hence the guards.  Both are called for
 // the SEQ block too (Keyboard.cpp), so the whole layout is opened once here.
-#define CFG_EE_BYTES 2208   // 160 pad + 1398 SEQ + 579 CC + 14 flavor + 4 device
+#define CFG_EE_BYTES 2208   // 160 pad + 1440 SEQ + 579 CC + 14 flavor + 4 device
 
 void cfgStoreBegin() {
 #ifdef use_SC01Plus
@@ -2891,7 +2894,13 @@ void cfgStoreBegin() {
 
 void cfgStoreCommit() {
 #ifdef use_SC01Plus
+  // The commit is the flash write: the whole emulated page into NVS, cache
+  // off.  It is timed into the DIAG line's own section (4, "sav=") so a
+  // brightness sweep or a flavor save reads as its own stall instead of
+  // hiding inside "ev="
+  uint32_t t0 = micros();
   EEPROM.commit();
+  seqDiagNote(4, micros() - t0);
 #endif
 }
 
@@ -4377,16 +4386,22 @@ void handleEncoderEvents() {
           // DRUM page (M2 on a DRUM track): the armed F set picks which
           // parameter each encoder drives - 0xFF = the base row (GENRE /
           // VAR / FILL / MOT on ENC1..4, the four lane line selectors on
-          // ENC5..8), GROOVE = the first four, LINES / FILL% / MOT% = the
-          // same four encoders for the per-lane values.  Every turn
+          // ENC5..8), GROOVE = the first four plus the per-lane Vary
+          // 1st-half switch on ENC5..8, VARY / FILL% / MOT% = the same four
+          // encoders for the per-lane values, the VARY page keeps its ENC5..8
+          // for the per-lane Vary probability, and FILL% keeps ENC5 for the
+          // Snare 2 knob (chance to drop a close second snare).  Every turn
           // rebuilds the pattern in place (Drum.cpp takes the undo snapshot
           // once per burst), so a continuous turn undoes as one gesture
           uint8_t set = drumSetSelGet();
           int8_t prm = -1;
           if (set == 0xFF) prm = (ei <= 3) ? (int8_t)ei : (int8_t)(10 + ei - 4);
           else if (set == 0 && ei <= 3) prm = (int8_t)ei;
-          else if (set == 1 && ei <= 3) prm = (int8_t)(10 + ei);
+          else if (set == 0) prm = (int8_t)(60 + ei - 4);         // F1 row 2: Vary 1st half
+          else if (set == 1 && ei <= 3) prm = (int8_t)(50 + ei);   // F2 row 1: VARY amount
+          else if (set == 1) prm = (int8_t)(40 + ei - 4);          // F2 row 2: VARY probability
           else if (set == 2 && ei <= 3) prm = (int8_t)(20 + ei);
+          else if (set == 2 && ei == 4) prm = 70;                  // F3 row 2: Snare 2
           else if (set == 3 && ei <= 3) prm = (int8_t)(30 + ei);
           static const char *const lane[4] = { "Kick", "Snare", "Hat", "Perc" };
           char db[32];
@@ -4408,6 +4423,24 @@ void handleEncoderEvents() {
             drumLineAdjust(ln, ed);
             snprintf(db, sizeof(db), "%s Line %s", lane[ln],
                      drumLineName(drumLine(ln)));
+          } else if (prm >= 40 && prm <= 43) {
+            uint8_t ln = (uint8_t)(prm - 40);
+            drumLineVaryProbAdjust(ln, ed);
+            snprintf(db, sizeof(db), "%s Vary %u%%", lane[ln],
+                     (unsigned)drumLineVaryProb(ln));
+          } else if (prm >= 50 && prm <= 53) {
+            uint8_t ln = (uint8_t)(prm - 50);
+            drumLineVaryAdjust(ln, ed);
+            snprintf(db, sizeof(db), "%s Vary %u", lane[ln],
+                     (unsigned)drumLineVary(ln));
+          } else if (prm >= 60 && prm <= 63) {
+            uint8_t ln = (uint8_t)(prm - 60);
+            drumLineVaryHalfAdjust(ln, ed);
+            snprintf(db, sizeof(db), "%s Vary 1st %s", lane[ln],
+                     drumLineVaryHalf(ln) ? "ON" : "OFF");
+          } else if (prm == 70) {
+            drumSnare2Adjust(ed);
+            snprintf(db, sizeof(db), "Snare 2 %u%%", (unsigned)drumSnare2());
           } else if (prm >= 20 && prm <= 23) {
             uint8_t ln = (uint8_t)(prm - 20);
             drumLaneFillAdjust(ln, ed);

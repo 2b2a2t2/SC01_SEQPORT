@@ -35,6 +35,16 @@ static void isrChip3() { chipIrq[3] = true; }
 static void (*isrs[NUM_CHIPS])() = { isrChip0, isrChip1, isrChip2, isrChip3 };
 #endif
 
+// The touch log is a diagnostic only, and the CDC buffer fills whenever no
+// host reads the port (normal: the DAW owns the MIDI side).  An unguarded
+// print then BLOCKS the loop - a random stall that looks exactly like clock
+// lag - so a line is dropped here, never allowed to wait
+static void printTouchChange(uint8_t i, uint16_t cur) {
+  if (Serial.availableForWrite() < 32) return;
+  Serial.print("Chip "); Serial.print(i); Serial.print(" touched: 0x");
+  Serial.println(cur, HEX);
+}
+
 static bool beginChip(Adafruit_MPR121 &chip, uint8_t addr) {
   if (!chip.begin(addr, &Wire)) {
     Serial.print("MPR121 not found at 0x");
@@ -186,11 +196,8 @@ void pollTouchChips() {
     if (!chipIrq[i] && !beat && digitalRead(irqPins[i]) != LOW) continue;
     chipIrq[i] = false;
     currTouched[i] = chips[i].touched();
-    // Diagnostic: print touch status when changed
-    if (currTouched[i] != lastTouched[i]) {
-      Serial.print("Chip "); Serial.print(i); Serial.print(" touched: 0x");
-      Serial.println(currTouched[i], HEX);
-    }
+    // Diagnostic: print touch status when changed (dropped, never blocking)
+    if (currTouched[i] != lastTouched[i]) printTouchChange(i, currTouched[i]);
     handleTouches(i, currTouched[i], lastTouched[i]);
   }
 #else
@@ -205,9 +212,8 @@ void pollTouchChips() {
     if (!chipOk[i]) continue;   // a dead chip would just burn I2C timeouts
     currTouched[i] = chips[i].touched();
     if (currTouched[i] == lastTouched[i]) continue;
-    // Diagnostic: print touch status when changed
-    Serial.print("Chip "); Serial.print(i); Serial.print(" touched: 0x");
-    Serial.println(currTouched[i], HEX);
+    // Diagnostic: print touch status when changed (dropped, never blocking)
+    printTouchChange(i, currTouched[i]);
     handleTouches(i, currTouched[i], lastTouched[i]);
   }
 #endif

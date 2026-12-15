@@ -3,6 +3,7 @@
 #include "SeqClock.h"     // seqEditChannel, seqTrackOf, seqPatLenOf
 #include "Gen.h"          // genSeedOnce
 #include "Encoders.h"     // encDrain - accelerated FILL / MOT dials
+#include "DrumVary.h"     // seeded chop generator behind the VARY lane mode
 
 // parts written per step (the engine stores up to CHORD_MAX = 8 notes per
 // step; stepDrumWrite clamps to its own limit, this keeps the page's buffer
@@ -67,449 +68,7 @@ static const uint8_t kFillSnare[2] = { 40, 38 };
 static const uint8_t kFillTomHi[2] = { 46, 50 };
 static const uint8_t kFillTomLo[2] = { 44, 45 };
 
-// One bar (16 chars) or a four-bar phrase (64 chars) per line: '-' rest,
-// 'a'..'g' core hit, 'A'..'G' optional (rolled by that lane's FILL %).  Lane
-// order: KICK, SNARE, HAT, PERC; per lane [0] = line A, [1] = line B.  Both
-// lines are authored on every lane of every style (no silent lane):
-// the line selector is a musical choice on every lane, percussion most of
-// all (the perc lane carries real conga / tom / cowbell lines, not just the
-// bar-start accent).  Line B is a second choice - a ghost layer promoted to
-// hits, a different figure, an open hat or a pickup - never a copy of line A.
-static const char *const kGenre[DRUM_GENRES][DRUM_LANES][2] = {
-  // HOUSE - four on the floor, offbeat open hat, congas on the offbeats
-  { { "a---a---a---a---", "a---a---a-a-a-a-" },
-    { "----a-------a---", "----a---a-a-a---" },
-    { "--b---b---b---b-", "aAaAaAaAaAaAaAaA" },
-    { "c-a---a---a---a-", "ca-d--a--d-a--a-" } },
-  // TECHNO - driving, ghosted 16th hats, tom stabs + cowbell
-  { { "a---a---a---a---", "a---a---a-a---a-" },
-    { "----a-------a---", "----a---a-a-a---" },
-    { "--b---b---b---b-", "AaAaAaAaAaAaAaAa" },
-    { "c--e-------f----", "c-g---a---g---a-" } },
-  // BREAKS - four-bar breakbeat groove: syncopated kicks, clean backbeat,
-  // light ghost notes and changing hats/perc. No adjacent main snare hits.
-  { { "a-------a--a----" "a-----a---a-----"
-      "a-------a--a----" "a-----a---a--a--",
-      "a-------a---a---" "a---a-----a-----"
-      "a-------a---a---" "a---a-----a--a--" },
-    { "----A--a-a--A---" "----A--a-a--A---" "----A--a-a--A---" "----A--a-a--A---", "----A-------A-aa----A-------A-aa----A-------A-aa----A-------A-aa"},
-    { "a-a-a-a-a-a-a-a-" "a-a-a-a-a-a-a-b-"
-      "a-a-a-a-a-a-a-a-" "a-a-a-a-a-a-a-b-",
-      "a-a-a-a-a-a-a-a-" "a-a-a-a-a-a-b-a-"
-      "a-a-a-a-a-a-a-a-" "a-a-a-a-a-a-b-a-" },
-    { "d---a---d---a---" "d---a---d--a----"
-      "d---a---d---a---" "d---a---d--e-f--",
-      "d---a---d---a---" "--a-d---d---a---"
-      "d---a---d---a---" "d---a---d--e-f--" } },
-  // HIPHOP - laid-back kick, ghost snares, lazy congas
-  { { "a-----a-a-------", "a--a--a---a--a--" },
-    { "----a-------a---", "----a--Aa-a-a--A" },
-    { "aAaAaAaAaAaAaAaA", "--b---b---b---b-" },
-    { "c-------d---a---", "---a--d----a--d-" } },
-  // TRAP - sparse kick, hat rolls, 808 cowbell
-  { { "a-----a---a--a--", "a---a---a-a---a-" },
-    { "----a-------a---", "----a--a---a--a-" },
-    { "aaaaaaaaaaaaaaaa", "aAaAaAaAaAaAaAaA" },
-    { "c--g----g---g---", "--a-a--a--a-A--A" } },
-  // JUNGLE - the jungle two-step, the backbone of the break canon: KICK on the
-  // ONE and on the & of 3 (steps 0 and 10), SNARE on 2 and 4 (steps 4 and 12),
-  // so the bar reads "boom, tchak ... boom, tchak" under the ride 8ths.  Line A
-  // is that clean two-step; the Apache bongo figure rides the perc lane.  Line
-  // B is the chopped break: the Amen's e-of-1 kick and double kick on the &/a
-  // of 3, the a-of-2 snare pickup (bars 1-2), the Think break's two-in-a-row
-  // snare into 2 and 4 (bar 3), and bar 4 enters on the e of 1 with the open
-  // hat lifting into the next phrase
-  { { "a---------a-----" "a---------a-----"
-      "a---------a-----" "a---------a-----",
-      "a-a-------a-----" "a-a-------aa----"
-      "a-a-----a-a-----" "--aa------a-----" },
-    { "----a-------a---" "----a-------a---"
-      "----a-------a---" "----a-------a---",
-      "----a--a-a--a---" "----a--a-a--a---"
-      "---aa------aa---" "----a--a-a--a--a" },
-    { "a-a-a-a-a-a-a-a-" "a-a-a-a-a-a-a-a-"
-      "a-a-a-a-a-a-a-a-" "a-a-a-a-a-a-a-b-",
-      "aaaaaaaaaaaaaaaa" "aaaaaaaaaaaaaaaa"
-      "aaaaaaaaaaaaaaaa" "aaaaaaaaaaaaaaaa" },
-    { "d-d----d-a------" "d-d----d-a--d---"
-      "d-d----d-a------" "--a-d-a---e-f---",
-      "d--a-d--a--d-a--" "--a-d--a--d--a-d"
-      "d-a--d-a--a-d-a-" "---e-f-e---a-d-a" } },
-  // FUNK - tight four-bar pocket: steady 16th hats, syncopated kick,
-  // snare on beats 2 and 4, with occasional non-adjacent optional ghost notes.
-  // The main snare never doubles on neighboring 16ths around beat 4.
-  { { "a-a-------a-----" "a-a-------a--a--"
-      "a-a-------a-----" "a-a-------a--a--",
-      "a-a-------a-----" "a-a--a----a-----"
-      "a-a-------a-----" "a-a--a----a--a--" },
-    { "----A--a-a--A--a" "----A--a-a--A--a" "----A--a-a--A--a" "----A--a-a--A--a", "----A--a-a--A-------A--a-a--A-------A--a-a--A-------A--a-a--A---"},
-    { "aaaaaaaaaaaaaaaa" "aaaaabaaaaaaaaaa"
-      "aaaaaaaaaaaaaaaa" "aaaaabaaaaaaabaa",
-      "aAaAaAaAaAaAaAaA" "aaaaabaaaaaaaaaa"
-      "aAaAaAaAaAaAaAaA" "aaaaabaaaaaaabaa" },
-    { "g---------------" "----------------"
-      "----------------" "--------------ef",
-      "----------------" "----------------"
-      "g---------------" "--------------ef" } },
-  // ROCK - straight backbeat, ghosted 16ths, cowbell + tom fill
-  { { "a-----a---a-----", "a-----a---a--a-a" },
-    { "----a-------a---", "----a----a--a-a-" },
-    { "aAaAaAaAaAaAaAaA", "--b---b---b---b-" },
-    { "c-----g-----g---", "c--e--f--e--f---" } },
-  // JAZZ - fast swing with sticks, after the NMEA All-State Jazz Drum Kit
-  //   Style Patterns Set D "Fast Swing" page (nmeanebraska.org, Set D,
-  //   h = c. 132): the ride plays the six-note pattern 1 / 2 / "2 a" / 3 / 4 /
-  //   "4 a" (steps 0/4/7/8/12/15 of each bar on this straight grid), the
-  //   hi-hat closes with the foot on 2 and 4 (perc lane, 'h' = 38 closed hat), the
-  //   bass drum feathers the quarters and the snare comps instead of keeping a
-  //   backbeat.  Four bars: the comping answers itself, line B moves the
-  //   comping, drops the bar-3 foot hat and adds the bass drum bomb
-  { { "a---a---a---a---a---a---a---a---a---a---a---a---a---a---a---a---",
-      "a---a---a---a---a---a---a-a-a---a---a---a---a---a---a---a-a-a---" },
-    { "------a----a------------------a-------a---a-----------a-----a---",
-      "----------a-----------a-------a--------------a--------a---a---a-" },
-    { "a---a--aa---a--aa---a--aa---a--aa---a--aa---a--aa---a--aa---a--a",
-      "a---a-a-a---a-a-a---a-a-a---a-a-a---a-a-a---a-a-a---a-a-a---a-a-" },
-    { "----h-------h-------h-------h-------h-------h-------h-------h---",
-      "----h-------h-------h-------h---------------h-------h-------h---" } },
-  // LATIN - son clave on the snare lane, conga tumbao.  Four bars: the
-  // clave holds, the congas and the kick answer it and bar 4 turns it around
-  { { "a--a--a---a--a--a--a--a---a--a-aa--a--a---a--a--a--a--a-a-a--a--",
-      "a--a--a---a-a-a-a--a--a---a-a---a--a--a---a-a-a-a--a--a---a-a-a-" },
-    { "c--c--c---c-c---c--c--c---c-c---c--c--c---c-c-c-c--c--c---c-c---",
-      "----b-------b-------b-----b-b-------b-------b-------b-----b-b-b-" },
-    { "aAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAAa",
-      "--b---b---b---b---b---b---b---b---b---b---b---b-----b---b---b-b-" },
-    { "c--d--a---d--a--c--d--a-d-d--a--c--d--a---d--a-dc-d--a-d--a-d-a-",
-      "--a-a--d--a-a--d--a-a--d-a-a-a----a-a--d--a-a--d--a-a--d--a-a-d-" } },
-  // AFRO - 3-2 feel, conga conversation
-  { { "a-----a---a--a--", "a--a--a---a-a---" },
-    { "----a-------a---", "----a-----a---a-" },
-    { "aAaAaAaAaAaAaAaA", "--b---b---b---b-" },
-    { "c-a--d-a--a--d-a", "--a-a--d--a-a--d" } },
-  // ELECTRO - machine kick, clap backbeat, cowbell
-  { { "a-----a---a-----", "a--a--a-a-a-----" },
-    { "----b-------b---", "----b--b---b--b-" },
-    { "aAaAaAaAaAaAaAaA", "--b---b---b---b-" },
-    { "c------g---g----", "--g--g---g--g---" } },
-  // DNB - the two-step, the drum & bass backbone heard as "boom, tchak, boom,
-  // tchak": KICK on the ONE and on the & of 3 (steps 0 and 10), SNARE on 2 and
-  // 4 (steps 4 and 12), ride 8ths all the way (HAT A) with the crash on the &
-  // of 3 of bar 4.  The backbeat never moves off 2 and 4.  Line B is the jungle
-  // chop over 16th hats: the same two-step spine plus the Amen's e-of-1 kick,
-  // the double kick on the &/a of 3 and the a-of-2 / a-of-3 snare pickups;
-  // PERC B is the cowbell on the & of 3, PERC A the tom pickup into the phrase
-  { { "a---------a-----" "a---------a-----"
-      "a---------a-----" "a---------a-----",
-      "a-a-------a-----" "a-a-------aa----"
-      "a-a-------a-----" "--aa------a-----" },
-    { "----a-------a---" "----a-------a---"
-      "----a-------a---" "----a-------a---",
-      "----a--a-a--a---" "----a--a-a--a---"
-      "----a--a-a--a---" "----a--a-a--a--a" },
-    { "a-a-a-a-a-a-a-a-" "a-a-a-a-a-a-a-a-"
-      "a-a-a-a-a-a-a-a-" "a-a-a-a-a-d-a-a-",
-      "aaaaaaaaaaaaaaaa" "aaaaaaaaaaaaaaaa"
-      "aaaaaaaaaaaaaaaa" "aaaaaaaaaaaaaaaa" },
-    { "----------------" "----------------"
-      "----------------" "--------------ef",
-      "--------g-------" "--------g-------"
-      "--------g-------" "--------g-------" } },
-  // GARAGE - 2-step shuffle: swung 8ths on the hats, skipped kick.
-  // Four bars: the kick and snare ghost in, bar 4 shuffles the turnaround
-  { { "a---------a-----a---------a-----a---------a--a--a---------a-a---",
-      "a-----a---a---a-a-----a---a---a-a-----a-a-a---a-a-----a---a-a-a-" },
-    { "----a-------a-------a-------a-------a-------a-------a---a---a-a-",
-      "----a--a----a--a----a--a----a--a----a--a--a-a--a----a--a---a-a-a" },
-    { "a--aa--aa--aa--aa--aa--aa--aa--aa--aa--aa--aa--aa--aa--aa--aa-aa",
-      "a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-aa" },
-    { "c---a---d---a---c---a---d---a---c---a---d---a-d-c---a-d-a---a-d-",
-      "--a--d-a--a--d-a--a--d-a--a--d-a--a--d-a--a--d-a--a--d-a--a-d-a-" } },
-  // PUNK - fast straight 8ths, no-nonsense backbeat
-  { { "a-------a-------", "a-----a-a-----a-" },
-    { "----a-------a---", "----a--a----a--a" },
-    { "a-a-a-a-a-a-a-a-", "AaAaAaAaAaAaAaAa" },
-    { "c-----e-----f---", "----e--f----e--f" } },
-  // SKA - offbeat skank, cowbell on the up-beats
-  { { "a-------a-------", "a---a---a---a---" },
-    { "----a-------a---", "----a---a---a-a-" },
-    { "--a---a---a---a-", "--b---b---b---b-" },
-    { "c-g---g---g---g-", "c-a-a--a-a--a-a-" } },
-  // DISCO - four on the floor, open hats, conga groove
-  { { "a---a---a---a---", "a---a---a-a-a-a-" },
-    { "----b-------b---", "----b---b---b--b" },
-    { "--b---b---b---b-", "aAaAaAaAaAaAaAaA" },
-    { "c--a---a---a---a", "---a-d-a---a-d-a" } },
-  // REGGAE - steppers, after Online Sequencer "Reggae Beat" (#1730623):
-  // kick on every beat, snare on 2 and 4, closed hats pushed on the 16th
-  // before each beat, claves on the ONE, open hat + cowbell on the 4&
-  // (step 14) lifting into the next bar, percussion tumbao on B, shaker 8ths
-  // on the hat B.  Four bars: bar 4 answers the turnaround
-  { { "a---a---a---a---a---a---a---a---a---a---a---a---a---a---a---a-a-",
-      "a---a-a-a---a-a-a---a-a-a---a-a-a---a-a-a---a-a-a---a-a-a-a-a-a-" },
-    { "c---a-------a---c---a-------a---c---a-------a---c---a---c---a---",
-      "----b-------b--c----b-------b--c----b-------b--c----b-----c-b--c" },
-    { "a--aa--aa--aa-b-a--aa--aa--aa-b-a--aa--aa--aa-b-a--aa--aa--aa-b-",
-      "c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c---" },
-    { "b-----c---a---g-b-----c---a---g-b-----c---a---g-b-----c---a-a-g-",
-      "---a--d--a---g-----a--d--a---g-----a--d--a---g-----a--d--a-a-g--" } },
-
-  // --- the nine below come from "Drum Patterns Cheat Sheet" (The Sonic
-  // Secrets): two bars of 16ths per genre, folded into these four lanes.
-  // Sheet rows -> lanes: Kick = KICK; Snare/Clap/Rim = SNARE ('a'/'b'/'c',
-  // rim as claves / side stick); Closed/Open/Crash/Shaker = HAT
-  // ('a'/'b'/'d'/'c').  A sheet ghost note is written upper-case here, so it
-  // rides that lane's FILL % (a soft layer) instead of being an always-on hit;
-  // line B is the same pattern with the ghosts promoted to plain hits.  The
-  // sheet's 1/32 rolls have no step here, so a rolled hit is just a hit.  The
-  // sheet has no percussion row, so the PERC lane carries an authored cowbell /
-  // conga / tom line per style, with A and B different; the bar-end VAR fill adds
-  // its snare and tom run on top of that lane instead of filling an empty one
-  //  DRILL - half-time snare, 3-3-2 hats, sliding 808s
-  //  Percussion: cowbell stabs with the kick (B: cowbell on 2 and 4, hi conga answering)
-  { { "a---------a-------a-------------", "a---------a-------a-------a-----"},
-    { "-------Aa----c--------c-----a--A", "-------aa----c--------c-----a--a" },
-    { "a--a--a-a--a--a-a--a--a-a--a-aa-", "aaaaaaaaaaaaaaabaaaaaaaaaaaaaaab"},
-    { "g-----b---g-------g---b---------", "----a---g---a-------a---g---a---" } },
-  // BOOMBAP - swung 16ths, hard snare on 2 and 4
-  //  Percussion: mid conga on the offbeat 8ths (B: cowbell on the backbeat, hi conga on 7 and 23)
-  { { "a------a--a-----a-a-------a--a--", "a------a--a-----a-------a-------"},
-    { "----a-------a-------a-------a---", "----a-A-----a-------a-A-----a---"},
-    { "a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-aa", "a-a-a-a-a-a-a-b-a-a-a-a-a-a-a-b-"},
-    { "--b---b---b---b---b---b---b---b-", "----g--a----g-------g--a----g---" } },
-  // LOFI - lazy swing, soft kick, ghosted off-beat hats
-  //  Percussion: hi conga lazily, low conga on the & of 4 (B: mid conga offbeats, hi conga on the ONE)
-  { { "a------a--a-----a-------a-----a-", "a------a--a-----a-------a--a----"},
-    { "----a-------a-------a-------a---", "----a--A----a-------a--A----a---"},
-    { "a-A-a-A-a-A-a-A-a-A-a-A-a-A-a-Aa", "a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-aa" },
-    { "--a-------a---d---a-------a---d-", "a-----b-------b-a-----b-------b-" } },
-  // POP - kick and snare backbeat, steady 8th hats, clap on the snare
-  //  Percussion: cowbell on the quarters (B: mid conga on the offbeat 8ths)
-  { { "a------a-a------a------a-a---a--", "a------a-a------a------a-a------"},
-    { "----b-------b-------b-------b---", "----b-------b-------b-------b--b"},
-    { "a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-b-", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaba"},
-    { "g-------g-------g-------g-------", "--b---b---b---b---b---b---b---b-" } },
-  // RNB - laid-back swing, 16th hats with ghosts, clap on 2 and 4
-  //  Percussion: hi conga with the low conga answering (B: cowbell on the clap)
-  { { "a------a--a-----a-a-------a-----", "a------a--a-----a---------a---a-"},
-    { "----b--C----b-C-----b------Cb---", "----b--c----b-c-----b------cb---" },
-    { "a-aAa-aAa-aAa-aAa-aAa-aAa-aaa-aA", "a-aaa-aaa-aaa-aaa-aaa-aaa-aaa-aa" },
-    { "--a---d---a---d---a---d---a---d-", "----g-------g-------g-------g---" } },
-  // JERSEY - five-kick pattern, claps on 2 and 4, fast kick runs
-  //  Percussion: cowbell with the clap (B: hi conga on the offbeat 8ths)
-  { { "a---a---a-a---a-a---a---a-a---a-", "a---a---a-a---a-a---a---a-a-a--a"},
-    { "----b-------b-------b-------b---", "----b------bb-------b------bb---"},
-    { "--a---a---a---a---a---a---a---a-", "a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-"},
-    { "a---g-------g---a---g-------g---", "--a---a---a---a---a---a---a---a-" } },
-  // AMAPIANO - soft four-on-the-floor, busy shaker, skipping rim
-  //  Percussion: hi conga 8ths with the low conga on the beats (B: mid conga on the a of each beat)
-  { { "a---a---a---a---a---a---a---a---", "a---a-a-a---a---a---a-a-a---a---"},
-    { "c--cb-c---c-b---c--cb-c---c-b---", "c--cb-c---c-b-b-c--cb-c---c-b-b-"},
-    { "c-bc--b---b-c-b-c-bc--b---b-c-b-", "cccccccccccccccccccccccccccccccc"},
-    { "--a-d-a---a-d-a---a-d-a---a-d-a-", "---b---b---b---b---b---b---b---b" } },
-  // DUBSTEP - half-time snare on 3, sparse kick, room for the bass
-  //  Percussion: cowbell with the drop kick, hi tom on the & of 3 (B: cowbell on the backbeat, mid tom)
-  { { "a---------a-----a-----a---------", "a---------a-----a-------a-------"},
-    { "--------a---------------a-------", "--------a--------------aa-------"},
-    { "a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-", "aaaaaaaaaaaaaaabaaaaaaaaaaaaaaab"},
-    { "g-----------e---g-----------e---", "--------g-----f---------g-----f-" } },
-  // REGGAETON - dembow: kick on every beat, snare on the 3-3-2 off-beats
-  //  Percussion: cowbell with the dembow (B: hi conga on the dembow, low conga answering)
-  { { "a---a---a---a---a---a---a---a---", "a---a---a---a-a-a---a---a---a-a-"},
-    { "---a--a----a--a----a--a----a--a-", "---a--a----a--a----a--a----a----"},
-    { "a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-a-", "a-a-a-a-a-a-a-aba-a-a-a-a-a-a-ab"},
-    { "---g-------g-------g-------g----", "--d---a---d---a---d---a---d---a-" } },
-
-  // BOSSA - bossa nova after the Lumbeat drum-machine reference (Latin page,
-  //   "Bossa nova on the rim"): the cross-stick clave rides the snare lane as
-  //   claves, the surdo kick pairs each hit with a soft one just ahead of it, the
-  //   hats stay on the quarters (line B is the same bar with the soft 16ths
-  //   underneath, rolled by FILL).  The congas keep the bossa feel: the hi conga
-  //   on the & of every beat, the low conga on 2 and 4 (line B: mid conga there
-  //   and an open hi conga on the last 16th into the next bar)
-  { { "a--aa--aa--aa--a", "a---a---a---a---" },
-    { "c--c--c---c--c--", "c--c--c-c-c--c--" },
-    { "a---a---a---a---", "aAaAaAaAaAaAaAaA" },
-    { "--a-d-a---a-d-a-", "--a-b-a---a-b-aa" } },
-  // SAMBA - samba after the Lumbeat reference (Latin page): the rim plays the
-  //   samba 16th figure, the shaker sits on the fourth 16th of every beat, and the
-  //   kick is the surdo on both halves of the bar.  Line B is the full shaker.
-  //   The congas walk under it: hi conga on the 8ths, low conga on the last 16th
-  //   of each beat (line B: mid conga answering, hi conga on the beats)
-  { { "a--aa--aa--aa--a", "a---a--aa---a--a" },
-    { "c-cc--c--cc--c-c", "c-cc--c-ccc--c-c" },
-    { "---c---c---c---c", "cccccccccccccccc" },
-    { "a-ada-ada-ada-ad", "a-bda-bda-bda-bd" } },
-  // SON - son clave 3-2 with a conga tumbao (Lumbeat Latin page).  The page's
-  //   clave grids count eighths, so every stroke sits on a 16th of this 32-step
-  //   line: clave 0/6/12/20/24, high conga on the tumbao, low conga on the open
-  //   tones, a soft bombo on the ONE of each bar
-  { { "a-------a-------a-------a-------", "a-------a-------a---------------" },
-    { "c-----c-----c-------c---c-------", "c-----c-----c-------c---c-----c-" },
-    { "c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-", "c-c-c-c-c-c-c-cbc-c-c-c-c-c-c-cb" },
-    { "a-a-a---a-a-d-d-a-a---a-a-a-d-d-", "b-a-a-b-a-a-b---a-a---a-a-a---b-" } },
-  // RUMBA - rumba clave 3-2: the same five strokes as SON with the third one
-  //   late (0/6/14/20/24), so the figure tips off balance.  Shaker 8ths, high
-  //   conga answering, low conga on the open tones (Lumbeat Latin page)
-  { { "a---------------a---------------", "a-------a-------a---------------" },
-    { "c-----c-------c-----c---c-------", "c-----c-------c-----c---c---c---" },
-    { "c---c---c---c---c---c---c---c---", "c---c---c---c--bc---c---c---c--b" },
-    { "--a-a-----a-d-----a-a-----a-d---", "--a-a-----a-d-d---a-a-----a-d-d-" } },
-  // CHACHA - chachacha after the Lumbeat reference (Latin page): cowbell
-  //   quarters on the perc lane, guiro 8ths on the hat lane, claves on the dance
-  //   pulse (2 and 4), low conga on the 4& (line B), kick on the ONE and the last
-  //   16th
-  { { "a-------------a-", "a-------a-----a-" },
-    { "----c-------c---", "----c-------c--c" },
-    { "c-c-c-c-c-c-c-c-", "c---c-c-c---c-c-" },
-    { "g---g---g---g---", "g---g---g---g-d-" } },
-  // HARDROCK - half-time heavy rock after the Lumbeat reference (Rock and pop page):
-  //   the backbeat only arrives on beat 3, the kick answers on the & of 2 and the
-  //   & of 3, hats on the 8ths with an open hat on the last one (line B)
-  //   Percussion: cowbell on the quarters with the tom pickup on the last
-  //   beat (line B: cowbell on 2 and 4, hi/mid/hi tom walking down the end)
-  { { "a------a--a-----", "a------a--a---a-" },
-    { "--------a-------", "--------a---a---" },
-    { "a-a-a-a-a-a-a-a-", "a-a-a-a-a-a-a-b-" },
-    { "g---g---g---g-ef", "----g-------gefe" } },
-  // POPROCK - driving pop rock after the Lumbeat reference (Rock and pop page): the
-  //   kick doubles up on every beat and its & (1 and 3 here), even 8th hats, plain
-  //   2 and 4 backbeat; line B opens the hat on the last 8th
-  //   Percussion: cowbell on the & of 1 / 3 and on 2 / 4, line B a tom run
-  //   over the last beat
-  { { "a-a-----a-a-----", "a-a-----a-a---a-" },
-    { "----a-------a---", "----a-------a--a" },
-    { "a-a-a-a-a-a-a-a-", "a-a-a-a-a-a-a-b-" },
-    { "--g-g-----g-g---", "--g-------g-eeff" } },
-  // FUSION - linear jazz-funk after the Lumbeat reference (Funk and soul page): in a
-  //   linear groove no two drums play at once.  The kick takes 1, the e of 1 and
-  //   the & of 3, the snare the backbeat plus two ghost pickups, the hats fill the
-  //   16ths nobody else uses.  Line B moves the ghosts onto the line
-  //   Percussion: the cowbell marks the 8ths (B: the offbeat 8ths) - it is a
-  //   separate layer, so the kit keeps its one-drum-per-step rule
-  { { "a--a------a-----", "a--a------a---a-" },
-    { "----a--A----a--A", "----a--a----a--a" },
-    { "-aa--aa-aa-a-aa-", "a-a-a-a-a-a-a-a-" },
-    { "g-g-g-g-g-g-g-g-", "--g---g---g---g-" } },
-  // NEOSOUL - the Lumbeat "ghost notes around the backbeat" funk beat: the snare
-  //   plays 2 and 4 hard and three soft ghosts between them, the kick sits on the
-  //   ONE, the e of 1, the & of 2 and the & of 3, hats 8ths (line B rolls the
-  //   16ths under them)
-  //   Percussion: cowbell on the backbeat with the mid conga answering (B: hi
-  //   and low conga on the same steps)
-  { { "a-a----a--a-----", "a-a----a--a---a-" },
-    { "----a-A--A--a-A-", "----a-a--a--a-a-" },
-    { "a-a-a-a-a-a-a-a-", "aAaAaAaAaAaAaAaA" },
-    { "----g-b-----g-b-", "--a---d---a---d-" } },
-  // BOOGIE - the Lumbeat "open hats on the offbeat" funk beat: the closed hat
-  //   plays the 8ths the open hat does not, the open hat lands on the & of 2 and
-  //   the & of 4, the kick answers off the beat on the & of 1 and the & of 3
-  //   Percussion: cowbell on the quarters (B: mid conga on the & of each beat)
-  { { "a--a----a--a----", "a--a----a--a--a-" },
-    { "----a-------a--A", "----a-------a--a" },
-    { "a-a-a-b-a-a-a-b-", "a-a-a-a-a-a-a-a-" },
-    { "g---g---g---g---", "--b---b---b---b-" } },
-  // SALSA - salsa after the Latin convention: son clave 2-3 on the rim (the
-  //   snare lane plays claves), conga tumbao on the perc lane (hi conga on the
-  //   beats, mid conga answering, low conga open tone on the & of 2 and 4), the
-  //   shaker 8ths on the hat lane, a soft bombo on the ONE of each bar.  Two
-  //   bars: the clave turns around in bar 2 (line A), the cascara answer on B
-  { { "a---------------a---------------", "a-------a-------a---------------" },
-    { "----c---c-------c-----c-----c---", "----c---c---c---c-----c-----c-c-" },
-    { "c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-", "cccccccccccccccccccccccccccccccc" },
-    { "a--b--d-a--b--d-a--b--d-a--b--d-", "a---d-b-a---d-b-a---d-b-a---d-b-" } },
-  // MAMBO - mambo after Rhythm Dictionary "Mambo bell (timbale bell, 2-3)"
-  //   (rhythmdictionary.com/p/mambo-bell): the bell reads x.xx.xx. | x.x.xx.x
-  //   on the eighth-note grid, i.e. steps 0/4/6/10/12 | 16/20/24/26/30; the
-  //   snare lane carries the 2-3 son clave as claves, the hat lane the 8th
-  //   shaker, and the conga marcha (slap on 2, open tones on 4 and 4&) is the
-  //   perc line B while the bombo pushes the fifth on the & of 2
-  { { "a-----a---------a-----a---------", "a-------a-------a-------a-------" },
-    { "----c---c-------c-----c-----c---", "----c---c-------c-----c-----c-c-" },
-    { "c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-", "c-c-c-c-c-c-c-cbc-c-c-c-c-c-c-cb" },
-    { "g---g-g---g-g---g---g---g-g---g-", "----a-b-----d-d-----a-b-----d-d-" } },
-  // MERENGUE - merengue after Rhythm Dictionary "Merengue (piano jaleo +
-  //   tambora)" (rhythmdictionary.com/p/merengue-jaleo): the tambora plays the
-  //   palitos on the rim through the first half of the bar (snare lane as
-  //   claves), a muted slap on beat 3 (hi tom) and three open tones rolling
-  //   into the next downbeat (low drum); the guira scrapes every eighth on the
-  //   hat lane, the bass holds 1 and 3 and pushes the fifth on the & of 2
-  { { "a-------a-------a-------a-------", "a-----a-a-----a-a-----a-a-----a-" },
-    { "c-c-c-c---------c-c-c-c---------", "c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-" },
-    { "c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-", "cccccccccccccccccccccccccccccccc" },
-    { "--------e----ddd--------e----ddd", "--------e---e-dd--------e---e-dd" } },
-  // CUMBIA - cumbia after Rhythm Dictionary "Cumbia"
-  //   (rhythmdictionary.com/p/cumbia): the guacharaca plays "chk - chk-chk"
-  //   (a hit on each beat and two short ones on the & and the a) on the hat
-  //   lane, the llamador keeps 2 and 4 and the alegre answers on every off-beat
-  //   (perc lane), the kick marks 1 and 3, and the snare lane reads the off-beat
-  //   chord stab - the accordion / guitar comp of the style - as a clap
-  { { "a-------a-------a-------a-------", "a-----a-a-----a-a-----a-a-----a-" },
-    { "--b---b---b---b---b---b---b---b-", "--b-c-b---b-c-b---b-c-b---b-c-b-" },
-    { "c-ccc-ccc-ccc-ccc-ccc-ccc-ccc-cc", "c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-c-" },
-    { "--a-d-a---a-d-a---a-d-a---a-d-a-", "--b-d-a---b-d-a---b-d-a---b-d-a-" } },
-};
-
-static const char *const kGenreName[DRUM_GENRES] = {
-  "HOUSE", "TECHNO", "BREAKS", "HIPHOP", "TRAP", "JUNGLE",
-  "FUNK", "ROCK", "JAZZ", "LATIN", "AFRO", "ELECTRO",
-  "DNB", "GARAGE", "PUNK", "SKA", "DISCO", "REGGAE",
-  "DRILL", "BOOMBAP", "LOFI", "POP", "RNB", "JERSEY",
-  "AMAPIANO", "DUBSTEP", "REGGAETON",
-  "BOSSA", "SAMBA", "SON", "RUMBA", "CHACHA",
-  "HARDROCK", "POPROCK", "FUSION", "NEOSOUL", "BOOGIE",
-  "SALSA", "MAMBO", "MERENGUE", "CUMBIA"
-};
-
-// Four-to-the-floor styles: the kick on every beat (steps 0/4/8/12) is
-// accented on EVERY hit, whatever MOT rolled.  The pulse of a four-on-the-
-// floor beat is the style's identity, so it must not depend on a dice roll;
-// MOT keeps shaping the other voices and any off-beat kick a B line adds.
-// Only the beats the kick line actually plays are touched, so a lane set to
-// OFF stays silent instead of being ghosted in.
-static const bool kFourFloor[DRUM_GENRES] = {
-  true,   // HOUSE
-  true,   // TECHNO
-  false,  // BREAKS
-  false,  // HIPHOP
-  false,  // TRAP
-  false,  // JUNGLE
-  false,  // FUNK
-  false,  // ROCK
-  false,  // JAZZ
-  false,  // LATIN
-  false,  // AFRO
-  false,  // ELECTRO
-  false,  // DNB
-  false,  // GARAGE
-  false,  // PUNK
-  false,  // SKA
-  true,   // DISCO
-  true,   // REGGAE (steppers: the kick is on every beat)
-  false,  // DRILL
-  false,  // BOOMBAP
-  false,  // LOFI
-  false,  // POP
-  false,  // RNB
-  false,  // JERSEY
-  true,   // AMAPIANO (soft four-on-the-floor)
-  false,  // DUBSTEP
-  true,   // REGGAETON (dembow: the kick is on every beat)
-  false,  // BOSSA
-  false,  // SAMBA
-  false,  // SON
-  false,  // RUMBA
-  false,  // CHACHA
-  false,  // HARDROCK
-  false,  // POPROCK
-  false,  // FUSION
-  false,  // NEOSOUL
-  false,  // BOOGIE
-  false,  // SALSA
-  false,  // MAMBO
-  false,  // MERENGUE
-  false   // CUMBIA
-};
+#include "DrumTables.h"
 
 // --- per-track parameters ---------------------------------------------------
 static uint8_t dGenre[16]  = { 0 };                    // HOUSE
@@ -519,6 +78,45 @@ static uint8_t dLine[16][DRUM_LANES] = {
   { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 },
   { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 },
   { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }
+};
+static uint8_t dVary[16][DRUM_LANES] = {               // VARY moves per bar
+  { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 },
+  { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 },
+  { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 },
+  { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }
+};
+// VARY probability: 8 levels (0..7), shown as a percent (0..100)
+static const uint8_t kProbPct[8] = { 0, 15, 30, 45, 60, 75, 90, 100 };
+static uint8_t dVaryProb[16][DRUM_LANES] = {           // chance per loop pass (index 0..7)
+  { 7, 7, 7, 7 }, { 7, 7, 7, 7 }, { 7, 7, 7, 7 }, { 7, 7, 7, 7 },
+  { 7, 7, 7, 7 }, { 7, 7, 7, 7 }, { 7, 7, 7, 7 }, { 7, 7, 7, 7 },
+  { 7, 7, 7, 7 }, { 7, 7, 7, 7 }, { 7, 7, 7, 7 }, { 7, 7, 7, 7 },
+  { 7, 7, 7, 7 }, { 7, 7, 7, 7 }, { 7, 7, 7, 7 }, { 7, 7, 7, 7 }
+};
+// VARY 1st-half switch: 0 = steps 0..7 of every bar are locked (default),
+// 1 = moves may change steps 0..7 too (M2 F1 page row 2 ENC5..8)
+static uint8_t dVaryHalf[16][DRUM_LANES] = {
+  { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 },
+  { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 },
+  { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 },
+  { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }
+};
+static uint16_t dVaryAlt[16][DRUM_LANES];              // current chop of the lane (RAM only)
+// Manual edit overlay (RAM only, like the patterns): user edits that a bake
+// must keep.  One bit per drum voice (note 36..51) per step: force a note on
+// or off, force an accent on or off (probability gates and ratchets stay in
+// the step table itself; Keyboard.cpp keeps them across the bake).
+static uint16_t dManNoteOn[16][DRUM_PHRASE];
+static uint16_t dManNoteOff[16][DRUM_PHRASE];
+static uint16_t dManAccOn[16][DRUM_PHRASE];
+static uint16_t dManAccOff[16][DRUM_PHRASE];
+// "Snare 2" knob: chance (0..100 %) to drop the second snare hit of a close
+// pair (1 or 2 steps apart) at bake time.  Default 90 %: close doubles are rare
+static uint8_t dSnare2[16] = {
+  DRUM_SNARE2_DEFAULT, DRUM_SNARE2_DEFAULT, DRUM_SNARE2_DEFAULT, DRUM_SNARE2_DEFAULT,
+  DRUM_SNARE2_DEFAULT, DRUM_SNARE2_DEFAULT, DRUM_SNARE2_DEFAULT, DRUM_SNARE2_DEFAULT,
+  DRUM_SNARE2_DEFAULT, DRUM_SNARE2_DEFAULT, DRUM_SNARE2_DEFAULT, DRUM_SNARE2_DEFAULT,
+  DRUM_SNARE2_DEFAULT, DRUM_SNARE2_DEFAULT, DRUM_SNARE2_DEFAULT, DRUM_SNARE2_DEFAULT
 };
 static uint8_t dFill[16][DRUM_LANES] = {               // ghost density
   { 60, 60, 60, 60 }, { 60, 60, 60, 60 }, { 60, 60, 60, 60 },
@@ -544,7 +142,10 @@ static uint8_t dMotM[16]  = { 20, 20, 20, 20, 20, 20, 20, 20,
 
 // encoder residuals (4 counts = 1 detent)
 static int16_t rGenre, rVar, rFill, rMot;
-static int16_t rLine[DRUM_LANES], rLF[DRUM_LANES], rLM[DRUM_LANES];
+static int16_t rLine[DRUM_LANES], rVary[DRUM_LANES], rVProb[DRUM_LANES];
+static int16_t rVH[DRUM_LANES];
+static int16_t rS2;
+static int16_t rLF[DRUM_LANES], rLM[DRUM_LANES];
 static unsigned long lastBake = 0;
 #define DRUM_BAKE_GAP 600                    // ms: one undo per knob burst
 
@@ -558,6 +159,19 @@ static uint8_t drumIdx() {
 // detentless knobs no longer sweeps the whole list
 static int16_t det(int16_t *res, int16_t counts) {
   return encStep(counts, res);
+}
+
+// M2 F2 (Vary page) dials: twice the stepped width, so a slight touch moves
+// one value only: 24 counts on the SC01 detentless knobs (4 values a turn,
+// 8 on the quadrature ones = 2 detents a value).  Amount 0..3 takes 3/4 of a
+// turn and the 8 probability levels two turns; at the list rate both jumped
+// too fast on the F2 page.
+static int16_t detSlow(int16_t *res, int16_t counts) {
+#ifdef use_SC01Plus
+  return encStepN(counts, res, 24);
+#else
+  return encStepN(counts, res, 8);
+#endif
 }
 
 void drumGenreAdjust(int16_t counts) {
@@ -637,6 +251,58 @@ void drumLineAdjust(uint8_t lane, int16_t counts) {
   dLine[ch][lane] = (uint8_t)v;
 }
 
+// VARY move count of one lane: 0 = pass-through (line A unchanged), 1..3 =
+// integer moves per bar on the non-anchor steps (DrumVary.h)
+void drumLineVaryAdjust(uint8_t lane, int16_t counts) {
+  if (lane >= DRUM_LANES) return;
+  int16_t s = detSlow(&rVary[lane], counts);
+  if (!s) return;
+  uint8_t ch = drumIdx();
+  int v = (int)dVary[ch][lane] + s;
+  if (v < 0) v = 0;
+  if (v > DRUM_VARY_MAX) v = DRUM_VARY_MAX;
+  dVary[ch][lane] = (uint8_t)v;
+}
+
+// VARY probability of one lane: the chance that the lane rolls a new chop
+// when its pattern wraps (0 = never, 100 % = every loop).  Eight steps:
+// 0, 15, 30, 45, 60, 75, 90, 100 %.
+void drumLineVaryProbAdjust(uint8_t lane, int16_t counts) {
+  if (lane >= DRUM_LANES) return;
+  int16_t s = detSlow(&rVProb[lane], counts);
+  if (!s) return;
+  uint8_t ch = drumIdx();
+  int v = (int)dVaryProb[ch][lane] + s;
+  if (v < 0) v = 0;
+  if (v > 7) v = 7;
+  dVaryProb[ch][lane] = (uint8_t)v;
+}
+
+// VARY 1st-half switch of one lane: OFF locks steps 0..7 of every bar, ON
+// lets the moves change steps 0..7 too (two-state, clamped 0..1, no wrap)
+void drumLineVaryHalfAdjust(uint8_t lane, int16_t counts) {
+  if (lane >= DRUM_LANES) return;
+  int16_t s = detSlow(&rVH[lane], counts);
+  if (!s) return;
+  uint8_t ch = drumIdx();
+  int v = (int)dVaryHalf[ch][lane] + s;
+  if (v < 0) v = 0;
+  if (v > 1) v = 1;
+  dVaryHalf[ch][lane] = (uint8_t)v;
+}
+
+// "Snare 2" knob: 0..100 % chance to drop the second snare hit of a close
+// pair (1 or 2 steps apart) at bake time (see drumSnareThin in DrumVary.h)
+void drumSnare2Adjust(int16_t counts) {
+  int16_t s = encDrain(counts, &rS2);
+  if (!s) return;
+  uint8_t ch = drumIdx();
+  int v = (int)dSnare2[ch] + s;
+  if (v < 0) v = 0;
+  if (v > 100) v = 100;
+  dSnare2[ch] = (uint8_t)v;
+}
+
 uint8_t drumGenre()        { return dGenre[drumIdx()]; }
 uint8_t drumVar()          { return dVar[drumIdx()]; }
 uint8_t drumFill()         { return dFillM[drumIdx()]; }
@@ -644,6 +310,51 @@ uint8_t drumLaneFill(uint8_t l) { return l < DRUM_LANES ? dFill[drumIdx()][l] : 
 uint8_t drumMot()          { return dMotM[drumIdx()]; }
 uint8_t drumLaneMot(uint8_t l) { return l < DRUM_LANES ? dMot[drumIdx()][l] : 0; }
 uint8_t drumLine(uint8_t l)    { return l < DRUM_LANES ? dLine[drumIdx()][l] : 0; }
+uint8_t drumLineVary(uint8_t l) { return l < DRUM_LANES ? dVary[drumIdx()][l] : 0; }
+uint8_t drumLineVaryProb(uint8_t l) {
+  return l < DRUM_LANES ? kProbPct[dVaryProb[drumIdx()][l] & 7] : 0;
+}
+uint8_t drumLineVaryHalf(uint8_t l) {
+  return l < DRUM_LANES ? (dVaryHalf[drumIdx()][l] ? 1 : 0) : 0;
+}
+uint8_t drumSnare2()       { return dSnare2[drumIdx()]; }
+
+// Manual edit overlay (Keyboard.cpp calls these on user edits).  The bake
+// merges the overlay on top of the style result, so a VARY re-chop or a
+// style / lane change never erases a manual step or accent.
+static bool drumManBit(uint8_t ch, uint8_t step, uint8_t note, uint16_t *bit) {
+  if (ch >= 16 || step >= DRUM_PHRASE || note < 36 || note > 51) return false;
+  *bit = (uint16_t)(1u << (note - 36));
+  return true;
+}
+
+void drumManualNote(uint8_t ch, uint8_t step, uint8_t note, bool on) {
+  uint16_t bit;
+  if (!drumManBit(ch, step, note, &bit)) return;
+  if (on) {
+    dManNoteOff[ch][step] &= (uint16_t)~bit;
+    dManNoteOn[ch][step] |= bit;
+  } else if (dManNoteOn[ch][step] & bit) {
+    // removing a note the user added clears the manual add (the style base
+    // shows through again)
+    dManNoteOn[ch][step] &= (uint16_t)~bit;
+  } else {
+    dManNoteOff[ch][step] |= bit;      // remove a style hit for good
+  }
+}
+
+void drumManualAccent(uint8_t ch, uint8_t step, uint8_t note, bool on) {
+  uint16_t bit;
+  if (!drumManBit(ch, step, note, &bit)) return;
+  if (on) {
+    dManAccOff[ch][step] &= (uint16_t)~bit;
+    dManAccOn[ch][step] |= bit;
+  } else {
+    dManAccOn[ch][step] &= (uint16_t)~bit;
+    dManAccOff[ch][step] |= bit;
+  }
+}
+
 
 // two-state, NO wrap: CW = GM, CCW = CUSTOM; true when the flag moved
 bool drumMapSetDir(int16_t dir) {
@@ -668,7 +379,7 @@ const char* drumVarName(uint8_t v) {
 }
 
 const char* drumLineName(uint8_t v) {
-  static const char *const n[3] = { "A", "B", "OFF" };
+  static const char *const n[4] = { "A", "B", "VARY", "OFF" };
   return v <= DRUM_LINE_OFF ? n[v] : n[0];
 }
 
@@ -694,6 +405,25 @@ void drumLaneMotSet(uint8_t ch, uint8_t lane, uint8_t v) {
 void drumLineSet(uint8_t ch, uint8_t lane, uint8_t v) {
   if (ch < 16 && lane < DRUM_LANES) dLine[ch][lane] = (v <= DRUM_LINE_OFF) ? v : 0;
 }
+void drumLineVarySet(uint8_t ch, uint8_t lane, uint8_t v) {
+  if (ch < 16 && lane < DRUM_LANES) dVary[ch][lane] = (v <= DRUM_VARY_MAX) ? v : 0;
+}
+void drumLineVaryProbIdxSet(uint8_t ch, uint8_t lane, uint8_t idx) {
+  if (ch < 16 && lane < DRUM_LANES) dVaryProb[ch][lane] = (idx <= 7) ? idx : 7;
+}
+uint8_t drumLineVaryProbIdxOf(uint8_t ch, uint8_t l) {
+  return (ch < 16 && l < DRUM_LANES) ? (dVaryProb[ch][l] & 7) : 7;
+}
+void drumLineVaryHalfSet(uint8_t ch, uint8_t lane, uint8_t v) {
+  if (ch < 16 && lane < DRUM_LANES) dVaryHalf[ch][lane] = v ? 1 : 0;
+}
+void drumSnare2Set(uint8_t ch, uint8_t v) {
+  if (ch < 16) dSnare2[ch] = (v <= 100) ? v : DRUM_SNARE2_DEFAULT;
+}
+uint8_t drumSnare2Of(uint8_t ch) { return ch < 16 ? dSnare2[ch] : 0; }
+uint8_t drumLineVaryHalfOf(uint8_t ch, uint8_t l) {
+  return (ch < 16 && l < DRUM_LANES) ? (dVaryHalf[ch][l] ? 1 : 0) : 0;
+}
 void drumMapSet(uint8_t ch, uint8_t v) {
   if (ch < 16) dMap[ch] = (v <= DRUM_MAP_GM) ? v : DRUM_MAP_CUSTOM;
 }
@@ -711,6 +441,9 @@ uint8_t drumLaneMotOf(uint8_t ch, uint8_t l) {
 uint8_t drumLineOf(uint8_t ch, uint8_t l) {
   return (ch < 16 && l < DRUM_LANES) ? dLine[ch][l] : 0;
 }
+uint8_t drumLineVaryOf(uint8_t ch, uint8_t l) {
+  return (ch < 16 && l < DRUM_LANES) ? dVary[ch][l] : 0;
+}
 
 // --- bake -------------------------------------------------------------------
 static bool drumAdd(uint8_t *notes, uint8_t *n, uint8_t voice) {
@@ -721,16 +454,14 @@ static bool drumAdd(uint8_t *notes, uint8_t *n, uint8_t voice) {
   return true;
 }
 
-int drumProduce() {
-  uint8_t ch = (uint8_t)(seqEditChannel() - 1);
+// Bake one DRUM track from its saved page settings (track index ch).  No undo
+// snapshot here: drumProduce() takes it for the page's knob bursts, the
+// per-loop VARY refresh (drumVaryPoll) must not.
+static int drumBake(uint8_t ch) {
   if (ch >= 16 || seqTrackOf(ch) != SEQ_TRACK_DRUM) return -1;
   uint16_t n = seqPatLenOf(ch);
   if (n == 0) return -1;
   if (n > 64) n = 64;
-
-  // one undo per knob burst (a continuous turn restores the whole gesture)
-  if ((unsigned long)(millis() - lastBake) > DRUM_BAKE_GAP) stepSnapshotTake();
-  lastBake = millis();
   genSeedOnce();
 
   // The bake leaves the pattern length alone: a DRUM track boots at 16 steps
@@ -743,19 +474,49 @@ int drumProduce() {
   uint8_t var   = dVar[ch] <= DRUM_VAR_8 ? dVar[ch] : 0;
   uint8_t map   = (dMap[ch] <= DRUM_MAP_GM) ? dMap[ch] : 0;
   uint8_t fill[DRUM_LANES], mot[DRUM_LANES], line[DRUM_LANES], len[DRUM_LANES];
+  const char *lp[DRUM_LANES];               // the line each lane plays
+  // VARY lines are built here: one seeded chop of line A per lane (0 = the
+  // authored line A unchanged, the pass-through).  Static: 4 x 65 bytes stay
+  // off the loop stack.
+  static char varyBuf[DRUM_LANES][DRUM_PHRASE + 1];
   for (uint8_t l = 0; l < DRUM_LANES; l++) {
     fill[l] = dFill[ch][l];
     mot[l]  = dMot[ch][l];
     line[l] = dLine[ch][l] <= DRUM_LINE_OFF ? dLine[ch][l] : 0;
     // length guard: a short authored line must not be read past its NUL.
-    // An OFF lane has no line at all - DRUM_LINE_OFF is one past the A/B
-    // pair - so it must never be dereferenced: on the LAST genre that slot
-    // reads past kGenre into whatever the linker put next (kTriad, whose
-    // bytes make a bogus pointer) and the strlen() faults, rebooting the
-    // device.  It is also why lanes 0..2 got a neighbour's line length
-    // instead of their own.
-    len[l]  = (line[l] < DRUM_LINE_OFF)
-                ? (uint8_t)strlen(kGenre[genre][l][line[l]]) : 0;
+    // An OFF lane has no line at all - DRUM_LINE_OFF is one past the
+    // A / B / VARY trio - so it must never be dereferenced: on the LAST
+    // genre that slot reads past kGenre into whatever the linker put next
+    // (kTriad, whose bytes make a bogus pointer) and the strlen() faults,
+    // rebooting the device.  It is also why lanes 0..2 got a neighbour's
+    // line length instead of their own.  lp[] is always a valid string.
+    lp[l] = "";
+    len[l] = 0;
+    if (line[l] == DRUM_LINE_VARY) {
+      uint8_t amt = dVary[ch][l] <= DRUM_VARY_MAX ? dVary[ch][l] : 0;
+      drumVaryLine(kGenre[genre][l][DRUM_LINE_A],
+                   drumVarySeedAlt(drumVarySeed(ch, genre, l), dVaryAlt[ch][l]),
+                   amt, dVaryHalf[ch][l] != 0, varyBuf[l]);
+      lp[l] = varyBuf[l];
+      len[l] = (uint8_t)strlen(lp[l]);
+    } else if (line[l] < DRUM_LINE_OFF) {
+      lp[l] = kGenre[genre][l][line[l]];
+      len[l] = (uint8_t)strlen(lp[l]);
+    }
+  }
+
+  // "Snare 2" filter: lower the chance of two close snare hits.  The chosen
+  // snare line (authored A / B or VARY) is thinned before the phrase roll; a
+  // hit that follows another hit within 2 steps is dropped with the knob's
+  // percent chance.  Static: stays off the loop stack.
+  static char snare2Buf[DRUM_PHRASE + 1];
+  if (dSnare2[ch] > 0 && line[DRUM_SNARE] < DRUM_LINE_OFF &&
+      len[DRUM_SNARE] > 0) {
+    uint32_t s2 = (uint32_t)random(0x7FFFFFFF) ^
+                  drumVarySeed(ch, genre, DRUM_SNARE);
+    drumSnareThin(lp[DRUM_SNARE], dSnare2[ch], &s2, snare2Buf);
+    lp[DRUM_SNARE] = snare2Buf;
+    len[DRUM_SNARE] = (uint8_t)strlen(snare2Buf);
   }
 
   // bar-end fill zone: the last beat or the last half bar OF THE TRACK -
@@ -780,7 +541,8 @@ int drumProduce() {
       if (line[l] >= DRUM_LINE_OFF) continue;              // lane off
       if (len[l] == 0) continue;
       // a one-bar line repeats inside the four-bar phrase
-      char c = kGenre[genre][l][line[l]][cell % len[l]];
+      size_t idx = (size_t)cell % len[l];
+      char c = lp[l][idx];
       if (c == '-' || c == 0) continue;
       bool upper = (c >= 'A' && c <= 'A' + DRUM_VOICES - 1);
       // In BREAKS and FUNK, uppercase snare symbols are deliberate accents,
@@ -794,7 +556,22 @@ int drumProduce() {
       if (opt && (uint8_t)random(100) >= fill[l]) continue; // optional hit
       uint8_t voice = kLaneVoice[map][l][vx];
       drumAdd(notes, &cnt, voice);
-      if (snareAccent || (uint8_t)random(100) < mot[l])
+      // anchor (core) kicks and snares always accent: a lowercase hit of the
+      // KICK / SNARE lane; on a VARY line only where line A has a hit at the
+      // same step, so VARY-added hits stay unaccented unless MOT rolls them
+      bool coreAccent = false;
+      if (!upper && (l == DRUM_KICK || l == DRUM_SNARE)) {
+        const char *auth = (line[l] == DRUM_LINE_VARY)
+                           ? kGenre[genre][l][DRUM_LINE_A]
+                           : kGenre[genre][l][line[l]];
+        if (auth) {
+          size_t al = strlen(auth);
+          if (al > 0 && auth[idx % al] != '-') coreAccent = true;
+        }
+      }
+      bool hitAcc = snareAccent || coreAccent;
+      if (!hitAcc && (uint8_t)random(100) < mot[l]) hitAcc = true;
+      if (hitAcc)
         acc |= (uint16_t)1 << (voice - 36);                 // accent this hit
     }
 
@@ -833,9 +610,67 @@ int drumProduce() {
     cellAcc[cell] = acc;
   }
 
-  // stamp the whole authored phrase: the track plays `n` steps, the rest
-  // waits in its step table for a longer LEN
-  for (uint8_t cell = 0; cell < DRUM_PHRASE; cell++)
-    stepDrumWrite(cell, cellNotes[cell], cellCnt[cell], cellAcc[cell]);
+  // stamp the whole authored phrase + the manual overlay (manual notes,
+  // accents, probability gates and ratchets): the track plays `n` steps,
+  // the rest waits in its step table for a longer LEN
+  for (uint8_t cell = 0; cell < DRUM_PHRASE; cell++) {
+    uint16_t mOn  = dManNoteOn[ch][cell];
+    uint16_t mOff = dManNoteOff[ch][cell];
+    uint8_t notes[DRUM_MAX_PARTS];
+    uint8_t cnt = 0;
+    uint16_t have = 0;
+    for (uint8_t i = 0; i < cellCnt[cell] && cnt < DRUM_MAX_PARTS; i++) {
+      uint8_t note = cellNotes[cell][i];
+      if (note < 36 || note > 51) continue;        // the page writes the kit only
+      uint16_t bit = (uint16_t)(1u << (note - 36));
+      if (mOff & bit) continue;                    // removed by hand
+      if (have & bit) continue;
+      have |= bit;
+      notes[cnt++] = note;
+    }
+    for (uint8_t vi = 0; vi < 16 && cnt < DRUM_MAX_PARTS; vi++) {
+      uint16_t bit = (uint16_t)(1u << vi);
+      if (!(mOn & bit) || (have & bit)) continue;
+      have |= bit;
+      notes[cnt++] = (uint8_t)(36 + vi);
+    }
+    uint16_t acc = (uint16_t)(((cellAcc[cell] & (uint16_t)~dManAccOff[ch][cell]) |
+                               dManAccOn[ch][cell]) & have);
+    stepDrumWriteOf(ch, cell, notes, cnt, acc);
+  }
   return (int)n;
+}
+
+int drumProduce() {
+  uint8_t ch = (uint8_t)(seqEditChannel() - 1);
+  if (ch >= 16 || seqTrackOf(ch) != SEQ_TRACK_DRUM) return -1;
+  // one undo per knob burst (a continuous turn restores the whole gesture)
+  if ((unsigned long)(millis() - lastBake) > DRUM_BAKE_GAP) stepSnapshotTake();
+  lastBake = millis();
+  // a page turn starts the chops again from their first variant
+  for (uint8_t l = 0; l < DRUM_LANES; l++) dVaryAlt[ch][l] = 0;
+  return drumBake(ch);
+}
+
+// Loop poll (QESSEQ16.ino, beside driftPoll): every DRUM track that reaches the
+// last step of its pass rolls its VARY probability per lane; a hit moves the
+// lane to its next chop and the track is stamped again, so the NEXT pass plays
+// the new line.  The locked first half stays (DrumVary.h), and a lane whose roll misses
+// keeps its chop.  Re-stamping also rolls that pass's FILL ghosts / MOT accents
+// (the same rolls drumProduce makes), so it only happens when a lane moved.
+void drumVaryPoll() {
+  for (uint8_t c = 0; c < 16; c++) {
+    bool end = seqPatPassEndTake(c);         // always take the flag
+    if (!end || seqTrackOf(c) != SEQ_TRACK_DRUM) continue;
+    bool any = false;
+    for (uint8_t l = 0; l < DRUM_LANES; l++) {
+      if (dLine[c][l] != DRUM_LINE_VARY) continue;
+      uint8_t pct = kProbPct[dVaryProb[c][l] & 7];
+      if (pct && (uint8_t)random(100) < pct) {
+        dVaryAlt[c][l]++;
+        any = true;
+      }
+    }
+    if (any) drumBake(c);
+  }
 }

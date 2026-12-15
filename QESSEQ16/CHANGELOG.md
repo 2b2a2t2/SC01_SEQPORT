@@ -6,6 +6,286 @@ de-facto version marker is the size of the saved-settings block (see
 
 ## Unreleased
 
+### Drum page: anchor accents and manual edits that survive a bake
+
+- **Anchor kicks and snares always carry the accent** (`Drum.cpp`): every
+  lowercase (core) hit of the KICK and SNARE lanes is accented whatever MOT
+  rolls. On a VARY line only a hit on a step where line A has a hit is
+  accented, so VARY-added hits stay unaccented unless MOT rolls them. Uppercase
+  ghost hits are not auto-accented; the four-to-the-floor beat kick and the
+  BREAKS/FUNK uppercase snare accent stay.
+- **Manual edits survive VARY and style changes**: a manual step toggle (any
+  drum voice, including a voice the style does not use), a manual accent, a
+  probability gate and a ratchet are kept in RAM and applied on top of the
+  style result at every bake. `Drum.h` / `Drum.cpp`: `drumManualNote` /
+  `drumManualAccent` overlay (`dManNoteOn/Off`, `dManAccOn/Off`, 16 tracks ×
+  64 steps × 16 voices, 8 KB static); `drumBake` merges the overlay after the
+  style phrase roll. `Keyboard.cpp`: `stepDrumToggle`, `stepAttrToggle` and
+  `liveRecAppend` record manual notes/accents; `stepDrumWriteTo` keeps the
+  step's probability gate mask and ratchet row across the bake. So changing
+  genre, lane, FILL / MOT / VAR or a VARY re-chop at the loop end no longer
+  erases your own steps or settings. RAM only, like the patterns.
+- Host check `tools/drum_vary_test.cpp`: unchanged rules, **17531 checks, 0
+  failures**. SC01 compile exit 0 (814 391 B flash / 62 %, RAM 244 836 B / 74
+  %, 82 844 B free locals); `header_lint.py` exit 0; **not flashed, not
+  turned, not heard** (no board attached).
+- Docs: review sheet, generators doc, `docs/modes/drum.md`, `docs/status.md`.
+
+### Drum page: VARY moves act on all unlocked hits; Snare 2 catches close doubles
+
+- **VARY anchors are only the locked first half** (`DrumVary.h`): while a lane's
+  Vary 1st-half switch is OFF, steps 0..7 of every bar are the only anchors.
+  Steps 8..15 are open: every hit there can be repeated, skipped, swapped,
+  pushed, pulled, rolled or dropped, so REPEAT, SKIP, SWAP, PUSH, ROLL, DROP
+  and PULL all occur on any lane (the old rule made every line A hit an anchor,
+  so only copies around anchors happened: SKIP/SWAP/DROP were nearly dead and
+  a PUSH from snare 4/12 gave the 4 & 6 / 12 & 14 doubles). No dense-lane
+  beat-grid fallback is needed. With the switch ON there are no anchors. Still
+  VARY 0 = line A, line B unused, only line A voices, lowercase added hits,
+  1..3 moves per bar, no overlap, never empty; all 164 lane lines change at
+  VARY 1..3 (131 lose a hit, 137 gain one, 116 move one) and all 492 alt-pass
+  chops differ.
+- **Snare 2 widened to close pairs and default 90 %** (`drumSnareThin`,
+  `Drum.cpp`): a snare hit that follows another within 2 steps (1 = a 16th,
+  2 = an 8th: 4 & 5, 4 & 6, 12 & 13, 12 & 14) is dropped with the knob's
+  percent chance; the earlier hit stays. Range stays 0..100 %. EEPROM: same
+  packed spare bits, `b[1261] = 1` marks the value as real; a save without the
+  marker (or an older block) gets the default 90 %. Block stays 1440 bytes.
+- Host check `tools/drum_vary_test.cpp`: new rules (anchors = locked first half
+  only; all seven moves driven directly on an unlocked bar, so SKIP/SWAP/DROP/
+  ROLL cannot go dead; lanes with fewer/more/moved hits 131/137/116 of 164;
+  lanes that change steps 0..7 with the switch ON 161 of 164; Snare 2 100 %
+  drops snares 6 and 14 after 4 and 12 and leaves no hits 1 or 2 steps apart in
+  any style). **17531 checks, 0 failures**.
+- Docs: review sheet (VARY section + new sample lines), generators doc,
+  `docs/modes/drum.md`, `docs/status.md`, `docs/build.md`. SC01 compile exit 0
+  (813 643 B flash / 62 %, RAM 236 644 B / 72 %, 91 036 B free locals);
+  `header_lint.py` exit 0; **not flashed, not turned, not heard** (no board
+  attached).
+
+### Drum page: Snare 2 knob lowers two consecutive snares
+
+- New **Snare 2** knob on the **M2 F3 FILL%** page, row 2 ENC5 (0..100 %,
+  default 0): when the pattern bakes, a snare hit that directly follows
+  another snare hit is dropped with this percent chance (`drumSnareThin` in
+  `DrumVary.h`). It works on the SNARE lane whatever line it plays (A, B or
+  VARY); the line loops, so step 0 follows the last step of the line.
+- Saved in the spare high bits of the per-track genre and VAR bytes
+  (`Keyboard.cpp`): 2 low bits in `b[666+i]` bits 6..7, 5 high bits in
+  `b[682+i]` bits 2..6. The EEPROM block stays 1440 bytes; an older save has
+  those bits 0 and reads Snare 2 = 0 % (off).
+- Host check: `tools/drum_vary_test.cpp` adds Snare 2 checks (0 % unchanged,
+  100 % leaves no two consecutive hits, wrap pair at line end, length kept,
+  determinism, all-rest and empty lines, every snare line of the table).
+  **18537 checks, 0 failures**.
+- Docs: review sheet, generators doc, `docs/modes/drum.md`, `docs/status.md`.
+  SC01 compile exit 0 (813 695 B flash / 62 %, RAM 236 644 B / 72 %);
+  `header_lint.py` exit 0; **not flashed, not turned, not heard** (no board
+  attached).
+
+### Drum page: VARY works on line A, F1 knob for steps 0-7
+
+- **VARY now works on line A only** (`DrumVary.h`): line B is a separate
+  authored alternate and plays no part in VARY. VARY 0 is line A byte for byte;
+  the hits of line A are the anchors (they keep their step and letter); a move
+  only copies or moves notes on the other unlocked steps.
+- **First half locked by default**: steps 0..7 of every bar (the first two
+  beats) stay on line A. New per-lane **Vary 1st-half switch** on the **F1
+  GROOVE** page, row 2 (`ENC5`..`ENC8` = KICK / SNARE / HAT / PERC, OFF / ON,
+  clamped 0/1, `detSlow`). With ON, moves may change steps 0..7 too: 159 of
+  164 lanes change in steps 0..7 at amount 1..3.
+- **Dense lanes** are now the lanes with no empty unlocked step in line A
+  (7 lanes with the switch off, e.g. the TRAP 16th hats): there the anchors are
+  the beat hits (step 0, 4, 8, 12 of the bar) and the other unlocked hits may
+  move. Every dense lane changes at amount 1..3.
+- Copy moves from an anchor (REPEAT, PUSH, PULL, ROLL) leave the anchor and add
+  a hit on the new step.
+- **EEPROM**: the 1st-half switch is bit7 of the per-lane fill byte
+  (`b[762 + i*4 + l]`); fill stays 0..100 (7 bits), and an older save has bit7
+  = 0 (OFF). Block length unchanged at 1440 bytes.
+- **Host check** `tools/drum_vary_test.cpp` rewritten for line A: VARY 0 = line
+  A, anchors, only line A voices, lowercase added hits, steps 0..7 locked for
+  every style/lane/amount/pass while the switch is off, switch on changes steps
+  0..7, dense lanes, ROLL from upper-case `A`, single hit never dropped,
+  all-rest line safe. **18390 checks, 0 failures**; 41 of 41 styles vary; 164 of
+  164 lane lines differ from line A at amount 1..3; 492 of 492 alt-pass chops
+  differ; 7 of 7 dense lanes change.
+- Docs: review sheet (new VARY section + JUNGLE/DNB sample lines), generators
+  doc, `docs/modes/drum.md`, `docs/status.md`. SC01 compile exit 0 (813 099 B
+  flash / 62 %, RAM 236 564 B / 72 %); `header_lint.py` exit 0; **not flashed,
+  not turned, not heard** (no board attached).
+
+### Drum page: VARY-added hits are lowercase (not accented/optional)
+
+- A hit VARY writes on a step where line B was empty comes out **lowercase**
+  (`drumVaryLower` in `DrumVary.h`): REPEAT's copy, ROLL's two hits, the new step
+  of PUSH / PULL, and SWAP onto an empty step. An upper-case letter in the tables
+  is an optional hit (FILL% may drop it) and the accent carrier, so VARY-added
+  notes came out upper-case when the source hit was (e.g. TRAP 16th hats, BOOMBAP
+  snare). They are now normal notes: always played, accented only by the usual MOT
+  roll. A hit that lands on a step where line B already had a hit (SWAP between two
+  hits) keeps its authored letter; anchors and VARY 0 are untouched.
+- Host check: new rule "a hit VARY adds at an empty step is lowercase" over every
+  style, lane and amount, plus a synthetic ROLL from an upper-case `A` that must
+  add `a` at 14 and 15 and keep the authored `A`. **9251 checks, 0 failures**;
+  492 of 492 lane lines differ from B at amount 1..3; 32 of 32 dense lanes change;
+  JUNGLE / DNB sample lines unchanged.
+- Docs: review sheet "Added hits are lowercase", generators doc. SC01 compile exit
+  0 (812 843 B flash / 62 %, RAM 236 492 B / 72 %); `header_lint.py` exit 0; **not
+  flashed, not turned, not heard** (no board attached).
+
+### Drum page: dense VARY lanes change again; F2 VARY dials slower
+
+- **Dense lanes fixed**: on 32 lanes line A covered every hit of line B, so the
+  line A anchors left no free step and VARY returned line B (TRAP 16th hats, FUNK
+  snare, HIPHOP/ROCK/AFRO/ELECTRO hats, BOSSA and SON kick ...). Only on those
+  lanes the anchors now fall back to a beat grid (`drumVaryDense` /
+  `drumVaryAnchorAt` in `DrumVary.h`): a line B hit on step 0, 4, 8 or 12 of a bar
+  stays; a bar with no hit on a beat keeps its first hit. Other lanes keep the
+  line A anchors (JUNGLE/DNB kick 0/10, snare 4/12 unchanged).
+- **Move-type fallback**: the drawn move type and step are tried first, then the
+  next step, then the other six move types; a move is skipped only when the bar
+  has no legal move at all. Needed for the dense lanes whose only legal move is
+  ROLL (BOSSA / SON kick): they now change at amount 1..3. Side effect: **all 492
+  lane lines differ from line B at some amount 1..3** (was 355) and all 492
+  alt-pass chops differ (was 374). JUNGLE/DNB sample lines in the review sheet
+  were regenerated.
+- **Host check**: adds the dense-lane rule: all 32 dense lanes change at amount
+  1..3 first pass, TRAP hat anchors are its beat hits and VARY 2 differs from line
+  B, FUNK snare VARY 2 differs from line B, synthetic no-beat bar keeps its first
+  hit, and every lane line differs from B at some amount 1..3. **8102 checks, 0
+  failures**.
+- **M2 F2 dials slower**: Vary amount (row 1) was 1 count per move and Vary
+  probability used the list step (8 values per turn). Both now use `detSlow`
+  (`Drum.cpp`): twice the stepped width — 24 counts per value on the SC01
+  detentless knobs (4 values per turn), 8 counts on the quadrature ones. Amount
+  0..3 takes 3/4 turn; the 8 probability levels take two turns.
+- Docs: review sheet ("Dense lanes fall back to a beat grid", "Dial feel", new
+  sample lines), generators doc, `docs/modes/drum.md`, `docs/status.md`. SC01
+  compile exit 0 (812 683 B flash / 62 %, RAM 236 492 B / 72 %);
+  `header_lint.py` exit 0; **not flashed, not turned, not heard** (no board
+  attached).
+
+### Drum page: VARY applies to all 41 styles (docs and check clarified)
+
+- No code limit existed: `drumBake()` / `drumVaryPoll()` already accept VARY on
+  every lane of all 41 styles. The docs and the sample lines named JUNGLE and DNB
+  only, which made it read as if VARY was for those two styles.
+- Review sheet and generators doc now say it plainly: VARY works on every lane of
+  all 41 styles; anchors are the hits of that style's line A (HOUSE kick 0/4/8/12,
+  ROCK snare 4/12, JUNGLE/DNB kick 0/10 and snare 4/12); a lane whose line A covers
+  every hit of line B (TRAP 16th hats) plays line B unchanged. Every style has 2 to
+  4 lanes that change.
+- Host check adds "every style has a lane whose VARY differs from line B":
+  **41 of 41 styles, 7996 checks, 0 failures**. Firmware unchanged this round (no
+  new compile); not flashed, not heard (no board attached).
+
+### Drum page: the VARY generator fills in the whole plan
+
+- **Anchors are the hits of line A** (were "same hit in line A and line B"), so on
+  JUNGLE / DNB the kick 0 and 10 and the snare 4 and 12 of EVERY bar are fixed (bar 4
+  of the kick used to leave step 0 free). VARY rearranges only the non-anchor steps.
+- **Two moves added**: **ROLL** (double the bar's last hit into steps 14 and 15) and
+  **DROP** (remove the last hit of the bar). Seven moves now: repeat, skip, swap, push,
+  roll, drop, pull.
+- **Limits in code**: no move touches an anchor; two moves never overlap or sit next to
+  each other in a bar; at most 3 moves per bar; no new voice; the bar is never emptied;
+  a move with no legal position is skipped. On JUNGLE / DNB the snare anchors keep the
+  4 hits per two bars.
+- Host check grown (`tools/drum_vary_test.cpp`): **7955 checks, 0 failures**; it now
+  also pins that A and B differ on every lane, no authored line is silent, the anchors
+  are exactly kick 0/10 and snare 4/12 of every JUNGLE/DNB bar, and VARY 0..3 give four
+  different chops. 355 of 492 lane lines (amount 1..3) differ from B; 374 of 492
+  alt-pass chops differ.
+- Docs: the review sheet's "The VARY lane" rewritten with the moves table, the limits
+  and sample first-pass (seed 0) VARY 2 lines for JUNGLE and DNB; JUNGLE / DNB rows say
+  VARY chops line B further; `docs/generators/drum-styles.md` updated. `DrumVary.h`,
+  `tools/drum_vary_test.cpp`. SC01 compile exit 0 (812 415 B flash / 61 %, RAM 236 492 B
+  / 72 %); **not flashed, not heard** (no board attached).
+
+### Drum page: the F2 VARY page, and VARY rolls a new chop each loop
+
+- **F2 on the DRUM page is now the VARY page**: row 1 (`ENC1`..`ENC4`) = **Vary amount**
+  per lane (KICK / SNARE / HAT / PERC, 0..3 moves per bar, 0 = pass-through), row 2
+  (`ENC5`..`ENC8`) = **Vary probability** per lane (0..100 % in eight steps: 0, 15, 30,
+  45, 60, 75, 90, 100). The lane selectors (A · B · VARY · OFF) stay on the base row's
+  `ENC5`..`ENC8`; the F2 header reads `Vary`, and the header announces `Kick Vary 2` /
+  `Kick Vary 45%`.
+- **VARY now varies each loop.** When a DRUM track plays the last step of its loop pass
+  (`seqPatPassEndTake`, Keyboard.cpp), each VARY lane rolls its probability
+  (`drumVaryPoll`, called from `QESSEQ16.ino` beside `driftPoll`). On a hit the lane
+  takes its next chop (`drumVarySeedAlt`: the known seed plus the pass number) and the
+  track is stamped again through `stepDrumWriteOf`, so the next pass plays a new chop
+  with the anchors fixed. The re-stamp also rolls that pass's FILL ghosts / MOT accents
+  and takes no undo snapshot. A page knob turn resets the lanes to their first chop.
+- Saved: SEQ block 1416 → **1440 bytes** (5 bits per track-lane: 2 moves + 3 probability
+  bits, bit-packed into 40 bytes, marker b[1438]). It ends exactly before the CC block
+  at 1600; a 1416 or older save keeps loading (VARY moves kept, probability = 100 %).
+- Host check `tools/drum_vary_test.cpp`: 7513 checks, 0 failures (adds the per-loop alt
+  chops). `Drum.h/cpp`, `DrumVary.h`, `Keyboard.h/cpp`, `Events.cpp/h`, `Display.cpp`,
+  `QESSEQ16.ino`, review sheet, `docs/generators/drum-styles.md`, `docs/modes/drum.md`,
+  `docs/build.md`, `docs/status.md`, EEPROM sizes in the other pages. SC01 compile exit
+  0 (811 559 B flash / 61 %, RAM 236 492 B / 72 %); **not flashed, not heard** (no board
+  attached).
+
+### Drum page: VARY lane mode (a seeded chop) and its host check
+
+- The lane selector (ENC5..8 on the base row, ENC1..4 on the F2 LINES page) now reads
+  **A · B · VARY · OFF**. **VARY** plays a seeded chop of the lane's line B: the
+  **anchors** (steps where line A and line B carry the same hit: kick 0/10, snare 4/12,
+  the 8th hats) never move; **repeat / skip / swap / push / pull** moves run on the other
+  steps only, never add a new voice and never empty the bar. Seed = track + style + lane
+  (FNV-1a, then a 32-bit LCG), so the same knobs always give the same chop. Works on all
+  four lanes of all 41 styles.
+- The move count is per lane: **F2 LINES** page, row 2 (`ENC5`..`ENC8`) = 0..3 moves per
+  bar. **0 is a pass-through** (line B unchanged). Header echoes `Kick Vary 2`.
+- `DrumVary.h` (the generator), `DrumTables.h` (the style tables moved out of `Drum.cpp`
+  so the host check includes the real data), `tools/drum_vary_test.cpp`: 4889 checks,
+  0 failures (anchors, legal 16/32/64 length, only line B's voices, pass-through at 0,
+  determinism, JUNGLE/DNB kick 0/10 + snare 4/12 on every bar).
+- EEPROM: the VARY moves are packed 2 bits per lane in the SEQ block (16 bytes, marker
+  b[1414]) — 1398 → **1416 bytes**. The lane lines are still stored A=0 B=1 OFF=2
+  (VARY=3), so older saves keep their OFF lanes.
+- `Drum.h/cpp`, `Keyboard.cpp`, `Events.cpp/h`, `Display.cpp`, review sheet rebuilt
+  (`docs/reference/drum_styles.md`: VARY section, 4x4x4x4 = 256 combinations),
+  `docs/generators/drum-styles.md`, `docs/modes/drum.md`, `docs/build.md`,
+  `docs/status.md`, EEPROM sizes in the other pages. SC01 compile exit 0 (810 487 B
+  flash / 61 %, RAM 236 276 B / 72 %); **not flashed, not heard** (no board attached).
+
+### The clock is not disturbed by the panel
+
+- **One strip write per loop pass.** `ledsShow()` now only marks the frame dirty while the pass
+  runs, and `loop()` calls the new `ledsFlush()` once at the end. A step edge that used to ask for
+  the playhead, a blink and a mode repaint - three or four writes of ~1.5 ms each on this panel -
+  now costs one. The pixels and their colours are unchanged; the only difference is that the strip
+  goes up at the end of the pass instead of at each change inside it.
+- **The 0xF8 clock byte leaves from uClock's tick, without waiting on the USB lock.** The tick
+  calls `usbMIDI.sendClock()` directly, so the spacing follows the clock and not the length of a
+  `loop()` pass - on a dense pattern one pass lasts longer than the 5.2 ms between ticks at 120 BPM.
+  The new real-time path in `UsbMidiShim.cpp` (`emitRealtime()`) still takes the USB TX lock, because
+  a 4-byte packet must not interleave with `loop()`'s, but it waits at most ~250 us for it and then
+  drops the byte and counts it - so uClock's task never sits behind a SysEx dump or a chord. The
+  count shows as `drop=` in the `DIAG` line and has to stay 0 in normal use.
+- **The brightness record is saved once per gesture**, not once per detent. A sweep of the LED or
+  screen knob sets a pending flag, and `settingsTouchPoll()` commits after 300 ms without a turn (or
+  when the page closes / the mode changes). One NVS commit per sweep instead of dozens of flash
+  writes under a playing sequencer.
+- **The touch log can no longer block the loop.** `TouchChips.cpp` printed every touch change with
+  no `availableForWrite()` guard, so with no host reading the CDC port the print waited and stalled
+  `pollSeqClock()` - a random stall that reads as clock lag. A line is now dropped when the buffer
+  has under 32 bytes free.
+- **`seqDiagNote()` reports from 1 ms** (was 3 ms) and has a fifth section, `sav=`, which times
+  `EEPROM.commit()` itself - the flash write every save pays for - so the 1 Hz `DIAG` line names the
+  stall instead of hiding it inside `ev=`.
+- **`seqPumpMidi()` drains up to 128 messages per call** (was 64). In EXT sync the incoming clock
+  is read only there, twice per loop, so anything the bound left over was direct phase error.
+- `Buttons.cpp/.h` (`ledsShowDeferred`, `ledsFlush`, `stripShow`), `QESSEQ16.ino`, `SeqClock.cpp`
+  (0xF8 from the tick, `seqPumpMidi`, `seqDiagNote`), `UsbMidiShim.cpp/.h` (`emitRealtime`,
+  `realtimeDrops`), `Settings.cpp`, `TouchChips.cpp`,   `Events.cpp` (`cfgStoreCommit`),
+  `docs/architecture.md`. Compiled for the SC01 target
+  (809 283 B flash / 61 %, RAM 235 940 B / 72 %); **not flashed, not auditioned** (no board
+  attached) - watch the 1 Hz `DIAG` line while a dense pattern plays and the clock stays steady.
+
 ### The boot page turns the maker's mark
 
 - The `wipidim` logo now sits in the **page's bottom-right corner** while the board brings

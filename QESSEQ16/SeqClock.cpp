@@ -49,14 +49,22 @@ static int16_t bendRes = 0;
 static uint32_t bendLast = 0;
 static uint32_t bendTick = 0;
 
-// fired from uClock's clock tick on every output PPQN_24 tick (master only)
-// clockOutSent counts the 0xF8 bytes that actually left; the DIAG line and the
+// fired from uClock's clock tick on every output PPQN_24 tick (master only).
+// The 0xF8 leaves HERE, not from loop(): at 120 BPM the ticks are 5.2 ms apart
+// and one pass of loop() on a dense pattern lasts longer than that, so holding
+// the bytes until the pass ended spaced them unevenly - and a DAW slaved to
+// this clock hears uneven spacing as jitter.  What made the tick risky before
+// was the wait for the USB TX lock (emit() takes it with portMAX_DELAY, so the
+// tick could sit behind a SysEx dump); the shim's real-time path now waits at
+// most ~250 us for that lock and drops the byte (counted, see drop= in DIAG)
+// instead of stalling uClock's task.
+// clockOutSent counts the bytes handed to the USB stack; the DIAG line and the
 // one-time "clock: 0xF8 out" print (seqDiagNote, loop context) report it, so a
 // host that sees no clock can be told apart from a clock never emitted
 static volatile uint32_t clockOutSent = 0;
 static void onSync24Callback(uint32_t tick) {
   if (syncInternal) {
-    usbMIDI.sendClock();   // 0xF8 to the DAW (Ableton slave)
+    usbMIDI.sendClock();
     ++clockOutSent;
   }
   (void)tick;
@@ -258,10 +266,13 @@ void initSeqClock() {
 }
 
 void seqPumpMidi() {
+  // Bounded, but wide: pollSeqClock() runs twice per loop, and in EXT sync the
+  // incoming clock is only read here, so anything the bound leaves over is
+  // direct phase error.  128 covers the burst a chord or a DAW dump makes
   uint8_t n = 0;
-  while (n < 64 && usbMIDI.read()) n++;   // bounded; 64 covers catch-up bursts
+  while (n < 128 && usbMIDI.read()) n++;
   n = 0;
-  while (n < 64 && DIN_MIDI.read()) n++;  // same bound for the DIN input
+  while (n < 128 && DIN_MIDI.read()) n++;  // same bound for the DIN input
 }
 
 // The ISR only queues a step; the notes go out here, in loop context (no USB/
@@ -1264,7 +1275,11 @@ void seqTogglePlay() {
   }
 }
 
-// section = 0 pump, 1 touch/inputs, 2 events, 3 display; report worst >3ms once/s
+// section = 0 pump, 1 touch/inputs, 2 events, 3 display, 4 EEPROM saves;
+// report the worst over 1 ms once a second.  The threshold used to be 3 ms,
+// which hid the stalls that are still audible: one loop of 1.5 ms already
+// lands the step late.  The sav= column names the flash writes, so a
+// brightness sweep or a flavor save can be told apart from the paint work
 void seqDiagNote(uint8_t section, uint32_t us) {
   // one line, once, when the internal clock's first 0xF8 has really gone out.
   // Its absence in the log means uClock never reached onSync24Callback.
@@ -1273,14 +1288,14 @@ void seqDiagNote(uint8_t section, uint32_t us) {
     clockOutLogged = true;
     if (Serial.availableForWrite() > 40) Serial.println("clock: 0xF8 out");
   }
-  static uint32_t worst[4] = {0, 0, 0, 0};
+  static uint32_t worst[5] = {0, 0, 0, 0, 0};
   static uint32_t lastReport = 0;
-  if (section > 3) return;
+  if (section > 4) return;
   if (us > worst[section]) worst[section] = us;
   uint32_t now = millis();
   if (now - lastReport < 1000) return;
   lastReport = now;
-  if ((worst[0] | worst[1] | worst[2] | worst[3]) > 3000 &&
+  if ((worst[0] | worst[1] | worst[2] | worst[3] | worst[4]) > 1000 &&
       Serial.availableForWrite() > 64) {
     Serial.print("DIAG pump=");
     Serial.print(worst[0]);
@@ -1290,8 +1305,17 @@ void seqDiagNote(uint8_t section, uint32_t us) {
     Serial.print(worst[2]);
     Serial.print(" dsp=");
     Serial.print(worst[3]);
+    Serial.print(" sav=");
+    Serial.print(worst[4]);
     Serial.print(" clk=");
     Serial.print((unsigned long)clockOutSent);
+#ifdef use_SC01Plus
+    // 0xF8 bytes the tick gave up on because loop() held the USB TX lock for
+    // more than ~250 us (UsbMidiShim.cpp).  Zero on a healthy run; a number
+    // that keeps climbing means a send path holds the lock far too long
+    Serial.print(" drop=");
+    Serial.print((unsigned long)usbMIDI.realtimeDrops());
+#endif
     Serial.print(seqIsSyncInternal() ? " sync=INT" : " sync=EXT");
 #ifdef use_SC01Plus
     // Free bytes left on loop()'s stack, worst case so far.  A loop task that
@@ -1304,5 +1328,5 @@ void seqDiagNote(uint8_t section, uint32_t us) {
 #endif
     Serial.println();
   }
-  worst[0] = worst[1] = worst[2] = worst[3] = 0;
+  worst[0] = worst[1] = worst[2] = worst[3] = worst[4] = 0;
 }

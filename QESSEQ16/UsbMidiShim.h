@@ -42,6 +42,11 @@ public:
   void sendStart();                     // 0xFA
   void sendStop();                      // 0xFC (Teensy's sendStop sends 0xFB)
   void sendRealTime(uint8_t type);      // any raw 0xF8..0xFF
+  // System Real-Time bytes take the same transmit lock as everything else, but
+  // wait for it only ~250 us: past that the byte is dropped and counted here
+  // instead of holding uClock's task, which is what the 0xF8 spacing follows.
+  // Zero on a healthy run.
+  uint32_t realtimeDrops() const { return rtDrops; }
   // hasTerm == false adds the F0/F7 delimiters, exactly like the Teensy
   // core's usb_midi_send_sysex_add_term_bytes()
   void sendSysEx(uint32_t length, const uint8_t *data, bool hasTerm = false);
@@ -61,7 +66,8 @@ public:
   void setHandleSysEx(void (*fptr)(const uint8_t *data, uint16_t length, bool complete));
 
 private:
-  void emit(uint8_t cin, uint8_t b1, uint8_t b2, uint8_t b3);
+  void emit(uint8_t cin, uint8_t b1, uint8_t b2, uint8_t b3);  // waits for the lock
+  void emitRealtime(uint8_t cin, uint8_t b1, uint8_t b2, uint8_t b3);  // bounded
   void sendRealTimePacket(uint8_t type);
   void sysexByte(uint8_t b);            // RX assembly (Teensy sysex_byte)
   void sysexEnd();                      // deliver the assembled message
@@ -79,6 +85,9 @@ private:
   // handed over in complete=false chunks and reassembled by the handler.
   uint8_t  sysexBuf[290];
   uint16_t sysexLen = 0;
+
+  // real-time bytes dropped because the transmit lock was busy too long
+  volatile uint32_t rtDrops = 0;
 };
 
 extern TeensyUsbMidi usbMIDI;

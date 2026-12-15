@@ -47,6 +47,7 @@ Serial (115200): "recal" + Enter = force MPR121 recalibration,
 #include "Events.h"
 #include "SeqClock.h"
 #include "Keyboard.h"
+#include "Drum.h"       // drumVaryPoll: the DRUM VARY chop rolls at each loop pass
 #include "Link.h"        // ENCABLETONMODE bridge (SysEx with the remote script)
 #include "Settings.h"    // device settings page (header tap)
 
@@ -297,6 +298,10 @@ void loop() {
   bootHandoff();    // the boot page makes way for the UI 3 s after setup()
 #endif
 
+  // from here to ledsFlush() below the strip collects changes only: a step
+  // edge, a blink and a mode repaint cost ONE write, not three or four
+  ledsShowDeferred(true);
+
   // pump USB MIDI FIRST: clockMe() only runs when usbMIDI.read() runs.
   // starving it freezes uClock's external phase-lock (the "green dot freeze").
   uint32_t t0 = micros();
@@ -323,9 +328,12 @@ void loop() {
   harmRebakePoll();   // HARM tracks re-bake after feeder changes: the draw
                       // below shows the re-derived steps (Keyboard.cpp)
   driftPoll();        // ...and DRIFT tracks re-derive their progression
+  drumVaryPoll();     // DRUM VARY lanes roll a new chop at the end of each pass
   displayUpdate();
   uint32_t t4 = micros();
   seqDiagNote(3, t4 - t3);
+
+  ledsFlush();        // the pass's one strip write (see ledsShowDeferred)
 
   // Serial command: type "recal" + Enter to force MPR121 recalibration
   //                type "diag"  + Enter to print electrode baselines

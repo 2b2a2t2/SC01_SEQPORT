@@ -827,6 +827,7 @@ static bool liveRecAppend(const uint8_t *notes, uint8_t n, uint16_t dt = 0,
       // erases by that tag); DRUM stays untagged - it gates per voice
       stepLay[recCh][st][at] = drum ? 0 : recLay[recCh];
       stepChordLen[recCh][st]++;
+      if (drum) drumManualNote(recCh, st, note, true);
       wrote = true;
     }
   }
@@ -2112,7 +2113,9 @@ bool stepAttrToggle(uint8_t step, uint8_t att) {
     uint16_t bit = (uint16_t)(1u << (v - 36));
     if (att & SEQ_ATT_ACCENT) {
       drumAccent[seqEditCh][step] ^= bit;
-      return (drumAccent[seqEditCh][step] & bit) != 0;
+      bool now = (drumAccent[seqEditCh][step] & bit) != 0;
+      drumManualAccent(seqEditCh, step, v, now);
+      return now;
     }
     if (att & SEQ_ATT_PROB) {
       drumProbOn[seqEditCh][step] ^= bit;
@@ -3581,6 +3584,15 @@ static bool liveGestureHeld(uint8_t s) {
   return false;
 }
 
+// DRUM VARY: set on the tick a DRUM track plays the last step of its pass;
+// drumVaryPoll (Drum.cpp) takes it and stamps the next chop before the wrap
+static uint8_t patPassEnd[SEQ_CH_COUNT];
+bool seqPatPassEndTake(uint8_t ch) {
+  if (ch >= SEQ_CH_COUNT || !patPassEnd[ch]) return false;
+  patPassEnd[ch] = 0;
+  return true;
+}
+
 static void seqAdvanceOnce(bool start, const bool *go,
                            uint32_t now, uint32_t stepDur) {
   // position of every track for this tick: it walks its own pattern toward
@@ -3625,6 +3637,12 @@ static void seqAdvanceOnce(bool start, const bool *go,
         if (phi == 0 || chStep[c] >= phi)
           chStep[c] = (lp && lo[c] >= phi) ? lo[c] : 0;
       }
+    }
+    // DRUM VARY: mark the pass's last step (the wrap is the next tick)
+    if (!start && seqTrackOf(c) == SEQ_TRACK_DRUM) {
+      uint8_t endp = (lp && chStep[c] >= lo[c] && chStep[c] < hi[c])
+                       ? hi[c] : phi;
+      if (endp > 0 && chStep[c] == (uint8_t)(endp - 1)) patPassEnd[c] = 1;
     }
     loopWasOn[c] = lp;                    // remember for next tick
     chInRng[c] = inRng[c] = headSounds(c, chStep[c]);
@@ -5603,20 +5621,25 @@ void seqPatRepeatInto(uint8_t ch, uint8_t oldLen) {
 // genAlgo[16] | leadContour[16] | compHits[16] | trans[16] | skankPrmM[128] |
 // encLink | keyLink | keyModeMem[16] | encBankMem[16] | encM3Mem[16] |
 // leadCtBlend[16] | leadGdDepth[16] | klock[16] | speedLadderVersion |
-// drumGenre[16] | drumVar[16] | drumLine[64] | drumFill[64] | drumMot[64] |
+// drumGenre[16] (bits 6..7 + drumVar bits 2..6 = Snare 2 %) | drumVar[16] |
+// (+ b[1261] = Snare 2 marker: absent = old save, use the default 90 %) |
+// drumLine[64] | drumFill[64] (bit7 = VARY 1st-half switch) | drumMot[64] |
 // drumFillMaster[16] | drumMotMaster[16] | drumMap[16] | arpP params |
 // arpParamsMark | swingStyle[16] | swingAmt[16] | swingMark |
 // extInMode[16] | extInSrc[16] | extInMark |
 // recListen[16] | recPlayback[16] | recOverdub[16] | recMark |
-// padMode[16] | padMark | checksum = 1398 bytes; blank or
-// corrupt keeps the defaults.  A block written by an older build
-// (1380/1330/1296/1262/940/923/666/665/649/616/567/564/532/436/420/404/388/260 bytes) still
+// padMode[16] | padMark | drumVary[40] (5 bits per lane: moves 2 + prob 3) |
+// varyMark | checksum = 1440 bytes; blank or corrupt keeps the defaults.  A
+// block written by an older build
+// (1416/1398/1380/1330/1296/1262/940/923/666/665/649/616/567/564/532/436/420/404/388/260 bytes) still
 // loads: the core fields are at the same offsets and the newer params keep
 // their defaults - saved config survives the upgrade
 static const uint8_t  SEQ_EE_MAGIC = 0x53;
 static const uint16_t SEQ_EE_ADDR = 160;
-static const uint16_t SEQ_EE_LEN = 1398;      // + per-track PAD mode
-static const uint16_t SEQ_EE_LEN_PAD = 1380;  // previous: per-track record options
+static const uint16_t SEQ_EE_LEN = 1440;       // + DRUM VARY moves + prob (5 bits/lane)
+static const uint16_t SEQ_EE_LEN_VARY1 = 1416; // previous: DRUM VARY moves (2 bits/lane)
+static const uint16_t SEQ_EE_LEN_VARY = 1398;  // previous: per-track PAD mode
+static const uint16_t SEQ_EE_LEN_PAD = 1380;   // previous: per-track record options
 static const uint16_t SEQ_EE_LEN_RECO = 1330; // previous: per-track EXT IN
 static const uint16_t SEQ_EE_LEN_EXTIN = 1296; // previous: per-track swing
 static const uint16_t SEQ_EE_LEN_SWING = 1262; // previous: ARP F sub-page params
@@ -5637,6 +5660,10 @@ static const uint8_t  SEQ_SWING_MARK = 1; // per-track swing present (b[1294])
 static const uint8_t  SEQ_EXTIN_MARK = 1; // per-track EXT IN present (b[1328])
 static const uint8_t  SEQ_RECMARK = 1;    // record options present (b[1378])
 static const uint8_t  SEQ_PADMARK = 1;    // per-track PAD mode present (b[1396])
+static const uint8_t  SEQ_VARYMARK = 1;   // DRUM VARY present (b[1414] in the 1416
+                                          // block, b[1438] in the 1440 block)
+static const uint8_t  SEQ_S2MARK = 1;     // Snare 2 value present (b[1261]);
+                                          // 0 = older save -> default 90 %
 static const uint16_t SEQ_EE_LEN_LEAD2 = 616; // previous: mode/page mem
 static const uint16_t SEQ_EE_LEN_MODE = 567;  // previous: link flags only
 static const uint16_t SEQ_EE_LEN_SKANK2 = 564; // previous: SKANK knobs[128]
@@ -5713,11 +5740,22 @@ void seqCfgSave() {
     b[648 + i] = seqKlockM[i] ? 1 : 0;
   b[664] = SEQ_SPD_MARK;             // speed ladder revision
   for (uint8_t i = 0; i < 16; i++) { // DRUM page params (M2 on a DRUM track)
-    b[666 + i] = drumGenreOf(i);
-    b[682 + i] = drumVarOf(i);
+    // genre (< 64) and VAR (< 4) leave spare high bits: pack the Snare 2
+    // percent (0..100, 7 bits) there so the block does not grow: 2 low bits
+    // in b[666+i] bits 6..7, 5 high bits in b[682+i] bits 2..6.  b[1261] =
+    // SEQ_S2MARK tells the loader the value is real; without it an older
+    // save keeps the default 90 %
+    uint8_t s2 = drumSnare2Of(i);
+    if (s2 > 100) s2 = 100;
+    b[666 + i] = (uint8_t)((drumGenreOf(i) & 0x3F) | ((s2 & 3) << 6));
+    b[682 + i] = (uint8_t)((drumVarOf(i) & 0x03) | ((s2 >> 2) << 2));
     for (uint8_t l = 0; l < 4; l++) {
-      b[698 + i * 4 + l] = drumLineOf(i, l);      // A / B / OFF
-      b[762 + i * 4 + l] = drumLaneFillOf(i, l);  // ghost density %
+      uint8_t lv = drumLineOf(i, l);
+      b[698 + i * 4 + l] = (lv == DRUM_LINE_VARY) ? 3 : lv;  // A0 B1 OFF2 VARY3
+      // ghost density % + bit7 = VARY 1st-half switch (0..100 leaves bit7 free;
+      // an older save has bit7 = 0, so the first half stays locked)
+      b[762 + i * 4 + l] = (uint8_t)((drumLaneFillOf(i, l) & 0x7F) |
+                                     (drumLineVaryHalfOf(i, l) ? 0x80 : 0));
       b[826 + i * 4 + l] = drumLaneMotOf(i, l);   // accent chance %
     }
     b[890 + i] = drumFillOf(i);      // master FILL (page display value)
@@ -5728,7 +5766,7 @@ void seqCfgSave() {
     for (uint8_t p = 0; p < ARP_P_COUNT; p++)
       b[940 + i * ARP_P_COUNT + p] = seqArpPOf(i, p);
   b[1260] = SEQ_ARP_MARK;            // ARP params present
-  b[1261] = 0;                       // reserved (was the old checksum byte)
+  b[1261] = SEQ_S2MARK;              // Snare 2 value present (was reserved 0)
   for (uint8_t i = 0; i < SEQ_CH_COUNT; i++) {  // per-track swing (SEQMODE 4)
     b[1262 + i] = seqSwingStyleOf(i);           // style 0..8 (0 = straight)
     b[1278 + i] = seqSwingAmtOf(i);             // amount 0..100
@@ -5748,6 +5786,19 @@ void seqCfgSave() {
   for (uint8_t i = 0; i < SEQ_CH_COUNT; i++)    // per-track PAD mode
     b[1380 + i] = seqPadModeOf(i) ? 1 : 0;       // LIVE = 0, SELECT = 1
   b[1396] = SEQ_PADMARK;               // PAD mode present
+  // DRUM VARY: 5 bits per lane (2 bits moves 0..3, 3 bits probability 0..7),
+  // bit-packed into b[1398..1437] (40 bytes), marker 1438, checksum 1439
+  memset(&b[1398], 0, 40);
+  for (uint8_t i = 0; i < 16; i++)
+    for (uint8_t l = 0; l < 4; l++) {
+      uint16_t bit = (uint16_t)((i * 4 + l) * 5);
+      uint8_t v = (uint8_t)((drumLineVaryOf(i, l) & 3) |
+                            ((drumLineVaryProbIdxOf(i, l) & 7) << 2));
+      uint16_t w = (uint16_t)v << (bit & 7);
+      b[1398 + (bit >> 3)] |= (uint8_t)(w & 0xFF);
+      if ((bit & 7) > 3) b[1398 + (bit >> 3) + 1] |= (uint8_t)(w >> 8);
+    }
+  b[1438] = SEQ_VARYMARK;              // VARY moves + probability present
   uint8_t sum = 0;
   for (uint16_t i = 0; i < SEQ_EE_LEN - 1; i++) sum += b[i];
   b[SEQ_EE_LEN - 1] = sum;
@@ -5773,11 +5824,14 @@ void seqCfgLoad() {
         (L < SEQ_EE_LEN ||
          (b[664] == SEQ_SPD_MARK && b[1260] == SEQ_ARP_MARK &&
           b[1294] == SEQ_SWING_MARK && b[1328] == SEQ_EXTIN_MARK &&
-          b[1378] == SEQ_RECMARK && b[1396] == SEQ_PADMARK))) {
+          b[1378] == SEQ_RECMARK && b[1396] == SEQ_PADMARK &&
+          b[1438] == SEQ_VARYMARK))) {
       len = L;
       break;
     }
-    if (L == SEQ_EE_LEN) L = SEQ_EE_LEN_PAD;
+    if (L == SEQ_EE_LEN) L = SEQ_EE_LEN_VARY1;
+    else if (L == SEQ_EE_LEN_VARY1) L = SEQ_EE_LEN_VARY;
+    else if (L == SEQ_EE_LEN_VARY) L = SEQ_EE_LEN_PAD;
     else if (L == SEQ_EE_LEN_PAD) L = SEQ_EE_LEN_RECO;
     else if (L == SEQ_EE_LEN_RECO) L = SEQ_EE_LEN_EXTIN;
     else if (L == SEQ_EE_LEN_EXTIN) L = SEQ_EE_LEN_SWING;
@@ -5818,7 +5872,9 @@ void seqCfgLoad() {
   bool extSw = (len >= SEQ_EE_LEN_EXTIN); // per-track swing (1296)
   bool extXi = (len >= SEQ_EE_LEN_RECO); // per-track EXT IN (1330)
   bool extRc = (len >= SEQ_EE_LEN_PAD);  // record options (1380)
-  bool extPad = (len >= SEQ_EE_LEN);     // PAD mode (1398)
+  bool extPad = (len >= SEQ_EE_LEN_VARY);  // PAD mode (1398)
+  bool extDv1 = (len >= SEQ_EE_LEN_VARY1); // DRUM VARY moves only (1416)
+  bool extDv  = (len >= SEQ_EE_LEN);       // DRUM VARY moves + prob (1440)
   for (uint8_t i = 0; i < SEQ_CH_COUNT; i++) {
     int v = (int8_t)b[3 + i];            // octave: keep the cast signed
     if (v < -60) v = -60;
@@ -5946,12 +6002,24 @@ void seqCfgLoad() {
       seqKlockSet(i, b[648 + i] != 0);
   }
   if (extDR) {                          // DRUM page params (newest block only)
+    bool hasS2 = (extDv && b[1261] == SEQ_S2MARK);  // real Snare 2 value?
     for (uint8_t i = 0; i < 16; i++) {
-      drumGenreSet(i, b[666 + i]);      // clamped inside (bad -> HOUSE)
-      drumVarSet(i, b[682 + i]);        // (bad -> straight)
+      drumGenreSet(i, (uint8_t)(b[666 + i] & 0x3F)); // clamped inside (bad -> HOUSE)
+      drumVarSet(i, (uint8_t)(b[682 + i] & 0x03));   // (bad -> straight)
+      // older saves have no marker: keep the default 90 % instead of 0
+      drumSnare2Set(i, hasS2
+        ? (uint8_t)(((b[666 + i] >> 6) & 3) |
+                    (((b[682 + i] >> 2) & 31) << 2))
+        : (uint8_t)DRUM_SNARE2_DEFAULT);
       for (uint8_t l = 0; l < 4; l++) {
-        drumLineSet(i, l, b[698 + i * 4 + l]);     // (bad -> line A)
-        drumLaneFillSet(i, l, b[762 + i * 4 + l]); // (bad -> 60)
+        // stored code: A0 B1 OFF2 VARY3 - VARY took the old unused 3, so
+        // an older save's 2 still reads as OFF
+        uint8_t lv = b[698 + i * 4 + l];
+        if (lv == 3) lv = DRUM_LINE_VARY;
+        else if (lv == 2) lv = DRUM_LINE_OFF;
+        drumLineSet(i, l, lv);                     // (bad -> line A)
+        drumLaneFillSet(i, l, (uint8_t)(b[762 + i * 4 + l] & 0x7F)); // (bad -> 60)
+        drumLineVaryHalfSet(i, l, (uint8_t)((b[762 + i * 4 + l] >> 7) & 1));
         drumLaneMotSet(i, l, b[826 + i * 4 + l]);  // (bad -> 20)
       }
       drumFillSet(i, b[890 + i]);
@@ -5961,6 +6029,24 @@ void seqCfgLoad() {
   if (extDM) {                          // DRUM kit mapping (newest block only)
     for (uint8_t i = 0; i < 16; i++)
       drumMapSet(i, b[923 + i]);        // clamped inside (bad -> CUSTOM)
+  }
+  if (extDv) {                          // DRUM VARY moves + prob (1440 block)
+    for (uint8_t i = 0; i < 16; i++)
+      for (uint8_t l = 0; l < 4; l++) {
+        uint16_t bit = (uint16_t)((i * 4 + l) * 5);
+        uint16_t w = (uint16_t)b[1398 + (bit >> 3)] >> (bit & 7);
+        if ((bit & 7) > 3)
+          w |= (uint16_t)b[1398 + (bit >> 3) + 1] << (8 - (bit & 7));
+        w &= 31;
+        drumLineVarySet(i, l, (uint8_t)(w & 3));
+        drumLineVaryProbIdxSet(i, l, (uint8_t)(w >> 2));
+      }
+  } else if (extDv1) {                  // 1416 block: moves only, 2 bits/lane
+    for (uint8_t i = 0; i < 16; i++) {
+      uint8_t p = b[1398 + i];
+      for (uint8_t l = 0; l < 4; l++)
+        drumLineVarySet(i, l, (uint8_t)((p >> (2 * l)) & 3));
+    }
   }
   // boot reconcile: a LOCKED family takes the hub channel (its own saved
   // channel is stale by definition once the link is on); then the boot
@@ -6022,6 +6108,7 @@ int stepDrumToggle(uint8_t step) {
   uint8_t len = stepChordLen[seqEditCh][step];
   for (uint8_t i = 0; i < len; i++) {
     if (ch[i] != drumPart) continue;
+    drumManualNote(seqEditCh, step, drumPart, false);
     for (uint8_t j = i; j + 1 < len; j++) {
       ch[j] = ch[j + 1];
       stepLay[seqEditCh][step][j] = stepLay[seqEditCh][step][j + 1];
@@ -6033,6 +6120,7 @@ int stepDrumToggle(uint8_t step) {
     return -2;                         // part removed
   }
   if (len >= CHORD_MAX) return -1;
+  drumManualNote(seqEditCh, step, drumPart, true);
   ch[len] = drumPart;
   stepLay[seqEditCh][step][len] = 0;   // DRUM parts never carry a layer
   stepChordLen[seqEditCh][step] = len + 1;
@@ -6044,10 +6132,14 @@ int stepDrumToggle(uint8_t step) {
 // DRUM generator write path (Drum.cpp): one step's whole part list + the
 // per-voice accent mask.  stepAttClear resets the attributes AND both drum
 // masks, so the write always lands on a clean step
-int stepDrumWrite(uint8_t step, const uint8_t *notes, uint8_t n,
-                  uint16_t accentMask) {
-  if (step >= STEP_MAX) return -1;
-  uint8_t ch = seqEditCh;
+static int stepDrumWriteTo(uint8_t ch, uint8_t step, const uint8_t *notes,
+                           uint8_t n, uint16_t accentMask) {
+  if (step >= STEP_MAX || ch >= SEQ_CH_COUNT) return -1;
+  // manual probability gates and ratchets survive a drum bake: keep the
+  // step's own masks across stepAttClear and put them back below
+  uint16_t oldProb = drumProbOn[ch][step];
+  uint8_t oldRat[8];
+  memcpy(oldRat, stepRatchet[ch][step], sizeof(oldRat));
   stepChordLen[ch][step] = 0;
   stepAttClear(ch, step);
   if (n > CHORD_MAX) n = CHORD_MAX;
@@ -6060,10 +6152,21 @@ int stepDrumWrite(uint8_t step, const uint8_t *notes, uint8_t n,
     if (note >= 36 && note <= 51) keep |= (uint16_t)1 << (note - 36);
   }
   drumAccent[ch][step] = (uint16_t)(accentMask & keep);
-  drumProbOn[ch][step] = 0;            // no probability gates from the page
+  drumProbOn[ch][step] = oldProb;      // no probability gates from the page
+  memcpy(stepRatchet[ch][step], oldRat, sizeof(oldRat));
   seqOctClamp(ch);
   stepSyncFrom(ch);
   return n;
+}
+
+int stepDrumWrite(uint8_t step, const uint8_t *notes, uint8_t n,
+                  uint16_t accentMask) {
+  return stepDrumWriteTo(seqEditCh, step, notes, n, accentMask);
+}
+
+int stepDrumWriteOf(uint8_t ch, uint8_t step, const uint8_t *notes, uint8_t n,
+                    uint16_t accentMask) {
+  return stepDrumWriteTo(ch, step, notes, n, accentMask);
 }
 
 uint8_t keyChannel() { return keyCh; }

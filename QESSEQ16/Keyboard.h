@@ -178,6 +178,10 @@ int stepDrumToggle(uint8_t step);     // -2 = part removed, -1 = no room/invalid
 // step's attributes first - stepAttClear wipes the drum masks too
 int stepDrumWrite(uint8_t step, const uint8_t *notes, uint8_t n,
                   uint16_t accentMask);   // notes written, -1 = bad step
+// same write for any track ch (DRUM VARY loop refresh, drumVaryPoll in
+// Drum.cpp: every DRUM track re-stamps its own steps when its chop moves)
+int stepDrumWriteOf(uint8_t ch, uint8_t step, const uint8_t *notes, uint8_t n,
+                    uint16_t accentMask);
 
 // ENCMODE + hold M1 = drum-voice mute: step pad N toggles the mute of
 // drum note 36+N (C1..D#2) across EVERY drum-track sequence (state
@@ -507,6 +511,10 @@ void           driftFeederChanged(uint8_t ch0);
 // event, so its followers must not re-derive
 void           driftOwnLengthChanged(uint8_t ch0);
 void           driftPoll();
+// DRUM VARY loop refresh (Drum.cpp drumVaryPoll): true once per pattern pass,
+// on the tick that plays the pass's LAST step (the wrap is the next tick);
+// reading clears the flag, so a new chop is stamped before the next pass starts
+bool           seqPatPassEndTake(uint8_t ch);
 
 // BASS generator write path (Gen.cpp drives it): one note per step,
 // stamped like stepChordWrite (octave pre-compensated, followers and the
