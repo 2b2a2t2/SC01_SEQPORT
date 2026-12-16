@@ -416,6 +416,67 @@ is queued in *Active*.
 
 ## ✅ Done (ticked items; prune occasionally)
 
+- [x] **DRUM: M2 F-page labels + explicit encoder captions** (user: "where
+  are the knobs that allow REPEAT/SKIP/SWAP/PUSH/ROLL/DROP ... buttons labels
+  on screen for M2 F-pages are not correct, labels for encoders are not
+  explicit"). The seven VARY moves are not knobs: VARY chooses them itself;
+  the knobs are Vary amount (F2 VARY row 1, ENC1..4), Vary probability (F2
+  row 2, ENC5..8) and the Vary 1st-half switch (F1 GROOVE row 2, ENC5..8).
+  `Display.cpp`: added the missing DRUM page branch to `ctrlLegend()` (F row
+  now `GROOVE / VARY / FILL % / MOTION %`; before it fell through to
+  `M1/M2/ACC/PROB`), added the armed drum set to `writeLegends()` (panel fill),
+  and made every DRUM encoder caption explicit: `GENRE/VAR/FILL %/MOT %`,
+  base row 2 `KICK LN/SNARE LN/HAT LN/PERC LN`, F1 row 2 `KICK 1ST/SNR 1ST/
+  HAT 1ST/PERC 1ST` with values `LOCKED/OPEN`, F2 row 1 `KICK AMT/SNR AMT/
+  HAT AMT/PERC AMT`, F2 row 2 `KICK %/SNR %/HAT %/PERC %`, F3 row 1
+  `KICK F%/SNR F%/HAT F%/PERC F%`, F3 row 2 `SNARE 2`, F4 row 1
+  `KICK MOT/SNR MOT/HAT MOT/PERC MOT`; DRUM track with the page closed F row
+  now `--- / RATCH / ACC / PROB` on the OLED (`--- / RATCHET / ACCENT /
+  PROBABILITY` on the SC01 panel; was `M1/M2/ACC/PROB`). `ScreenPanel.cpp`
+  `kFullNames` spells the tokens out on the panel; `Events.cpp` announces
+  `Kick 1st Open/Locked`; `tools/screen_states_preview.html` follows.
+  **Follow-up 2026-12-16** (user: "didn't we agree not to use abbreviations
+  anymore?"): the panel table now gives whole words only — `VAR` =
+  `VARIATION` (was `VARIANT`), `PERC` = `PERCUSSION`, `1ST` = `FIRST HALF`,
+  `PROB` = `PROBABILITY` — and `ScreenPanel.cpp` wraps a caption wider than
+  the 108 px column onto a second line (value dropped to `y+30`) instead of
+  cutting it; `tools/screen_states_preview.html` mirrors both. The 128x64
+  OLED keeps its documented short codes (`docs/glossary.md`). Docs updated
+  (moves-not-knobs note + labels) in `docs/reference/drum_styles.md`,
+  `docs/generators/drum-styles.md`, `docs/modes/drum.md`,
+  `docs/reference/display.md`, `docs/status.md`, CHANGELOG. SC01 compile
+  exit 0; lint exit 0; not flashed, not viewed. 2026-12-16
+
+- [x] **DRUM: VARY adds snares again, clear gap, anchors hold** (user: "now
+  vary adds no snares at all"). `DrumVary.h`: SNARE copy moves (REPEAT /
+  PUSH / PULL) now place the copied hit on the nearest empty, anchor-free step
+  in their direction with 2 clear steps around it in the whole looping line
+  (`drumVarySnareSlot`, `drumVaryGapLine`, `drumVaryNear`); ROLL stays
+  blocked; anchors hold; no close snare doubles; added hits survive Snare 2 at
+  100 % and never push an anchor out. Counts: SNARE varies on 35/41 styles and
+  adds a snare on 32/41 (JUNGLE/DNB included); 158/164 lane lines differ from
+  line A, 79/131/69 fewer/more/moved hits, 41/41 styles vary, 474/492 alt
+  chops differ, 151/164 lanes change steps 0..7 with switch ON. Host check
+  **20739 checks, 0 failures**; SC01 compile exit 0 (815 147 B / 62 %, RAM
+  244 836 / 74 %, 82 844 free locals); lint exit 0; not flashed, not heard.
+  Docs updated. 2026-12-15 (supersedes the no-snare rule in the entry below)
+
+- [x] **DRUM: VARY anchor kicks/snares hold + no VARY-added close snare +
+  Snare 2 100 %** (user: "even worse : now the vary option can even cancel an
+  anchor, and still have too many consecutive snares"). `DrumVary.h`: lane
+  flags `DRUM_VARY_KEEP_CORE` / `DRUM_VARY_SNARE_GAP`; the lowercase core hits
+  of line A on KICK / SNARE are anchors always (any amount, pass, 1st-half
+  switch); steps 0..7 locked too when the switch is OFF; switch ON moves may
+  change steps 0..7 except kick/snare anchors; on SNARE no written hit within
+  2 steps of another hit and ROLL blocked, so VARY adds no close snare
+  (JUNGLE/DNB snare stays line A; hats/perc/kick non-anchor still vary: 130 of
+  164 lane lines differ, 79/99/65 with fewer/more/moved hits, 41/41 styles
+  vary, 390/492 alt chops differ). `drumSnareThin` now compares kept output
+  hits, `DRUM_SNARE2_DEFAULT` = 100, `SEQ_S2MARK = 2` at `b[1261]` (old marker
+  1 / no marker -> 100 %), block 1440 bytes. Host test **16978 checks, 0
+  failures**; SC01 compile exit 0 (814 711 B / 62 %, RAM 244 836 / 74 %, 82
+  844 free locals); lint exit 0; not flashed, not heard. Docs updated. 2026-12-15
+
 - [x] **DRUM: anchor accents + manual edits survive VARY / style changes**
   (user: "the anchor kicks and snares should always be accentuated, if i set a
   new manual step or an accent, a probability setting or even a new sequence

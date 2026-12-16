@@ -104,17 +104,26 @@ static const char* ctrlLegend(uint8_t i) {
       static const char* dn[4] = { "BASE", "VOICE", "FIT", "APPLY" };
       return dn[i - 5];
     }
+    // SEQMODE + DRUM page (open with M2 on a DRUM track): F1-F4 pick the
+    // page's four knob sets - GROOVE / VARY / FILL % / MOTION % - so the F
+    // row must name them instead of falling through to the generic row
+    if (drumPageActive()) {
+      static const char* dm[4] = { "GROOVE", "VARY", "FILL %", "MOTION %" };
+      return dm[i - 5];
+    }
     // SEQMODE + MONO step-edit: F1-F4 select TIE/GLIDE/ACCENT/PROB
     if (modeBase == MODE_SEQ && modeVariant != 3 &&
         seqTrack() == SEQ_TRACK_MONO) {
       static const char* ed[4] = { "TIE", "GLIDE", "ACC", "PROB" };
       return ed[i - 5];
     }
-    // SEQMODE + DRUM: only F3/F4 edit (accent / probability)
+    // SEQMODE + DRUM (page closed): F2 = RATCHET target, F3/F4 = accent /
+    // probability; F1 is unbound.  These are the row's real jobs - before
+    // F1/F2 fell through to the generic M1/M2 labels
     if (modeBase == MODE_SEQ && modeVariant != 3 &&
-        seqTrack() == SEQ_TRACK_DRUM && i >= 7) {
-      static const char* ed[2] = { "ACC", "PROB" };
-      return ed[i - 7];
+        seqTrack() == SEQ_TRACK_DRUM) {
+      static const char* ed[4] = { "---", "RATCH", "ACC", "PROB" };
+      return ed[i - 5];
     }
     // SEQMODE + POLY: F1 = FX (sus/ext/color per step), F2 = TYPE
     // (STEP/STRUM/HAND override per step), F3/F4 edit accent / probability
@@ -260,6 +269,9 @@ static void writeLegends() {
     if (s < 4) wantF = (uint8_t)(s + 1);
   } else if (driftPageActive()) {
     wantF = (uint8_t)(driftSetSelGet() + 1);
+  } else if (drumPageActive()) {
+    const uint8_t s = drumSetSelGet();
+    if (s < 4) wantF = (uint8_t)(s + 1);
   } else if (k4m && k4Tonality()) {
     // the composition row has no bank open, so nothing is filled - the four
     // F pads only name the banks they would open
@@ -720,11 +732,17 @@ void refreshMainScreen() {
       l1 = (set == 1) ? dv[c] : (set == 2) ? df[c] : db[c];
     }
     if (drumP && !seqOv) {
-      // base row: GENRE / VAR / FILL / MOT, then the four lane selectors on
-      // row 2; the F sets swap the four lane selectors onto ENC1..4
-      static const char *const dl[4] = { "GENRE", "VAR", "FILL", "MOT" };
-      static const char *const dn[4] = { "KICK", "SNARE", "HAT", "PERC" };
-      l1 = (drumSet == 0xFF || drumSet == 0) ? dl[c] : dn[c];
+      // every set names its own job: base / F1 GROOVE = the four style
+      // knobs, F2 VARY = per-lane Vary amount, F3 FILL % = per-lane fill,
+      // F4 MOTION % = per-lane motion.  Row 2 names the lanes of the open
+      // set (line selector, 1st-half switch, Vary probability, Snare 2)
+      static const char *const dl[4] = { "GENRE", "VAR", "FILL %", "MOT %" };
+      static const char *const da[4] = { "KICK AMT", "SNR AMT", "HAT AMT", "PERC AMT" };
+      static const char *const df[4] = { "KICK F%", "SNR F%", "HAT F%", "PERC F%" };
+      static const char *const dm[4] = { "KICK MOT", "SNR MOT", "HAT MOT", "PERC MOT" };
+      l1 = (drumSet == 0xFF || drumSet == 0) ? dl[c]
+         : (drumSet == 1) ? da[c]
+         : (drumSet == 2) ? df[c] : dm[c];
     }
     if (compP && !seqOv) {
       static const char *cl[4] = { "HITS", "---", "---", "---" };
@@ -1100,13 +1118,16 @@ void refreshMainScreen() {
     // (the idle default row would contradict the live values)
     const char* l2 = encLabel(b.enc, 4 + c);
     if (drumP && !seqOv) {
-      // row 2 carries the four lane names of the base row (line selectors),
-      // F1 GROOVE (Vary 1st-half switch), F2 VARY (Vary probability) and
-      // F3 FILL% (ENC5 = Snare 2).  F4 keeps its knobs on row 1, so row 2
-      // stays idle there
-      static const char *const dn[4] = { "KICK", "SNARE", "HAT", "PERC" };
-      if (drumSet == 0xFF || drumSet == 0 || drumSet == 1) l2 = dn[c];
-      else if (drumSet == 2 && c == 0) l2 = "SNR2";   // F3: Snare 2
+      // row 2 names the per-lane job of the open set: base = line selector,
+      // F1 = Vary 1st-half switch, F2 = Vary probability, F3 FILL % = Snare 2
+      // (ENC5), F4 keeps its knobs on row 1 and leaves row 2 idle
+      static const char *const dln[4] = { "KICK LN", "SNARE LN", "HAT LN", "PERC LN" };
+      static const char *const dh[4] = { "KICK 1ST", "SNR 1ST", "HAT 1ST", "PERC 1ST" };
+      static const char *const dp[4] = { "KICK %", "SNR %", "HAT %", "PERC %" };
+      if (drumSet == 0xFF) l2 = dln[c];
+      else if (drumSet == 0) l2 = dh[c];
+      else if (drumSet == 1) l2 = dp[c];
+      else if (drumSet == 2 && c == 0) l2 = "SNARE 2";
       else l2 = "---";
     } else if (seqGe) {
       static const char* sl[4] = { "GATE", "VEL", "---", "PROB" };
@@ -1190,16 +1211,16 @@ void refreshMainScreen() {
     } else if (drumP && !seqOv) {
       // DRUM page row 2 (ENC5..8): the base row's four lane selectors (A /
       // B / VARY / OFF); on F1 GROOVE the same row is the Vary 1st-half
-      // switch of each lane (OFF = steps 0..7 locked, ON = open); on F2 VARY
-      // it is the Vary probability of each lane (% per loop); on F3 FILL%
-      // ENC5 is the Snare 2 knob.  F4 keeps its knobs on row 1, so row 2 is
-      // idle there
+      // switch of each lane (LOCKED = steps 0..7 locked, OPEN = open); on
+      // F2 VARY it is the Vary probability of each lane (% per loop); on
+      // F3 FILL% ENC5 is the Snare 2 knob.  F4 keeps its knobs on row 1, so
+      // row 2 is idle there
       if (drumSet == 0xFF)
         snprintf(val, sizeof(val), "%s",
                  drumLineName(drumLine((uint8_t)c)));
       else if (drumSet == 0)
         snprintf(val, sizeof(val), "%s",
-                 drumLineVaryHalf((uint8_t)c) ? "ON" : "OFF");
+                 drumLineVaryHalf((uint8_t)c) ? "OPEN" : "LOCKED");
       else if (drumSet == 1)
         snprintf(val, sizeof(val), "%u%%",
                  (unsigned)drumLineVaryProb((uint8_t)c));   // F2: VARY probability

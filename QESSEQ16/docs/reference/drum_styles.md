@@ -6,11 +6,33 @@ plus two modes: **VARY** (a seeded chop of line A, built at play time) and **OFF
 The lane knobs (`ENC5`..`ENC8`) pick A, B, VARY or OFF, so one style makes
 4x4x4x4 = 256 patterns. `ENC1` picks the style, `ENC2` the bar-end fill, `ENC3`
 the ghost density, `ENC4` the accent chance; on the **F1 GROOVE** page
-`ENC5`..`ENC8` set the **Vary 1st-half switch** of each lane (OFF = steps 0..7
-of every bar stay on line A, ON = moves may change them too); on the **F2 VARY**
-page `ENC1`..`ENC4` set the **Vary amount** of each lane (0..3 moves per bar)
-and `ENC5`..`ENC8` its **Vary probability** (0..100 % per loop); on the **F3
-FILL%** page row 2 `ENC5` is the **Snare 2** knob (0..100 %, default 90).
+`ENC5`..`ENC8` set the **Vary 1st-half switch** of each lane (LOCKED = steps
+0..7 of every bar stay on line A, OPEN = moves may change them too except the
+core kick / snare anchors); on the **F2 VARY** page `ENC1`..`ENC4` set the
+**Vary amount** of each lane (0..3 moves per bar) and `ENC5`..`ENC8` its
+**Vary probability** (0..100 % per loop); on the **F3 FILL %** page row 2
+`ENC5` is the **Snare 2** knob (0..100 %, default 100).
+
+The screen labels name each job. The F row reads **GROOVE · VARY · FILL % ·
+MOTION %** while the DRUM page is open (the armed set is filled on the panel
+and lit on its pad). On the 128x64 OLED the short codes are: encoder row 1
+reads **GENRE · VAR · FILL % · MOT %** on the base row and F1, **KICK AMT ·
+SNR AMT · HAT AMT · PERC AMT** on F2, **KICK F% · SNR F% · HAT F% · PERC
+F%** on F3, and **KICK MOT · SNR MOT · HAT MOT · PERC MOT** on F4; row 2
+reads **KICK LN · SNARE LN · HAT LN · PERC LN** on the base row (the line
+selector), **KICK 1ST · SNR 1ST · HAT 1ST · PERC 1ST** on F1 (values
+**LOCKED** / **OPEN**), **KICK % · SNR % · HAT % · PERC %** on F2 (Vary
+probability), and **SNARE 2** on F3 ENC5. The SC01 panel shows every caption
+in whole words, with no short form: **GENRE · VARIATION · FILL % · MOTION %**
+on the base row and F1; **KICK LINE · SNARE LINE · HAT LINE · PERCUSSION
+LINE**; **KICK FIRST HALF · SNARE FIRST HALF · HAT FIRST HALF · PERCUSSION
+FIRST HALF**; **KICK AMOUNT · SNARE AMOUNT · HAT AMOUNT · PERCUSSION
+AMOUNT**; **KICK PROBABILITY % · SNARE PROBABILITY % · HAT PROBABILITY % ·
+PERCUSSION PROBABILITY %**; **KICK FILL % · SNARE FILL % · HAT FILL % ·
+PERCUSSION FILL %**; **KICK MOTION % · SNARE MOTION % · HAT MOTION % ·
+PERCUSSION MOTION %**; and **SNARE 2**. A caption wider than the cell wraps
+onto a second line (for example `PERCUSSION` over `AMOUNT`), never cut
+short.
 
 This sheet is for reading the lines by hand. It is generated from the tables in
 `DrumTables.h` (the tables `Drum.cpp` plays), so the characters are exactly what
@@ -97,19 +119,36 @@ no part in VARY:
 - **VARY works on every lane of all 41 styles** (not only JUNGLE and DNB).
 - **Base**: line A, same length (16, 32 or 64 steps). **VARY 0 is line A byte
   for byte**.
-- **First half locked by default**: steps 0..7 of every bar (the first two
-  beats) stay on line A while the lane's **Vary 1st-half switch** is OFF.
-  Those locked steps are the anchors: nothing changes there. The switch sits
-  on the **F1 GROOVE** page, row 2 (`ENC5`..`ENC8` = KICK / SNARE / HAT / PERC,
-  OFF / ON, default OFF). With ON, the moves may change steps 0..7 too and
-  there are no anchors.
-- **Unlocked steps carry all seven moves**: steps 8..15 of every bar are
-  open. Every hit there may be repeated, skipped, swapped, pushed, pulled,
-  rolled or dropped, so no lane is inert and SKIP / SWAP / DROP / ROLL really
-  occur. Across the 164 lane lines at VARY 1..3 (first pass, switch off),
-  131 lose a hit, 137 gain one and 116 move one with the same count. Locked
-  steps can be a copy source (a copy may land on step 8) but never change.
-- **Moves** on the unlocked steps (and on steps 0..7 when the switch is ON):
+- **Anchors**: the lowercase core kicks and snares of line A (KICK and SNARE
+  lanes) are anchors. They keep their step and their letter whatever the VARY
+  amount, pass or switch: VARY never cancels, moves or rewrites an anchor
+  kick or snare. While the lane's **Vary 1st-half switch** is LOCKED, steps
+  0..7 of every bar (the first two beats) are locked too (anchors for every
+  lane). The switch sits on the **F1 GROOVE** page, row 2 (`ENC5`..`ENC8` =
+  KICK FIRST HALF / SNARE FIRST HALF / HAT FIRST HALF / PERCUSSION FIRST
+  HALF on the SC01 panel; OLED codes KICK 1ST / SNR 1ST / HAT 1ST / PERC
+  1ST; values LOCKED / OPEN, default LOCKED). With OPEN, the moves may change steps 0..7 too, except the kick and
+  snare anchors.
+- **Added snares keep a clear gap**: on the SNARE lane VARY can add snares,
+  but only on a step with 2 clear steps around it (within 2 steps of no other
+  hit; the whole line loops). Copy moves from an anchor (REPEAT, PUSH, PULL)
+  place the copied hit on the nearest empty step in their direction that is
+  clear; ROLL is blocked, so VARY never adds a close snare double. Across the
+  41 styles the SNARE lane varies on 35 and adds a snare on 32 (dense lines
+  have no clear step left). In JUNGLE / DNB the snare adds hits between the
+  anchors (line A hits 4 and 12 stay); every added snare survives Snare 2 at
+  100 %.
+- **Unlocked non-anchor steps carry all seven moves**: steps 8..15 of every
+  bar are open, and so are steps 0..7 when the switch is ON. Every unlocked
+  hit that is not an anchor may be repeated, skipped, swapped, pushed, pulled,
+  rolled or dropped; all seven moves fire across the table (HAT, PERC and the
+  KICK copies are the main movers). Across the 164 lane lines at VARY 1..3
+  (first pass, switch off) 158 differ from line A, 79 lose a hit, 131 gain one
+  and 69 move one with the same count. Anchors can be a copy source (a copy
+  may land on a free step; on the SNARE lane it lands on the nearest clear
+  step) but never change.
+- **Moves** on the unlocked non-anchor steps (and on steps 0..7 when the
+  switch is ON):
 
 | Move | What it does |
 |------|--------------|
@@ -121,18 +160,29 @@ no part in VARY:
 | DROP | remove the last hit of the bar |
 | PULL | move slice n one step earlier |
 
-- **Limits**: no move writes or clears a locked step; two moves never overlap
+- **Limits**: no move writes or clears a locked step or an anchor (a core kick
+  or snare hit); on the SNARE lane an added hit must keep 2 clear steps around
+  it (the whole line loops) and ROLL is blocked; two moves never overlap
   or sit next to each other (a touched step blocks itself and its neighbours
   for the rest of the bar); at most 3 moves per bar; a move only copies, moves
   or removes a hit already in the bar (never a new voice) and never empties
   the bar. A copy from a locked step (REPEAT, PUSH, PULL, ROLL) leaves the
   locked hit in place and adds a hit on the target; a move from an unlocked
   hit removes the source. SWAP can trade a hit with a rest. The drawn move
-  type and step are tried first, then the next step, then the other six move
-  types; a move is skipped only when the bar has no legal move at all. On
-  JUNGLE and DNB the locked first half keeps kick 0 and snare 4 of every bar;
-  snare 12 can move, repeat, swap or drop, and Snare 2 keeps close doubles
-  rare.
+  type and step are tried first, then the next   step, then the other six move
+  types; a move is skipped only when the bar has no legal move at all.
+
+**The moves are not knobs.** No knob picks one move type or one slice. VARY
+chooses the moves itself from its seed (track, style and lane). The knobs set
+only: **Vary amount** (F2 VARY row 1, `ENC1`..`ENC4`, 0..3 moves per bar; 0 =
+line A unchanged), **Vary probability** (F2 VARY row 2, `ENC5`..`ENC8`, 0..100
+% per loop) and the **Vary 1st-half switch** (F1 GROOVE row 2, `ENC5`..`ENC8`,
+LOCKED / OPEN). On
+  JUNGLE and DNB the anchors keep kick 0 and 10 and snare 4 and 12 of every
+  bar; the snare adds hits between them (Vary 2 adds snares 9 and 15 of the
+  bar) and the hats, perc and kick copies vary. Snare 2 (default 100 %)
+  removes close doubles from authored snare lines and keeps the added snare
+  hits.
 - **Added hits are lowercase**: when VARY writes a hit on a step where line A
   was empty (REPEAT's copy, ROLL's two hits, the new step of PUSH / PULL /
   SWAP), the letter is lowercase. Such a note plays as a normal hit (MOT can
@@ -160,20 +210,21 @@ no part in VARY:
   switch turns at the same slow rate (`detSlow`).
 
 Example lines, so a generated chop can be checked by eye (track 1, Vary 2,
-first pass, 1st-half switch off =
-`drumVaryLine(line A, drumVarySeed(0, style, lane), 2, false, out)`; the
-Snare 2 filter runs later at bake time):
+first pass, 1st-half switch off; the lane flags keep the core anchors and
+add snares only on a step with 2 clear steps around it:
+`drumVaryLine(line A, drumVarySeed(0, style, lane), 2, false, flags, out)`;
+the Snare 2 filter runs later at bake time):
 
 ```
 JUNGLE, Vary 2
-KICK  a-------------aaa---------aa--aaa--------a----aaa--------a----aa
-SNARE ----a---------aa----a---------a-----a-------aa------a---------aa
+KICK  a--------aa---aaa---------aa--aaa--------aa---aaa---------a-a-aa
+SNARE ----a----a--a--a----a---a---a--a----a---a---a--a----a---a---a--a
 HAT   a-a-a-a-a-a-----a-a-a-a-a-a-----a-a-a-a-aa--aa--a-a-a-a--aa-aab-
 PERC  d-d----d------aad-d----d-a----aad-d----d------dd--a-d-a--e--ff--
 
 DNB, Vary 2
-KICK  a---------aa--aaa-------------aaa---------aa--aaa---------aa--aa
-SNARE ----a------a--aa----a---------aa----a-------aa------a------a--aa
+KICK  a---------aa--aaa---------a-a-aaa---------aa--aaa---------aa--aa
+SNARE ----a---a---a--a----a---a---a--a----a---a---a--a----a----a--a--a
 HAT   a-a-a-a-a-a-----a-a-a-a-aa--a---a-a-a-a----aa-a-a-a-a-a-aad-a---
 PERC  --------------------------------------------------------------e-
 ```
@@ -219,16 +270,20 @@ the foot had to be read on `c` (39 open hat), which rings over the bar.
   AMAPIANO) still accent the kick on every beat.
 - **VAR** adds a rolled snare and tom fill at the bar end (`fill4` is the last
   beat, `fill8` the last half bar), inside the track's own length.
-- **Vary 1st-half switch** (F1 GROOVE page, `ENC5`..`ENC8`, OFF / ON, default
-  OFF): OFF keeps steps 0..7 of every bar on line A; ON lets the VARY moves
-  change steps 0..7 too. Per lane, saved with the other page settings.
-- **Snare 2** (F3 FILL% page, row 2 `ENC5`, 0..100 %, default 90): lowers the
+- **Vary 1st-half switch** (F1 GROOVE page, `ENC5`..`ENC8`, LOCKED / OPEN,
+  default LOCKED): LOCKED keeps steps 0..7 of every bar on line A; OPEN lets
+  the VARY moves change steps 0..7 too, except the core KICK / SNARE anchors.
+  Per lane, saved with the other page settings.
+- **Snare 2** (F3 FILL % page, row 2 `ENC5`, 0..100 %, default 100): lowers the
   chance of two close snare hits. When the pattern bakes, a snare hit that
-  follows another snare hit within 2 steps (1 = a 16th apart, 2 = an 8th
+  follows a **kept** snare hit within 2 steps (1 = a 16th apart, 2 = an 8th
   apart: 4 & 5, 4 & 6, 12 & 13, 12 & 14) is dropped with this percent chance;
-  the earlier hit stays. It works on the SNARE lane whatever line it plays (A,
-  B or VARY). The line loops, so step 0 follows the last step of the line.
-  At the default 90 % a close double survives about one time in ten.
+  the earlier kept hit stays. It works on the SNARE lane whatever line it
+  plays (A, B or VARY), and VARY itself already forbids adding a close snare
+  hit. The line loops, so step 0 follows the last step of the line. At the
+  default 100 % the second hit of every close pair is dropped, so no two
+  snare hits sit 1 or 2 steps apart; lower the knob to let some through (90 %
+  keeps about one in ten). An older save without the marker reads 100 %.
 - **Vary amount** (F2 VARY page, `ENC1`..`ENC4`, 0..3): how many moves per bar
   the VARY mode makes on that lane. 0 = pass-through (line A unchanged).
 - **Vary probability** (F2 VARY page, `ENC5`..`ENC8`, 0..100 %): the chance

@@ -6,6 +6,119 @@ de-facto version marker is the size of the saved-settings block (see
 
 ## Unreleased
 
+### Drum page: F-row legend fixed, encoder captions made explicit
+
+- **DRUM page F-row labels fixed** (`Display.cpp`): with the M2 DRUM page
+  open the F row had no legend branch, so F1/F2 fell through to `M1`/`M2` and
+  F3/F4 to `ACC`/`PROB`, and the panel never filled the armed set. It now
+  reads **`GROOVE · VARY · FILL % · MOTION %`** (F1..F4), and
+  `writeLegends()` marks the armed set in the panel legend. With the page
+  closed on a DRUM track the F row now reads **`--- · RATCH · ACC · PROB`**
+  on the OLED (**`--- · RATCHET · ACCENT · PROBABILITY`** on the SC01 panel;
+  F2 = RATCHET, F3 = ACCENT, F4 = PROBABILITY) instead of falling through
+  to `M1`/`M2` for F1/F2.
+- **Encoder captions name each value** (`Display.cpp`, `ScreenPanel.cpp`):
+  base/F1 row 1 = `GENRE · VAR · FILL % · MOT %`; base row 2 = `KICK LN ·
+  SNARE LN · HAT LN · PERC LN` (line selector); F1 row 2 = `KICK 1ST · SNR
+  1ST · HAT 1ST · PERC 1ST` with values **LOCKED** / **OPEN** (was bare
+  `ON` / `OFF`); F2 row 1 = `KICK AMT · SNR AMT · HAT AMT · PERC AMT` (Vary
+  amount), F2 row 2 = `KICK % · SNR % · HAT % · PERC %` (Vary probability);
+  F3 row 1 = `KICK F% · SNR F% · HAT F% · PERC F%` and row 2 = `SNARE 2`
+  (was `SNR2`); F4 row 1 = `KICK MOT · SNR MOT · HAT MOT · PERC MOT`. The
+  SC01 panel spells `MOT` / `MOTION`, `LN` / `LINE`, `AMT` / `AMOUNT`, `SNR`
+  / `SNARE` and the `%` captions out in full through `kFullNames`; the
+  F1 switch announcement reads `Kick 1st Open` / `Locked` (`Events.cpp`).
+  `tools/screen_states_preview.html` full-name table follows.
+- **No abbreviations on the SC01 panel labels** (`ScreenPanel.cpp`,
+  `tools/screen_states_preview.html`; user: "didn't we agree not to use
+  abbreviations anymore?"): the DRUM page full-name table now spells every
+  word out — `VAR` = `VARIATION` (was `VARIANT`), `PERC` = `PERCUSSION`,
+  `1ST` = `FIRST HALF`, `PROB` = `PROBABILITY` — so the panel reads `KICK
+  LINE · SNARE LINE · HAT LINE · PERCUSSION LINE`, `KICK FIRST HALF · SNARE
+  FIRST HALF · HAT FIRST HALF · PERCUSSION FIRST HALF`, `KICK AMOUNT · … ·
+  PERCUSSION AMOUNT`, `KICK PROBABILITY % · … · PERCUSSION PROBABILITY %`,
+  `KICK FILL % · … · PERCUSSION FILL %`, `KICK MOTION % · … · PERCUSSION
+  MOTION %`. A cell caption wider than the 108 px text column now wraps onto
+  a second line (value dropped to `y+30`) instead of being cut short. The
+  closed DRUM-track F row already expands to `--- · RATCHET · ACCENT ·
+  PROBABILITY` on the panel; the 128x64 OLED keeps its documented short
+  codes (see `docs/glossary.md`).
+- **The seven VARY moves are not knobs** (docs): REPEAT, SKIP, SWAP, PUSH,
+  ROLL, DROP and PULL are chosen by VARY itself from its seed. There is no
+  knob for a single move or slice. The knobs are **Vary amount** (F2 VARY
+  row 1, `ENC1`..`ENC4`, 0..3 moves per bar), **Vary probability** (F2 VARY
+  row 2, `ENC5`..`ENC8`, 0..100 % per loop) and the **Vary 1st-half switch**
+  (F1 GROOVE row 2, `ENC5`..`ENC8`, LOCKED / OPEN). Clarified in
+  `docs/reference/drum_styles.md`, `docs/generators/drum-styles.md`,
+  `docs/modes/drum.md`, `docs/reference/display.md`, `docs/status.md`.
+- SC01 compile exit 0 (flash 62 %, RAM 244 836 B / 74 %, 82 844 B free
+  locals; see the build log for the exact flash size); `header_lint.py`
+  exit 0; **not flashed, not viewed** (no board attached).
+
+### Drum page: VARY can add snares again (clear gap, anchors hold, Snare 2 100 %)
+
+- **VARY adds snares on the SNARE lane again** (`DrumVary.h`, user: "now
+  vary adds no snares at all"): the old 2-step gap blocked every copy target,
+  so sparse snare lines such as JUNGLE / DNB stayed line A. Now on the SNARE
+  lane a copy move (REPEAT, PUSH, PULL) places the copied hit on the nearest
+  empty, anchor-free step in its direction that has 2 clear steps around it
+  (within 2 steps of no other hit) in the whole looping line; ROLL is still
+  blocked. Anchors (lowercase core kicks / snares of line A) still hold their
+  step and letter always (any amount, pass, 1st-half switch), SWAP / SKIP /
+  DROP still never touch an anchor, and no close snare double is written. The
+  gap uses the whole line, so an added hit near a bar edge cannot be dropped
+  by Snare 2 and cannot push an anchor out. Across the 41 styles the SNARE
+  lane varies on 35 and adds a snare on 32 (dense lines with no clear step
+  stay line A); every added snare keeps its place under Snare 2 at 100 %.
+  Overall: 158 of 164 lane lines differ from line A, 79 lose a hit, 131 gain
+  one, 69 move one; 41 of 41 styles vary; 474 of 492 alt-pass chops differ;
+  151 of 164 lanes change steps 0..7 with the switch ON. This supersedes the
+  "VARY adds no close snare" entry below.
+- Host check `tools/drum_vary_test.cpp`: new SNARE checks (JUNGLE / DNB
+  snare varies and adds a snare; every added snare keeps 2 clear steps in the
+  looping line and survives Snare 2 at 100 %; SNARE varies on 35 / adds on 32
+  of 41 styles; a no-slot snare line stays line A). **20739 checks, 0
+  failures**. SC01 compile exit 0 (815 147 B flash / 62 %, RAM 244 836 B /
+  74 %, 82 844 B free locals); `header_lint.py` exit 0; **not flashed, not
+  turned, not heard** (no board attached).
+- Docs: review sheet (new rule, counts, regenerated JUNGLE / DNB sample
+  lines), generators doc, `docs/modes/drum.md`, `docs/status.md`,
+  `docs/build.md`.
+
+### Drum page: VARY anchors hold; VARY adds no close snare; Snare 2 100 %
+
+- **Anchor kicks and snares hold under VARY again** (`DrumVary.h` flags
+  `DRUM_VARY_KEEP_CORE` / `DRUM_VARY_SNARE_GAP`, set per lane in `Drum.cpp`):
+  the lowercase core hits of line A on the KICK and SNARE lanes keep their
+  step and letter always - whatever the Vary amount, loop pass or 1st-half
+  switch. The switch OFF still locks steps 0..7 of every bar for all lanes;
+  with ON, moves may change steps 0..7 except the kick/snare anchors. This
+  supersedes the two VARY / Snare 2 entries below (anchors-only-locked-half
+  and default 90 %).
+- **VARY adds no close snare**: on the SNARE lane a move never writes a hit
+  within 2 steps of another hit (circular inside the 16-step bar) and ROLL is
+  blocked. Copy moves from an anchor (REPEAT / PUSH / PULL / ROLL) cannot land
+  near the anchor, so a sparse snare line such as JUNGLE / DNB (hits 4 and 12
+  only) stays exactly line A; uppercase ghost snares may still skip / move
+  where the gap allows. HAT / PERC and non-anchor hits keep all seven moves:
+  130 of 164 lane lines differ from line A, 79 lose a hit, 99 gain one, 65
+  move one; 41 of 41 styles vary; 390 of 492 alt-pass chops differ; 126 of 164
+  lanes change steps 0..7 with the switch ON.
+- **Snare 2 default 100 % and compares against kept hits** (`drumSnareThin`,
+  `Drum.h`): a hit that follows a **kept** snare hit within 2 steps is dropped
+  with the knob's percent chance; the earlier kept hit stays. Comparing the
+  output (not the raw input) restores alternate hits (0, 3, 7, 11 from
+  `a-aa---a---aa---` at 100 %) and at 100 % leaves no two snare hits 1 or 2
+  steps apart in any style. Default 100 % (was 90 %); `SEQ_S2MARK = 2` at
+  `b[1261]`, so saves without the marker or with old marker 1 get 100 %.
+  EEPROM block stays 1440 bytes.
+- Host check `tools/drum_vary_test.cpp`: new anchor, gap and Snare 2 checks;
+  **16978 checks, 0 failures**. SC01 compile exit 0 (814 711 B flash / 62 %,
+  RAM 244 836 B / 74 %, 82 844 B free locals); `header_lint.py` exit 0; **not
+  flashed, not turned, not heard** (no board attached).
+- Docs: review sheet (new VARY rules + regenerated JUNGLE/DNB sample lines),
+  generators doc, `docs/modes/drum.md`, `docs/status.md`, `docs/build.md`.
+
 ### Drum page: anchor accents and manual edits that survive a bake
 
 - **Anchor kicks and snares always carry the accent** (`Drum.cpp`): every

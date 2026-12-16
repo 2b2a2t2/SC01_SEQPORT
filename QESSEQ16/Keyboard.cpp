@@ -5622,7 +5622,7 @@ void seqPatRepeatInto(uint8_t ch, uint8_t oldLen) {
 // encLink | keyLink | keyModeMem[16] | encBankMem[16] | encM3Mem[16] |
 // leadCtBlend[16] | leadGdDepth[16] | klock[16] | speedLadderVersion |
 // drumGenre[16] (bits 6..7 + drumVar bits 2..6 = Snare 2 %) | drumVar[16] |
-// (+ b[1261] = Snare 2 marker: absent = old save, use the default 90 %) |
+// (+ b[1261] = Snare 2 marker: absent = old save, use the default 100 %) |
 // drumLine[64] | drumFill[64] (bit7 = VARY 1st-half switch) | drumMot[64] |
 // drumFillMaster[16] | drumMotMaster[16] | drumMap[16] | arpP params |
 // arpParamsMark | swingStyle[16] | swingAmt[16] | swingMark |
@@ -5662,8 +5662,8 @@ static const uint8_t  SEQ_RECMARK = 1;    // record options present (b[1378])
 static const uint8_t  SEQ_PADMARK = 1;    // per-track PAD mode present (b[1396])
 static const uint8_t  SEQ_VARYMARK = 1;   // DRUM VARY present (b[1414] in the 1416
                                           // block, b[1438] in the 1440 block)
-static const uint8_t  SEQ_S2MARK = 1;     // Snare 2 value present (b[1261]);
-                                          // 0 = older save -> default 90 %
+static const uint8_t  SEQ_S2MARK = 2;     // Snare 2 value present (b[1261]);
+                                          // other = older save -> default 100 %
 static const uint16_t SEQ_EE_LEN_LEAD2 = 616; // previous: mode/page mem
 static const uint16_t SEQ_EE_LEN_MODE = 567;  // previous: link flags only
 static const uint16_t SEQ_EE_LEN_SKANK2 = 564; // previous: SKANK knobs[128]
@@ -5744,7 +5744,7 @@ void seqCfgSave() {
     // percent (0..100, 7 bits) there so the block does not grow: 2 low bits
     // in b[666+i] bits 6..7, 5 high bits in b[682+i] bits 2..6.  b[1261] =
     // SEQ_S2MARK tells the loader the value is real; without it an older
-    // save keeps the default 90 %
+    // save keeps the default 100 %
     uint8_t s2 = drumSnare2Of(i);
     if (s2 > 100) s2 = 100;
     b[666 + i] = (uint8_t)((drumGenreOf(i) & 0x3F) | ((s2 & 3) << 6));
@@ -6006,7 +6006,7 @@ void seqCfgLoad() {
     for (uint8_t i = 0; i < 16; i++) {
       drumGenreSet(i, (uint8_t)(b[666 + i] & 0x3F)); // clamped inside (bad -> HOUSE)
       drumVarSet(i, (uint8_t)(b[682 + i] & 0x03));   // (bad -> straight)
-      // older saves have no marker: keep the default 90 % instead of 0
+      // older saves have no marker: keep the default 100 % instead of 0
       drumSnare2Set(i, hasS2
         ? (uint8_t)(((b[666 + i] >> 6) & 3) |
                     (((b[682 + i] >> 2) & 31) << 2))

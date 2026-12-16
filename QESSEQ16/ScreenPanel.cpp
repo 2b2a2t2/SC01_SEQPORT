@@ -55,7 +55,8 @@ PanelSC01 tft;
  16 px on y+21, and a value too wide for the 108 px column is wrapped onto a
  second line at y+38 instead of being abbreviated or allowed to run into the
  next cell - so a scale name is read as "Harmonic Minor" over two lines, not as
- "HarmMin".
+ "HarmMin".  A caption wider than the column wraps the same way (two lines,
+ value dropped to y+30) so panel labels are always whole words.
 
  Everything is immediate mode, as on the Teensy: the scr*() calls record what
  a cell should say and scrUpdate() draws only what changed, so a knob turn
@@ -502,7 +503,7 @@ static const FullName kFullNames[] = {
   { "DOUBL",  "DOUBLE" },
   { "CMNTN",  "COMMON TONE" },
   { "ANTE",   "ANTECEDENT" },
-  { "VAR",    "VARIANT" },
+  { "VAR",    "VARIATION" },
   // ARP / BASS / LEAD / SKANK pages
   { "RNG",    "RANGE" },
   { "ALGO",   "ALGORITHM" },
@@ -512,6 +513,34 @@ static const FullName kFullNames[] = {
   { "ARP",    "ARPEGGIO" },
   { "ORD",    "ORDER" },
   { "MOT",    "MOTION" },
+  // DRUM page (M2 on a DRUM track): spell out every per-lane caption, with
+  // no short form left in the words (PERCUSSION, PROBABILITY, FIRST HALF)
+  { "MOT %",    "MOTION %" },
+  { "KICK LN",  "KICK LINE" },
+  { "SNARE LN", "SNARE LINE" },
+  { "HAT LN",   "HAT LINE" },
+  { "PERC LN",  "PERCUSSION LINE" },
+  { "KICK 1ST", "KICK FIRST HALF" },
+  { "SNR 1ST",  "SNARE FIRST HALF" },
+  { "HAT 1ST",  "HAT FIRST HALF" },
+  { "PERC 1ST", "PERCUSSION FIRST HALF" },
+  { "KICK AMT", "KICK AMOUNT" },
+  { "SNR AMT",  "SNARE AMOUNT" },
+  { "HAT AMT",  "HAT AMOUNT" },
+  { "PERC AMT", "PERCUSSION AMOUNT" },
+  { "KICK %",   "KICK PROBABILITY %" },
+  { "SNR %",    "SNARE PROBABILITY %" },
+  { "HAT %",    "HAT PROBABILITY %" },
+  { "PERC %",   "PERCUSSION PROBABILITY %" },
+  { "KICK F%",  "KICK FILL %" },
+  { "SNR F%",   "SNARE FILL %" },
+  { "HAT F%",   "HAT FILL %" },
+  { "PERC F%",  "PERCUSSION FILL %" },
+  { "KICK MOT", "KICK MOTION %" },
+  { "SNR MOT",  "SNARE MOTION %" },
+  { "HAT MOT",  "HAT MOTION %" },
+  { "PERC MOT", "PERCUSSION MOTION %" },
+  { "RATCH",  "RATCHET" },
   { "OPT",    "OPTIONS" },
   { "OPTS",   "OPTIONS" },
   { "CT",     "CHORD TONE" },
@@ -1237,10 +1266,16 @@ static void drawCell(uint8_t i) {
   } else if (cells[i].mode == CELL_LFO) {
     drawLfoSlice(i);
   } else {
-    // both runs centred on the cell's own axis
-    drawText(cells[i].label, x + CELL_W / 2, y + LABEL_Y, 1, COL_CAPTION,
-             COL_GRIDBG, false, true);
-    drawText(cells[i].value, x + CELL_W / 2, y + VALUE_Y, 2, COL_TEXT,
+    // both runs centred on the cell's own axis.  A caption wider than the
+    // column wraps onto a second line instead of being cut or abbreviated;
+    // the value drops to make room and keeps its own second line inside the
+    // cell.
+    useCaption();
+    const bool twoLine = ((int)tft.textWidth(cells[i].label) > TEXT_W);
+    drawText(cells[i].label, x + CELL_W / 2, y + LABEL_Y, twoLine ? 2 : 1,
+             COL_CAPTION, COL_GRIDBG, false, true);
+    const int vy = y + (twoLine ? (LABEL_Y + 2 * CAP_H + 1) : VALUE_Y);
+    drawText(cells[i].value, x + CELL_W / 2, vy, 2, COL_TEXT,
              COL_GRIDBG, true, true);
   }
   // SEQMODE3 (hold SEQ): the CC motion lane riding this knob, as a bar along

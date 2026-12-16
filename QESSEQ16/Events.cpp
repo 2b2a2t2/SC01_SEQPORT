@@ -4436,8 +4436,8 @@ void handleEncoderEvents() {
           } else if (prm >= 60 && prm <= 63) {
             uint8_t ln = (uint8_t)(prm - 60);
             drumLineVaryHalfAdjust(ln, ed);
-            snprintf(db, sizeof(db), "%s Vary 1st %s", lane[ln],
-                     drumLineVaryHalf(ln) ? "ON" : "OFF");
+            snprintf(db, sizeof(db), "%s 1st %s", lane[ln],
+                     drumLineVaryHalf(ln) ? "Open" : "Locked");
           } else if (prm == 70) {
             drumSnare2Adjust(ed);
             snprintf(db, sizeof(db), "Snare 2 %u%%", (unsigned)drumSnare2());

@@ -119,9 +119,18 @@ const FULL_NAMES = {
   "PAS": "PASSING", "COL": "COLOR", "EMB": "EMBED", "DEG": "DEGREE", "GRAV": "GRAVITY",
   "MODTGT": "MOD TARGET", "MODLEN": "MOD LENGTH", "CADSTR": "CAD STRENGTH",
   "CADWIN": "CAD WINDOW", "DIAT": "DIATONIC", "UNRES": "UNRESOLVED", "PARAL": "PARALLEL",
-  "DOUBL": "DOUBLE", "CMNTN": "COMMON TONE", "ANTE": "ANTECEDENT", "VAR": "VARIANT",
+  "DOUBL": "DOUBLE", "CMNTN": "COMMON TONE", "ANTE": "ANTECEDENT", "VAR": "VARIATION",
   "RNG": "RANGE", "ALGO": "ALGORITHM", "BRW": "BORROW", "ACC": "ACCENT",
   "GEN": "GENERATE", "ARP": "ARPEGGIO", "ORD": "ORDER", "MOT": "MOTION", "OPT": "OPTIONS",
+  "MOT %": "MOTION %", "KICK LN": "KICK LINE", "SNARE LN": "SNARE LINE",
+  "HAT LN": "HAT LINE", "PERC LN": "PERCUSSION LINE", "KICK 1ST": "KICK FIRST HALF",
+  "SNR 1ST": "SNARE FIRST HALF", "HAT 1ST": "HAT FIRST HALF", "PERC 1ST": "PERCUSSION FIRST HALF",
+  "KICK AMT": "KICK AMOUNT", "SNR AMT": "SNARE AMOUNT", "HAT AMT": "HAT AMOUNT",
+  "PERC AMT": "PERCUSSION AMOUNT", "KICK %": "KICK PROBABILITY %", "SNR %": "SNARE PROBABILITY %",
+  "HAT %": "HAT PROBABILITY %", "PERC %": "PERCUSSION PROBABILITY %", "KICK F%": "KICK FILL %",
+  "SNR F%": "SNARE FILL %", "HAT F%": "HAT FILL %", "PERC F%": "PERCUSSION FILL %",
+  "KICK MOT": "KICK MOTION %", "SNR MOT": "SNARE MOTION %",
+  "HAT MOT": "HAT MOTION %", "PERC MOT": "PERCUSSION MOTION %", "RATCH": "RATCHET",
   "OPTS": "OPTIONS", "CT": "CHORD TONE", "GD": "GUIDE TONE", "TES": "TESSITURA",
   "TES%": "TESSITURA %", "NOT%": "NOTE %", "SHP": "SHAPE", "THN": "THINNING",
   "EXT": "EXTENSION", "FX": "EFFECTS",
@@ -640,8 +649,12 @@ function drawCell(spec, i) {
   else if (c.m === "env") drawEnvSlice(i, spec.env);
   else if (c.m === "lfo") drawLfoSlice(i, spec.lfo);
   else {
-    drawText(fullName(c.c), x + (CELL_W >> 1), y + LABEL_Y, 1, CAPTION, false, true);
-    drawText(fullName(c.v), x + (CELL_W >> 1), y + VALUE_Y, 2, TEXT, true, true);
+    const lab = fullName(c.c), val = fullName(c.v);
+    setFont(10);
+    const two = g.measureText(lab).width > TEXT_W;
+    drawText(lab, x + (CELL_W >> 1), y + LABEL_Y, two ? 2 : 1, CAPTION, false, true);
+    const vy = y + (two ? (LABEL_Y + 2 * CAP_H + 1) : VALUE_Y);
+    drawText(val, x + (CELL_W >> 1), vy, 2, TEXT, true, true);
   }
 }
 

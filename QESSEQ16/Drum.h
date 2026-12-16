@@ -15,10 +15,14 @@
 // into one pattern.  VARY plays a seeded chop of the lane's own line A (line
 // B is a separate authored alternate and plays no part): Vary 0 is line A
 // unchanged, and integer moves repeat, skip, swap, push, pull, roll or drop
-// the hits of the unlocked steps, never a new voice, and never empty a bar.
-// The first half of each bar (steps 0..7) is locked while the lane's Vary
-// 1st-half switch is off (M2 F1 page, ENC5..8), so all seven moves act on
-// steps 8..15 of every bar; switched on, moves may change steps 0..7 too.
+// hits, never a new voice, and never empty a bar.  The lowercase core hits of
+// line A on the KICK and SNARE lanes are anchors and hold their step and
+// letter always; on the snare lane VARY can add hits, but only on a step
+// with 2 clear steps around it (the line loops), so no close snare double
+// and every added snare survives the Snare 2 filter at 100 %.  The first half of each bar (steps 0..7) is locked while the
+// lane's Vary 1st-half switch is off (M2 F1 page, ENC5..8), so all seven
+// moves act on steps 8..15 of every bar; switched on, moves may change steps
+// 0..7 too (except the kick / snare anchors).
 // 1..3 = moves per bar, set per lane on the F2 VARY page (ENC1..4), together
 // with the per-lane Vary probability (ENC5..8): the chance that the lane rolls
 // a new chop at each loop pass.  FILL % is the ghost-layer density, MOT %
@@ -27,11 +31,13 @@
 // velocity shapes the dynamics), VAR adds a rolled bar-end fill (none /
 // last beat / last half bar).  Core kick and snare hits (lowercase hits of
 // the KICK / SNARE lane; on VARY only where line A has a hit) always carry
-// the accent, while VARY-added hits stay unaccented unless MOT rolls them.
+// the accent; the same lowercase core kicks / snares are the VARY anchors and
+// never move or disappear.  VARY-added hits stay unaccented unless MOT rolls
+// them.
 // Manual step, accent, probability and ratchet edits sit in an overlay that
 // each bake merges on top of the style result, so VARY and style changes
 // keep them.  The Snare 2 knob (F3 FILL% page, row 2 ENC5,
-// 0..100 %, default 90) is the chance to drop the second snare hit of a
+// 0..100 %, default 100) is the chance to drop the second snare hit of a
 // close pair (1 or 2 steps apart) when the pattern is baked.
 //
 // The page lives behind M2 on a DRUM track (indigo pad) and every knob turn
@@ -44,7 +50,7 @@
                            // PERC, the hi-hat foot; see Drum.cpp)
 #define DRUM_PHRASE 64     // the longest authored phrase (4 bars); a 16-step
                            // line repeats inside it
-#define DRUM_SNARE2_DEFAULT 90  // Snare 2 knob default (%)
+#define DRUM_SNARE2_DEFAULT 100 // Snare 2 knob default (%)
 
 enum DrumLane : uint8_t {
   DRUM_KICK = 0, DRUM_SNARE, DRUM_HAT, DRUM_PERC, DRUM_LANES

@@ -47,11 +47,15 @@ Run it after touching a message (exit status 1 = findings).
 `clang++ -std=c++11 -O1 tools/drum_vary_test.cpp -o /tmp/drum_vary_test && /tmp/drum_vary_test`.
 It runs the seeded chop generator (`DrumVary.h`) against the real style tables
 (`DrumTables.h`) and pins the line A base (VARY 0 = line A, line B unused), the
-anchors (only the locked first half, steps 0..7 with the switch off), all seven
-moves being legal on the unlocked steps (steps 8..15), a legal 16/32/64-step
-bar length, the pass-through at 0, that a lane never goes silent, that a seed
-always gives the same line, the lowercase added hits, the Snare 2 filter
-(`drumSnareThin`, a close pair 1 or 2 steps apart), and the per-loop chops (the
-alt seeds) with the same locked steps.
+anchors (locked first-half steps 0..7 with the switch off, and the lowercase
+core hits of line A on KICK / SNARE always), the snare gap (an added snare
+hit keeps 2 clear steps in the looping line; copy moves land on the nearest
+clear step; ROLL blocked on SNARE; added snares survive Snare 2 at 100 %), all
+seven moves being
+legal on the unlocked non-anchor steps, a legal 16/32/64-step bar length, the
+pass-through at 0, that a lane never goes silent, that a seed always gives the
+same line, the lowercase added hits, the Snare 2 filter (`drumSnareThin`,
+a close pair 1 or 2 steps apart, checked against kept hits), and the per-loop
+chops (the alt seeds) with the same anchors.
 
 **No-compile fallback** — an image built elsewhere can be flashed without the toolchain: drag `QESSEQ16.ino.hex` onto the Teensy Loader window and press its button, or `teensy_loader_cli -mmcu=imxrt1062 -w QESSEQ16.ino.hex -v`. The loader only writes bytes, it does not build, so the `.hex` must come from the commit you mean to run. This also needs the board on a USB port of the machine running the command: a cloud/remote session can compile and lint the tree but has no USB, so the flash itself always happens on the local checkout.

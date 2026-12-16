@@ -111,7 +111,7 @@ static uint16_t dManNoteOff[16][DRUM_PHRASE];
 static uint16_t dManAccOn[16][DRUM_PHRASE];
 static uint16_t dManAccOff[16][DRUM_PHRASE];
 // "Snare 2" knob: chance (0..100 %) to drop the second snare hit of a close
-// pair (1 or 2 steps apart) at bake time.  Default 90 %: close doubles are rare
+// pair (1 or 2 steps apart) at bake time.  Default 100 %: no close doubles
 static uint8_t dSnare2[16] = {
   DRUM_SNARE2_DEFAULT, DRUM_SNARE2_DEFAULT, DRUM_SNARE2_DEFAULT, DRUM_SNARE2_DEFAULT,
   DRUM_SNARE2_DEFAULT, DRUM_SNARE2_DEFAULT, DRUM_SNARE2_DEFAULT, DRUM_SNARE2_DEFAULT,
@@ -494,9 +494,15 @@ static int drumBake(uint8_t ch) {
     len[l] = 0;
     if (line[l] == DRUM_LINE_VARY) {
       uint8_t amt = dVary[ch][l] <= DRUM_VARY_MAX ? dVary[ch][l] : 0;
+      // anchors: core kicks and snares always hold; added snare hits keep
+      // 3 clear steps (line loops) so VARY can add snares without close
+      // doubles, and Snare 2 at 100 % keeps them
+      uint8_t vflags = ((l == DRUM_KICK || l == DRUM_SNARE)
+                        ? DRUM_VARY_KEEP_CORE : 0) |
+                       ((l == DRUM_SNARE) ? DRUM_VARY_SNARE_GAP : 0);
       drumVaryLine(kGenre[genre][l][DRUM_LINE_A],
                    drumVarySeedAlt(drumVarySeed(ch, genre, l), dVaryAlt[ch][l]),
-                   amt, dVaryHalf[ch][l] != 0, varyBuf[l]);
+                   amt, dVaryHalf[ch][l] != 0, vflags, varyBuf[l]);
       lp[l] = varyBuf[l];
       len[l] = (uint8_t)strlen(lp[l]);
     } else if (line[l] < DRUM_LINE_OFF) {
