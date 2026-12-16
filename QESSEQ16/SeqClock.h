@@ -138,6 +138,12 @@ const char *seqArpInstName(uint8_t v);         // "OFF" ... "4F2B" (OLED)
 void        seqArpSkipToggle(int16_t counts);  // CW = ON, CCW = OFF
 bool        seqArpSkipOf(uint8_t idx);
 void        seqArpSkipSet(uint8_t idx, bool on);
+// ARP HOLD (SEQMODE3 ENC1 on a MONO+ARP track): the incoming live chord
+// stays latched after the keys or external notes are released
+void        seqArpHoldToggle(int16_t counts);  // CW = ON, CCW = OFF
+bool        seqArpHold();                      // edit track
+bool        seqArpHoldOf(uint8_t idx);
+void        seqArpHoldSet(uint8_t idx, bool on);
 
 // --- ARP F sub-pages -------------------------------------------------------
 // F1..F4 on the ARP page each own the whole encoder row.  Every knob they

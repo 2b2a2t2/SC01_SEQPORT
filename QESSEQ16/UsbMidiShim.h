@@ -34,6 +34,12 @@ public:
   // endpoint has nothing (which is what ends seqPumpMidi()'s bounded loop).
   bool read();
 
+  // Internal: called from the TinyUSB receive callback (the high-priority
+  // USB task) on SC01.  Moves every waiting packet into the software ring
+  // and dispatches 0xF8 clock bytes right there, at arrival, so the external
+  // clock spacing does not depend on how busy loop() is.
+  void rxDrain();
+
   // ------------------------------------------------------------- out ----
   void sendNoteOn(uint8_t note, uint8_t velocity, uint8_t channel);
   void sendNoteOff(uint8_t note, uint8_t velocity, uint8_t channel);

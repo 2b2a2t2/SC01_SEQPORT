@@ -775,6 +775,11 @@ void refreshMainScreen() {
     // SEQMODE3 on a DRUM track: ENC3 carries PAD instead of FOLLOW (a drum
     // track never follows), same slot, new job
     if (seq3 && seqTrack() == SEQ_TRACK_DRUM && c == 2) l1 = "PAD";
+    // SEQMODE3 on a MONO+ARP track: ENC1 carries HOLD instead of OCT (the
+    // incoming live chord stays latched after release)
+    if (seq3 && seqTrack() == SEQ_TRACK_MONO && seqMonoType() == SEQ_MONO_ARP &&
+        c == 0)
+      l1 = "HOLD";
     scrCellLabel(c, l1);
     if (genOv) {
       // SHIFT/TRANS row: ENC1 = the rotation position, ENC2 = the track's
@@ -888,6 +893,9 @@ void refreshMainScreen() {
       if (modeVariant == 4) {
         // variant 4 is the timing screen: ENC1 = the per-track swing style
         snprintf(val, sizeof(val), "%s", seqSwingStyleName(seqSwingStyle()));
+      } else if (modeVariant == 3 && seqTrack() == SEQ_TRACK_MONO &&
+                 seqMonoType() == SEQ_MONO_ARP) {
+        snprintf(val, sizeof(val), "%s", seqArpHold() ? "ON" : "OFF"); // ENC1 = HOLD
       } else {
         snprintf(val, sizeof(val), "%d", seqOctaveShift()); // ENC1 = octave shift
       }

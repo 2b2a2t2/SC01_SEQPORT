@@ -173,6 +173,45 @@ void TeensyUsbMidi::sendSysEx(uint32_t length, const uint8_t *data, bool hasTerm
 }
 
 // ------------------------------------------------------------------- in --
+// Receive ring, filled by the TinyUSB receive callback (the high-priority
+// USB task) and drained by read() in loop().  Every packet except a 0xF8
+// clock byte waits here for loop(); the clock byte is dispatched from the
+// callback itself, so uClock's external tempo / phase lock sees the true
+// arrival spacing instead of the moment plain loop() happened to poll - a
+// button press that repaints the panel used to bunch several ticks in one
+// read and poison the external tempo for a beat (heard as jitter in EXT
+// sync).  One producer, one consumer: free-running 16-bit indices, mask 63.
+#define RX_RING 64
+static midiEventPacket_t rxRing[RX_RING];
+static uint16_t rxHead = 0;      // written by the USB task (release store)
+static uint16_t rxTail = 0;      // written by loop() (read())
+
+void TeensyUsbMidi::rxDrain() {
+  midiEventPacket_t packet;
+  while (sCoreMidi.readPacket(&packet)) {
+    const uint8_t cin = (uint8_t)(packet.header & 0x0F);
+    if (cin == CIN_1BYTE_DATA && packet.byte1 == 0xF8) {
+      // clock: delivered now, in the USB task, with the arrival timestamp
+      // uClock itself takes inside clockMe()
+      if (hClock) hClock();
+      continue;
+    }
+    uint16_t head = __atomic_load_n(&rxHead, __ATOMIC_RELAXED);
+    uint16_t next = (uint16_t)((head + 1) & (RX_RING - 1));
+    if (next == __atomic_load_n(&rxTail, __ATOMIC_ACQUIRE)) continue;  // full: drop
+    rxRing[head] = packet;
+    __atomic_store_n(&rxHead, next, __ATOMIC_RELEASE);
+  }
+}
+
+// TinyUSB calls this weak hook from its USB task whenever OUT data arrived
+// (midi_device.c).  The strong definition here replaces it; the packet is
+// read out of TinyUSB's FIFO into our ring so read() keeps working unchanged.
+extern "C" void tud_midi_rx_cb(uint8_t itf) {
+  (void)itf;
+  usbMIDI.rxDrain();
+}
+
 void TeensyUsbMidi::sysexByte(uint8_t b) {
   // same overflow behaviour as the Teensy core: flush a full buffer to the
   // handler as a partial (complete == false) chunk, then start a new one
@@ -190,8 +229,9 @@ void TeensyUsbMidi::sysexEnd() {
 }
 
 bool TeensyUsbMidi::read() {
-  midiEventPacket_t packet;
-  if (!sCoreMidi.readPacket(&packet)) return false;
+  if (__atomic_load_n(&rxHead, __ATOMIC_ACQUIRE) == rxTail) return false;
+  midiEventPacket_t packet = rxRing[rxTail];
+  rxTail = (uint16_t)((rxTail + 1) & (RX_RING - 1));
 
   const uint8_t cin = (uint8_t)(packet.header & 0x0F);
   const uint8_t ch  = (uint8_t)((packet.byte1 & 0x0F) + 1);
@@ -245,7 +285,7 @@ bool TeensyUsbMidi::read() {
     case CIN_1BYTE_DATA:
       if (packet.byte1 >= 0xF8) {              // system realtime
         switch (packet.byte1) {
-          case 0xF8: if (hClock)     hClock();     break;
+          case 0xF8: break;                    // clock already ran in rxDrain()
           case 0xFA: if (hStart)     hStart();     break;
           case 0xFB: if (hContinue)  hContinue();  break;
           case 0xFC: if (hStop)      hStop();      break;

@@ -6,6 +6,73 @@ de-facto version marker is the size of the saved-settings block (see
 
 ## Unreleased
 
+- **EXT clock no longer wobbles when a button is touched** (`UsbMidiShim.cpp`,
+  `UsbMidiShim.h`, `SeqClock.cpp`, user report: with MIDI clock from Ableton,
+  every button touch made the beat jitter): in EXT sync uClock computes the
+  external tempo and the phase lock from `micros()` at each `clockMe()` call,
+  and on SC01 that call ran only when `loop()` polled `usbMIDI.read()`. A button
+  event that repainted the panel held `loop()` for a few milliseconds, so
+  several 0xF8 ticks were read back to back and the external tempo jumped for a
+  beat. The USB-MIDI receive callback (`tud_midi_rx_cb`, the high-priority USB
+  task) now drains the TinyUSB FIFO into a software ring; a 0xF8 clock byte
+  calls the clock handler right there at arrival, and all other packets wait in
+  the ring for `usbMIDI.read()` in `loop()` as before. The CLKGAP / CLKBURST
+  diagnostic prints moved to `pollSeqClock()`, so the USB task never waits on
+  `Serial`. Compiled; **not flashed** (no board).
+
+- **DRUM lane `OFF` saved on SEQMODE4 + REC now loads as `OFF`** (`Keyboard.cpp`,
+  user report: the PERC lane set to `OFF` came back as `VARY` after a reboot): the
+  lane enum is `A B VARY OFF`, but the EEPROM code is `A0 B1 OFF2 VARY3`. The
+  save mapped only `VARY` to 3 and left `OFF` (enum value 3) as 3, so both saved
+  as 3 and both loaded as `VARY`. The save now writes `OFF` as 2. Block size
+  stays 1440 bytes, load code unchanged. Compiled; **not flashed** (no board).
+
+### ARP: one live arp voice on LIVE, octave applied to the keyboard arp
+
+- **ARP track on `EXT IN = LIVE`: no more double arp note on octave change**
+  (`Keyboard.cpp`, user report: changing the octave on an ARP track set to `LIVE`
+  made the output the live played note plus a transposed octave): the live
+  keyboard arp voice ran beside the track's own `LIVE` pass, which applied the
+  track octave while the keyboard voice did not. The keyboard voice is now
+  skipped while the keyboard channel's track is `EXT IN = LIVE` (that track's
+  engine owns the gesture, with its steps, gates and HOLD), and on other tracks
+  it applies the same playback transpose (octave, per-bar OCT/TRANS, TRANS,
+  Klock) as the engine. Compiled; **not auditioned** (no board).
+
+### ARP track: HOLD on SEQMODE3 ENC1, live-gate steps
+
+- **SEQMODE3 ENC1 = `HOLD` on a MONO+ARP track** (`Keyboard.cpp`, `SeqClock.cpp`,
+  `Events.cpp`, `Display.cpp`): replaces the octave shift on that track (the octave
+  stays on the ARP page's ENC1 in SEQMODE 1/2/4). `ON` keeps the incoming live chord
+  latched after the keys or external notes are released — `EXT IN = LIVE` and the live
+  keyboard arp keep walking it; `OFF` rests the live steps again. Packed in bit 1 of
+  the per-track PAD byte, so the SEQ EEPROM block stays 1440 bytes and older saves
+  load with HOLD = OFF.
+- **ARP steps can be activated with an empty feeder or `EXT IN = LIVE`**
+  (`Keyboard.cpp`): pressing an empty step on an ARP track used to be refused
+  (`Feeder track empty` / `No notes to record`) or stored a chord, so a rhythm could
+  not be built for the live chord. It now marks a **live gate** (no chord stored): in
+  `LIVE` the gated steps play the incoming chord and, once any gate exists, the other
+  empty steps rest; in `FOLLOW` the gates play the feeder chord. Click again to
+  disable; the flags travel with rotate / copy / paste / repeat / undo. Compiled;
+  **not auditioned** (no board).
+
+### External MIDI can be live-recorded on a track
+
+- **EXT IN `LIVE` / `THRU` now record incoming notes** (`Keyboard.cpp`, user
+  report: track 5 MONO ARP with EXT INPUT `LIVE` or `THRU` could not record a
+  channel 5 chord or arpeggiated notes): `extNoteOn` never fed the live
+  recorder, the `LIVE` arp-capture hook was rejected by the keyboard-channel
+  guard when the keyboard sat on another track, and `REC` could not even be
+  armed (or was disarmed on a keyboard channel change) without the keyboard
+  channel matching the edit track. Incoming notes now record like a keyboard
+  gesture — a held chord lands on the playhead step, each released note starts
+  a fresh step — in `ON`, `THRU` and `LIVE`; `LIVE` + MONO + `LISTEN = NOTE`
+  keeps capturing the arp output one note per step; and a track with `EXT IN`
+  ≠ `OFF` arms and keeps a pass with the keyboard on any channel. `EXT IN =
+  OFF` tracks still need the keyboard channel match. Compiled; **not auditioned**
+  (no board).
+
 ### Drum page: F-row legend fixed, encoder captions made explicit
 
 - **DRUM page F-row labels fixed** (`Display.cpp`): with the M2 DRUM page

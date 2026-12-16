@@ -118,6 +118,11 @@ static int16_t skankRes[8] = {0};        // leftover counts (SKANK page dials)
 // per-channel per-step stored chord; len 0 = unassigned (plays pending[])
 static uint8_t stepChord[SEQ_CH_COUNT][STEP_MAX][CHORD_MAX];
 static uint8_t stepChordLen[SEQ_CH_COUNT][STEP_MAX];
+// MONO+ARP live-gate step: an ACTIVE step with no stored chord of its own.
+// Pressing an empty step on an ARP track when nothing can be recorded (an
+// empty feeder, or EXT IN = LIVE) marks it here instead of refusing, so a
+// rhythm can be built and played from the live/feeder chord.
+static uint8_t stepLive[SEQ_CH_COUNT][STEP_MAX];
 
 // step held for assignment; first key press clears the stored chord
 // (assignCh = edit channel captured when the hold started)
@@ -357,6 +362,18 @@ static bool trackHasNotes(uint8_t x) {
   return false;
 }
 
+// does track x carry any live-gate step (an active step with no own chord,
+// MONO+ARP)?  While it does, EXT IN = LIVE only plays those steps - the
+// pattern's rhythm wins over the old "every empty step plays" behavior
+static bool trackHasLiveGates(uint8_t x) {
+  if (x >= SEQ_CH_COUNT) return false;
+  uint8_t L = seqPatLenOf(x);
+  if (L > STEP_MAX) L = STEP_MAX;
+  for (uint8_t i = 0; i < L; i++)
+    if (stepLive[x][i]) return true;
+  return false;
+}
+
 // clamp a sequence's octave shift so every stored note + 12*shift stays in
 // 0..127 (the -2..8 octave convention spans notes 0..127): range derived
 // from the stored min/max note - notes at C3 (60) give -5..+5, exactly the
@@ -585,8 +602,15 @@ static void updatePending() {
   bool chordMode = keyChordMode() && !keyDrumTrack();
   const uint8_t *cn = chordNotes();
   uint8_t ccount = chordCount();
+  bool noneHeld = chordMode ? (ccount == 0) : true;
+  if (!chordMode)
+    for (uint8_t k = 0; k < 12; k++) if (keyActive[k]) noneHeld = false;
   for (uint8_t s = 0; s < SEQ_CH_COUNT; s++) {
     if (s + 1 != keyCh && seqInCh[s] != keyCh) continue;
+    // ARP HOLD: keep the last chord latched while nothing is played
+    if (noneHeld && seqTrackOf(s) == SEQ_TRACK_MONO &&
+        seqMonoTypeOf(s) == SEQ_MONO_ARP && seqArpHoldOf(s))
+      continue;
     pendingLen[s] = 0;
     if (chordMode) {
       for (uint8_t i = 0; i < ccount && pendingLen[s] < CHORD_MAX; i++)
@@ -636,6 +660,7 @@ static void assignAppend(const uint8_t *notes, uint8_t n) {
   if (assignStep < 0 || n == 0) return;
   if (!assignStarted) {
     stepChordLen[assignCh][assignStep] = 0;
+    stepLive[assignCh][assignStep] = 0;
     stepAttClear(assignCh, assignStep);
     assignStarted = true;
   }
@@ -673,7 +698,10 @@ uint8_t seqRecToggle() {
     recGestStep = 0;
     return 2;
   }
-  if (keyCh != (uint8_t)(seqEditCh + 1)) return 0;
+  // keyboard recording needs the keyboard on the edit track; external
+  // input (EXT IN != OFF) can arm on its own, with no keyboard involved
+  if (keyCh != (uint8_t)(seqEditCh + 1) &&
+      seqExtInModeOf(seqEditCh) == SEQ_EXTIN_OFF) return 0;
   recCh = seqEditCh;
   recLeft = 0;
   recStarted = false;
@@ -781,10 +809,12 @@ const char *seqRecOverdubName(uint8_t v) {
 // its own "fresh" write, so a pass re-prints cleanly or stacks, per the
 // knob).  Returns true when a note was written
 static bool liveRecAppend(const uint8_t *notes, uint8_t n, uint16_t dt = 0,
-                          bool fromArp = false) {
+                          bool fromArp = false, bool fromExt = false) {
   if (recState != 2 || n == 0) return false;
   if (assignStep >= 0) return false;               // a held step pad owns the write
-  if (keyCh != (uint8_t)(recCh + 1)) return false; // defensive (disarm on switch)
+  // keyboard gestures only record onto their own channel; external notes
+  // (fromExt) are independent of the keyboard channel
+  if (!fromExt && keyCh != (uint8_t)(recCh + 1)) return false;
   // LISTEN = NOTE: the arp output owns the record write - keyboard gesture
   // edges do not record (inert outside MONO: POLY records its gestures,
   // DRUM its per-voice notes, and neither has an arp output to capture)
@@ -838,6 +868,7 @@ static bool liveRecAppend(const uint8_t *notes, uint8_t n, uint16_t dt = 0,
   // It rides in stepAtt, so it lives and dies with the content: rotate,
   // copy/paste and the undo snapshot carry it, a fresh gesture with
   // OVERDUB OFF clears it with the attributes, a generator re-roll wipes it
+  if (wrote && !drum) stepLive[recCh][st] = 0;   // a chord replaces a live gate
   if (wrote && !drum && recOverdub[recCh]) stepAtt[recCh][st] |= SEQ_ATT_OVDM;
   seqOctClamp(recCh);
   stepSyncFrom(recCh);
@@ -1358,7 +1389,7 @@ int keyPadRelease(uint8_t idx) {
   bool anyUp = false;
   for (uint8_t k = 0; k < 12; k++) anyUp = anyUp || keyActive[k];
   if (assignStep >= 0 && !anyUp && extHeldLen[assignCh] == 0) assignStarted = false;
-  if (!anyUp) recStarted = false;
+  if (!anyUp && !(recState == 2 && extHeldLen[recCh] > 0)) recStarted = false;
   if (!anyUp && keyBehaviorVariant() == 4) k4GestureEnd();  // engine home
   monoApply();   // the held gesture shrank: re-voice / release the voice
   return keyNote[idx];
@@ -1409,7 +1440,7 @@ int stepChordPress(uint8_t step) {
   stepRecWarn = "";
   // pressing an ACTIVE step makes no sound yet: if the tap completes as a
   // click it is disabled; if it turns into a hold it means "edit", not off
-  if (stepChordLen[seqEditCh][step] > 0) {
+  if (stepChordLen[seqEditCh][step] > 0 || stepLive[seqEditCh][step]) {
     tapCandidate[step] = true;
     return -1;
   }
@@ -1480,6 +1511,20 @@ int stepChordPress(uint8_t step) {
       // else: input track empty - keep pending (last gesture), like MONO
     }
   }
+  // MONO ARP: with EXT IN = LIVE the steps are rhythm gates for the incoming
+  // chord, and an empty feeder has nothing to copy either - activate the
+  // step as a live gate instead of recording a chord or refusing the press.
+  // An earlier chord attempt never lands here (a gate step stores no notes).
+  bool arpTrk = seqTrack() == SEQ_TRACK_MONO && seqMonoType() == SEQ_MONO_ARP;
+  if (arpTrk && (n == 0 ||
+                 seqExtInModeOf(seqEditCh) == SEQ_EXTIN_LIVE)) {
+    stepChordLen[seqEditCh][step] = 0;
+    stepLive[seqEditCh][step] = 1;
+    stepAttClear(seqEditCh, step);
+    seqOctClamp(seqEditCh);
+    stepSyncFrom(seqEditCh);
+    return 2;                      // live gate step (no chord stored)
+  }
   if (n == 0) {
     // nothing to copy: name the reason.  The track mirrors its INPUT track
     // (ENC5) - the feeder - so a feeder with no step written yet is the
@@ -1498,6 +1543,7 @@ int stepChordPress(uint8_t step) {
   for (uint8_t i = 0; i < n && i < CHORD_MAX; i++)
     stepChord[seqEditCh][step][i] = src[i];
   stepChordLen[seqEditCh][step] = n;
+  stepLive[seqEditCh][step] = 0;
   stepAttClear(seqEditCh, step);   // fresh content starts attribute-free
   seqOctClamp(seqEditCh);
   stepSyncFrom(seqEditCh);
@@ -1518,8 +1564,10 @@ void stepAssignSet(int8_t step) {
 int stepChordClick(uint8_t step) {
   if (step >= STEP_MAX || !tapCandidate[step]) return -1;
   tapCandidate[step] = false;
-  if (stepChordLen[seqEditCh][step] == 0) return -1;
+  if (stepChordLen[seqEditCh][step] == 0 && !stepLive[seqEditCh][step])
+    return -1;
   stepChordLen[seqEditCh][step] = 0;
+  stepLive[seqEditCh][step] = 0;
   stepAttClear(seqEditCh, step);   // a dead step carries no tie/prob over
   seqOctClamp(seqEditCh);     // content shrank: shift range may have grown
   stepSyncFrom(seqEditCh);    // the tap IS a content change: mirrors and the
@@ -1536,6 +1584,7 @@ int stepChordWrite(uint8_t step, const uint8_t *notes, uint8_t n) {
   uint8_t ch = seqEditCh;
   int pre = -12 * (int)seqOct[ch];
   stepChordLen[ch][step] = 0;
+  stepLive[ch][step] = 0;
   stepAttClear(ch, step);
   for (uint8_t i = 0; i < n; i++) {
     int v = (int)notes[i] + pre;
@@ -1655,6 +1704,7 @@ int stepGenWrite(uint8_t step, uint8_t note, uint8_t att) {
   if (v < 0) v = 0;
   else if (v > 127) v = 127;
   stepChordLen[ch][step] = 0;
+  stepLive[ch][step] = 0;
   stepAttClear(ch, step);
   stepAtt[ch][step] = (uint8_t)(att & 0x3F);   // bits 6-7 = POLY TYPE only
   stepChord[ch][step][0] = (uint8_t)v;
@@ -1667,6 +1717,7 @@ int stepGenWrite(uint8_t step, uint8_t note, uint8_t att) {
 int stepGenClear(uint8_t step) {
   if (step >= STEP_MAX) return -1;
   stepChordLen[seqEditCh][step] = 0;
+  stepLive[seqEditCh][step] = 0;
   stepAttClear(seqEditCh, step);   // a rest carries no attribute over
   stepSyncFrom(seqEditCh);
   return 0;
@@ -1679,6 +1730,7 @@ int stepGenClear(uint8_t step) {
 int stepSkeletonWrite(uint8_t step, uint8_t stored) {
   if (step >= STEP_MAX) return -1;
   uint8_t ch = seqEditCh;
+  stepLive[ch][step] = 0;
   stepAttClear(ch, step);
   stepChord[ch][step][0] = stored;
   stepChordLen[ch][step] = 1;
@@ -1715,6 +1767,7 @@ void stepShiftPattern(uint8_t n, int8_t dir) {
     stepRotRow(stepChord[ch], CHORD_MAX, n, d);
     stepRotRow(stepLay[ch], CHORD_MAX, n, d);   // layer tags move with their notes
     stepRotRow(stepChordLen[ch], 1, n, d);
+    stepRotRow(stepLive[ch], 1, n, d);
     stepRotRow(stepAtt[ch], 1, n, d);
     stepRotRow(stepFx[ch], 1, n, d);
     stepRotRow(stepStrumDt[ch], CHORD_MAX * 2, n, d);
@@ -2005,6 +2058,7 @@ bool stepVoiAdjust(uint8_t step, int8_t d) {
 // onsets and the drum accent/probability/ratchet tables (~3.8 KB static)
 static uint8_t snapChord[STEP_MAX][CHORD_MAX];
 static uint8_t snapLen[STEP_MAX];
+static uint8_t snapLive[STEP_MAX];      // MONO+ARP live-gate flags
 static uint8_t snapAttB[STEP_MAX];
 static uint8_t snapFxB[STEP_MAX];
 static uint8_t snapEmbB[STEP_MAX][4];  // embellishment overrides
@@ -2032,6 +2086,7 @@ void stepSnapshotTake() {
   snapSpdIdxB = seqSpeedIdxOf(ch);
   for (uint8_t st = 0; st < STEP_MAX; st++) {
     snapLen[st] = stepChordLen[ch][st];
+    snapLive[st] = stepLive[ch][st];
     snapAttB[st] = stepAtt[ch][st];
     snapFxB[st] = stepFx[ch][st];
     for (uint8_t i = 0; i < 4; i++) snapEmbB[st][i] = stepEmb[ch][st][i];
@@ -2063,6 +2118,7 @@ int stepSnapshotRestore() {
   seqSpeedSetOf(ch, snapSpdIdxB);
   for (uint8_t st = 0; st < STEP_MAX; st++) {
     stepChordLen[ch][st] = snapLen[st];
+    stepLive[ch][st] = snapLive[st];
     stepAtt[ch][st] = snapAttB[st];
     stepFx[ch][st] = snapFxB[st];
     for (uint8_t i = 0; i < 4; i++) stepEmb[ch][st][i] = snapEmbB[st][i];
@@ -2096,7 +2152,7 @@ bool stepIsActive(uint8_t step) {
       if (ch[i] == drumPart) return true;
     return false;
   }
-  return stepChordLen[seqEditCh][step] > 0;
+  return stepChordLen[seqEditCh][step] > 0 || stepLive[seqEditCh][step];
 }
 
 // toggle an attribute on the EDIT channel's step.  MONO/POLY use the
@@ -3759,7 +3815,7 @@ static void seqAdvanceOnce(bool start, const bool *go,
                  (stepAtt[c][stp] & SEQ_ATT_OVDM) != 0;
     if (follow && !claim) {
       uint8_t fx = (uint8_t)(seqInCh[c] - 1);
-      bool own = len > 0;              // activation stays the listener's
+      bool own = len > 0 || stepLive[c][stp] != 0;   // activation stays the listener's
       // HAND zone: an empty OWN step still resolves the feeder - the strum
       // follows the progression over a blank pattern too; written own steps
       // keep gating the rhythm
@@ -3848,10 +3904,19 @@ static void seqAdvanceOnce(bool start, const bool *go,
     // release for the record workflow)
     bool liveIn = false;
     if (!follow && len == 0 && !drumTrack && pendingLen[c] > 0 &&
-        seqExtInModeOf((uint8_t)c) == SEQ_EXTIN_LIVE &&
-        liveGestureHeld((uint8_t)c)) {
-      len = pendingLen[c];
-      liveIn = true;
+        seqExtInModeOf((uint8_t)c) == SEQ_EXTIN_LIVE) {
+      // ARP HOLD keeps the incoming chord playing after release; a track
+      // with live-gate steps plays only those steps, a plain one still
+      // plays the chord on every empty step
+      bool held = liveGestureHeld((uint8_t)c) ||
+                  (seqArpHoldOf((uint8_t)c) &&
+                   seqTrackOf(c) == SEQ_TRACK_MONO &&
+                   seqMonoTypeOf(c) == SEQ_MONO_ARP);
+      bool gate = stepLive[c][stp] != 0;
+      if (held && (gate || !trackHasLiveGates((uint8_t)c))) {
+        len = pendingLen[c];
+        liveIn = true;
+      }
     }
     // the chord about to play, hoisted above the gate so the layer filter
     // can compact it before `len` is read: FREEZE replays its latched cache,
@@ -4216,7 +4281,7 @@ static void seqAdvanceOnce(bool start, const bool *go,
           // here (liveIn false), so a line cannot feed itself
           if (liveIn && recState == 2 && recCh == c &&
               recListen[recCh] == REC_LISTEN_NOTE)
-            liveRecAppend(&note, 1, 0, true);
+            liveRecAppend(&note, 1, 0, true, true);
           if (defer[c]) {
             // GLIDE: new note-on BEFORE the old note-off (legato overlap)
             seqOutOn(c, note, vel);
@@ -4389,29 +4454,47 @@ static void seqAdvanceOnce(bool start, const bool *go,
     advPrev[c] = inRng[c] ? chStep[c] : 0xFF;
   // live keyboard arp (MONO+ARP on the keyboard channel): one note of the
   // held gesture per step, transport-gated - recorded steps above play
-  // independently, the previous arp note is released first
+  // independently, the previous arp note is released first.
+  // EXT IN = LIVE: the track's own engine already walks the live chord on
+  // its steps (with track octave / per-bar shift, gates and HOLD) - a second
+  // voice here would send an untransposed duplicate next to it
   uint8_t kc = (uint8_t)(keyCh - 1);
   if (kc < SEQ_CH_COUNT && go[kc] && monoEngaged() &&
       monoType() == SEQ_MONO_ARP) {
-    const uint8_t *src;
-    uint8_t n = monoSrc(&src);
     monoVoiceOff();
-    if (n > 0) {
-      uint8_t elen = 0;
-      uint8_t note = arpNoteAt(src, n, kc, liveArpIdx, &elen);
-      liveArpIdx++;
-      if (!elen) note = src[0];
-      usbMIDI.sendNoteOn(note, KEY_VEL, keyCh);
-      monoNote = note;
-      monoOn = true;
-      // LISTEN = NOTE: this arp note is what live record stores - it lands
-      // on the step the playhead just advanced to, so a record pass prints
-      // the arp line one note per step.  Only the GESTURE's arp counts
-      // here; the track's own stored-step playback never feeds the
-      // recorder (a pass cannot re-record itself)
-      if (recState == 2 && recCh == kc &&
-          recListen[recCh] == REC_LISTEN_NOTE)
-        liveRecAppend(&note, 1, 0, true);
+    if (seqExtInModeOf((uint8_t)kc) != SEQ_EXTIN_LIVE) {
+      const uint8_t *src;
+      uint8_t n = monoSrc(&src);
+      if (n == 0 && seqArpHoldOf(kc) && pendingLen[kc] > 0) {
+        src = pending[kc];              // HOLD: latched incoming chord
+        n = pendingLen[kc];
+      }
+      if (n > 0) {
+        uint8_t elen = 0;
+        uint8_t note = arpNoteAt(src, n, kc, liveArpIdx, &elen);
+        liveArpIdx++;
+        if (!elen) note = src[0];
+        // same playback transpose the track's engine applies: track octave,
+        // the step's bar OCT/TRANS, track TRANS, Klock
+        int8_t sh = seqOct[kc];
+        int8_t tr = seqTransOf(kc);
+        uint8_t bnr = (uint8_t)(chStep[kc] >> 4);
+        if (bnr > 3) bnr = 3;
+        sh = (int8_t)(sh + barOctM[kc][bnr]);
+        tr = (int8_t)(tr + barTrM[kc][bnr]);
+        note = shNoteK(kc, note, sh, tr);
+        usbMIDI.sendNoteOn(note, KEY_VEL, keyCh);
+        monoNote = note;
+        monoOn = true;
+        // LISTEN = NOTE: this arp note is what live record stores - it lands
+        // on the step the playhead just advanced to, so a record pass prints
+        // the arp line one note per step.  Only the GESTURE's arp counts
+        // here; the track's own stored-step playback never feeds the
+        // recorder (a pass cannot re-record itself)
+        if (recState == 2 && recCh == kc &&
+            recListen[recCh] == REC_LISTEN_NOTE)
+          liveRecAppend(&note, 1, 0, true);
+      }
     }
   }
 }
@@ -4993,6 +5076,17 @@ void extNoteOn(uint8_t port, uint8_t ch, uint8_t note, uint8_t vel) {
       seqOctClamp(assignCh);
       stepSyncFrom(assignCh);
     }
+    // live record: an armed pass captures incoming notes like a keyboard
+    // gesture - a held chord lands on the step under the playhead, each
+    // released note starts a fresh one.  EXT IN = LIVE on a MONO track
+    // with LISTEN = NOTE is left to the per-step arp capture in
+    // seqAdvanceOnce (it records the arp output, not the raw input)
+    if (recState == 2 && recCh == s) {
+      bool liveArpCap = seqTrackOf(s) == SEQ_TRACK_MONO &&
+                        extInMode[s] == SEQ_EXTIN_LIVE &&
+                        recListen[s] == REC_LISTEN_NOTE;
+      if (!liveArpCap) liveRecAppend(&note, 1, 0, false, true);
+    }
   }
 }
 
@@ -5006,11 +5100,22 @@ void extNoteOff(uint8_t port, uint8_t ch, uint8_t note) {
     if (!extSrcAllows(s, port)) continue;
     if (extInMode[s] == SEQ_EXTIN_THRU)
       usbMIDI.sendNoteOff(note, 0, (uint8_t)(s + 1));  // undo its forward
+    bool removed = false;
     for (uint8_t i = 0; i < extHeldLen[s]; i++) {
       if (extHeld[s][i] != note) continue;
       extHeldLen[s]--;
       extHeld[s][i] = extHeld[s][extHeldLen[s]];
+      removed = true;
       break;
+    }
+    // all external notes up = gesture end: the next note starts fresh
+    if (removed && extHeldLen[s] == 0 && recState == 2 && recCh == s) {
+      bool kbHeld = false;
+      if (keyCh == (uint8_t)(s + 1)) {
+        if (keyChordMode() && !keyDrumTrack()) kbHeld = chordSounding();
+        else for (uint8_t k = 0; k < 12; k++) kbHeld = kbHeld || keyActive[k];
+      }
+      if (!kbHeld) recStarted = false;
     }
   }
   if (assignStep >= 0) {
@@ -5444,6 +5549,7 @@ void seqErase(uint8_t s) {
   motEraseCh(s);                // the CC lanes are step content too
   for (uint8_t st = 0; st < STEP_MAX; st++) {
     stepChordLen[s][st] = 0;
+    stepLive[s][st] = 0;
     histLen[s][st] = 0;
     stepAttClear(s, st);        // empty steps carry no attributes
   }
@@ -5471,6 +5577,7 @@ static struct SeqPatClip {
   uint8_t  patLen;              // the track's own pattern length travels with
   uint8_t  spdIdx;              // the steps, and so does its speed rung
   uint8_t  len[STEP_MAX];
+  uint8_t  live[STEP_MAX];      // MONO+ARP live-gate flags
   uint8_t  att[STEP_MAX];
   uint8_t  fx[STEP_MAX];
   uint8_t  emb[STEP_MAX][4];
@@ -5501,6 +5608,7 @@ int seqPatCopy() {
   uint8_t active = 0;
   for (uint8_t st = 0; st < STEP_MAX; st++) {
     patClip.len[st] = stepChordLen[ch][st];
+    patClip.live[st] = stepLive[ch][st];
     patClip.att[st] = stepAtt[ch][st];
     patClip.fx[st] = stepFx[ch][st];
     for (uint8_t i = 0; i < 4; i++) patClip.emb[st][i] = stepEmb[ch][st][i];
@@ -5517,7 +5625,7 @@ int seqPatCopy() {
     patClip.drumA[st] = drumAccent[ch][st];
     patClip.drumP[st] = drumProbOn[ch][st];
     memcpy(patClip.rat[st], stepRatchet[ch][st], sizeof(patClip.rat[st]));
-    if (stepChordLen[ch][st]) active++;
+    if (stepChordLen[ch][st] || stepLive[ch][st]) active++;
   }
   motChTo(ch, patClip.mot);     // the automation travels with the steps
   patClip.valid = true;
@@ -5538,6 +5646,7 @@ int seqPatPaste() {
   uint8_t active = 0;
   for (uint8_t st = 0; st < STEP_MAX; st++) {
     stepChordLen[ch][st] = patClip.len[st];
+    stepLive[ch][st] = patClip.live[st];
     stepAtt[ch][st] = patClip.att[st];
     stepFx[ch][st] = patClip.fx[st];
     for (uint8_t i = 0; i < 4; i++) stepEmb[ch][st][i] = patClip.emb[st][i];
@@ -5555,7 +5664,7 @@ int seqPatPaste() {
     drumAccent[ch][st] = patClip.drumA[st];
     drumProbOn[ch][st] = patClip.drumP[st];
     memcpy(stepRatchet[ch][st], patClip.rat[st], sizeof(stepRatchet[ch][st]));
-    if (patClip.len[st]) active++;
+    if (patClip.len[st] || patClip.live[st]) active++;
   }
   motChFrom(ch, patClip.mot);   // ...and so do the CC motion lanes
   seqPatLenApplyOf(ch, patClip.patLen);  // the length came with the steps
@@ -5585,6 +5694,7 @@ void seqPatRepeatInto(uint8_t ch, uint8_t oldLen) {
     uint8_t src = i;
     uint8_t dst = (uint8_t)(oldLen + i);
     stepChordLen[ch][dst] = stepChordLen[ch][src];
+    stepLive[ch][dst] = stepLive[ch][src];
     stepAtt[ch][dst] = stepAtt[ch][src];
     stepFx[ch][dst] = stepFx[ch][src];
     for (uint8_t k = 0; k < 4; k++) stepEmb[ch][dst][k] = stepEmb[ch][src][k];
@@ -5751,7 +5861,10 @@ void seqCfgSave() {
     b[682 + i] = (uint8_t)((drumVarOf(i) & 0x03) | ((s2 >> 2) << 2));
     for (uint8_t l = 0; l < 4; l++) {
       uint8_t lv = drumLineOf(i, l);
-      b[698 + i * 4 + l] = (lv == DRUM_LINE_VARY) ? 3 : lv;  // A0 B1 OFF2 VARY3
+      // A0 B1 OFF2 VARY3 (the enum order is A B VARY OFF, so map both
+      // the swapped values: OFF must not land on the VARY code 3)
+      b[698 + i * 4 + l] = (lv == DRUM_LINE_VARY) ? 3
+                         : (lv == DRUM_LINE_OFF) ? 2 : lv;
       // ghost density % + bit7 = VARY 1st-half switch (0..100 leaves bit7 free;
       // an older save has bit7 = 0, so the first half stays locked)
       b[762 + i * 4 + l] = (uint8_t)((drumLaneFillOf(i, l) & 0x7F) |
@@ -5783,8 +5896,9 @@ void seqCfgSave() {
     b[1362 + i] = seqRecOverdubOf(i);            // OFF / ON
   }
   b[1378] = SEQ_RECMARK;               // record options present
-  for (uint8_t i = 0; i < SEQ_CH_COUNT; i++)    // per-track PAD mode
-    b[1380 + i] = seqPadModeOf(i) ? 1 : 0;       // LIVE = 0, SELECT = 1
+  for (uint8_t i = 0; i < SEQ_CH_COUNT; i++)    // per-track PAD mode + ARP HOLD
+    b[1380 + i] = (seqPadModeOf(i) ? 1 : 0) |    // LIVE = 0, SELECT = 1
+                  (seqArpHoldOf(i) ? 2 : 0);     // bit1 = ARP HOLD ON
   b[1396] = SEQ_PADMARK;               // PAD mode present
   // DRUM VARY: 5 bits per lane (2 bits moves 0..3, 3 bits probability 0..7),
   // bit-packed into b[1398..1437] (40 bytes), marker 1438, checksum 1439
@@ -5944,9 +6058,11 @@ void seqCfgLoad() {
       seqRecOverdubSet(i, b[1362 + i]);  // (bad -> OFF)
     }
   }
-  if (extPad) {                          // per-track PAD mode (1398); older
-    for (uint8_t i = 0; i < SEQ_CH_COUNT; i++)
-      seqPadModeSetOf(i, b[1380 + i]);   // blocks keep LIVE (the default)
+  if (extPad) {                          // per-track PAD mode + ARP HOLD (1398);
+    for (uint8_t i = 0; i < SEQ_CH_COUNT; i++) {
+      seqPadModeSetOf(i, b[1380 + i] & 1);   // older blocks keep LIVE
+      seqArpHoldSet(i, (b[1380 + i] & 2) != 0);  // (and HOLD = OFF)
+    }
   }
   if (extG) {                            // BASS params (new-format block;
     for (uint8_t i = 0; i < SEQ_CH_COUNT; i++) {   // legacy blocks keep the
@@ -6173,7 +6289,10 @@ uint8_t keyChannel() { return keyCh; }
 
 void keySetChannel(uint8_t ch) {
   if (ch < 1 || ch > 16 || ch == keyCh) return;
-  if (recState && ch != (uint8_t)(recCh + 1)) {   // keyboard left the record track
+  // keyboard left the record track: disarm unless external input can still
+  // feed the pass (EXT IN != OFF)
+  if (recState && ch != (uint8_t)(recCh + 1) &&
+      seqExtInModeOf(recCh) == SEQ_EXTIN_OFF) {
     recState = 0;
     recStarted = false;
   }

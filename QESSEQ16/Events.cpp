@@ -1030,7 +1030,9 @@ void handleButtonEvents() {
           }
         } else {
           int n = stepChordPress(stp);
-          if (n > 0 && logRoom(48)) {
+          if (n == 2) {
+            if (logRoom(48)) Serial.println("  step arp gate on");
+          } else if (n > 0 && logRoom(48)) {
             Serial.print("  step record notes=");
             Serial.println(n);
           } else if (n == 0) {
@@ -4013,17 +4015,30 @@ void handleEncoderEvents() {
                  !compPageActive() && !skankPageActive() && !drumPageActive() &&
                  !driftPageActive() &&
                  arpSlotAt(arpOptionSel(), 0) < 0) {
-        seqOctaveShiftAdjust(ed);           // octave shift of the edit seq
-        // (SEQMODE 4 moves ENC1 to the swing style - its octave stays on
-        //  variants 1/2/3; the open HARM page takes ENC1 for its GENRE, the
-        //  COMP page for its HITS, the SKANK page for its TES, the DRIFT page
-        //  for its base-row OCT (and its SHAPE / SPAN banks) and an armed
-        //  ARP sub-page that owns ENC1 for its own knob - handled below; the
-        //  table row is 1=OCT, 2=--, 4=SWING)
-        headerAnnounceInt("Octave Shift", seqOctaveShift());
-        if (logRoom(48)) {
-          Serial.print("  octshift ");
-          Serial.println(seqOctaveShift());
+        // SEQMODE3 ENC1 on a MONO+ARP track = HOLD: keep the incoming
+        // (live) chord latched after release; every other track keeps the
+        // octave shift
+        if (modeVariant == 3 && seqTrack() == SEQ_TRACK_MONO &&
+            seqMonoType() == SEQ_MONO_ARP) {
+          seqArpHoldToggle(ed);
+          headerAnnounce("Arp Hold", seqArpHold() ? "on" : "off");
+          if (logRoom(48)) {
+            Serial.print("  arphold ");
+            Serial.println(seqArpHold() ? "ON" : "OFF");
+          }
+        } else {
+          seqOctaveShiftAdjust(ed);         // octave shift of the edit seq
+          // (SEQMODE 4 moves ENC1 to the swing style - its octave stays on
+          //  variants 1/2/3; the open HARM page takes ENC1 for its GENRE, the
+          //  COMP page for its HITS, the SKANK page for its TES, the DRIFT
+          //  page for its base-row OCT (and its SHAPE / SPAN banks) and an
+          //  armed ARP sub-page that owns ENC1 for its own knob - handled
+          //  below; the table row is 1=OCT, 2=--, 4=SWING)
+          headerAnnounceInt("Octave Shift", seqOctaveShift());
+          if (logRoom(48)) {
+            Serial.print("  octshift ");
+            Serial.println(seqOctaveShift());
+          }
         }
         any = true;
       } else if (modeVariant != 3) {

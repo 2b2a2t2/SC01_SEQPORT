@@ -91,20 +91,21 @@ static void onClockStopCb() {
   bendRes = 0;
 }
 
+// worst incoming clock gap (us) and count of sub-1 ms gaps, reported from
+// pollSeqClock() (loop context): on SC01 midiClock() runs in the USB task,
+// and that task must never wait on the Serial buffer
+static volatile uint32_t clkGapWorst = 0;
+static volatile uint32_t clkBurstCount = 0;
+
 static void midiClock() {
   static uint32_t lastUs = 0;
   uint32_t now = micros();
   if (lastUs != 0) {
     uint32_t gap = now - lastUs;
-    // >100ms silence between ticks while running = pump was starved
-    if (clockRun && gap > 100000UL && Serial.availableForWrite() > 48) {
-      Serial.print("CLKGAP ");
-      Serial.println(gap);
-    }
-    // <1ms apart = draining a backlog (tempo-poisoning burst)
-    if (gap < 1000UL && Serial.availableForWrite() > 48) {
-      Serial.println("CLKBURST");
-    }
+    // >100ms silence between ticks while running = clock stopped
+    if (clockRun && gap > 100000UL) clkGapWorst = gap;
+    // <1ms apart = a backlog was drained in one go
+    if (gap < 1000UL) clkBurstCount++;
   }
   lastUs = now;
   uClock.clockMe();
@@ -299,6 +300,20 @@ void seqStepBreath() {
 }
 
 void pollSeqClock() {
+  // clock-gap diagnostics (values are written by midiClock, printed here)
+  uint32_t gapW = clkGapWorst;
+  if (gapW) {
+    clkGapWorst = 0;
+    if (Serial.availableForWrite() > 48) {
+      Serial.print("CLKGAP ");
+      Serial.println(gapW);
+    }
+  }
+  uint32_t burstN = clkBurstCount;
+  if (burstN) {
+    clkBurstCount = 0;
+    if (Serial.availableForWrite() > 48) Serial.println("CLKBURST");
+  }
   seqPumpMidi();
   linkPump();                  // ENCABLETONMODE: one queued SysEx + a chunk
   linkTick();                  // ...and the HELLO retry / liveness timeout
@@ -661,6 +676,7 @@ static uint8_t arpSpan[16] = {1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1};
 static uint8_t arpMode[16] = {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
 static uint8_t arpInst[16] = {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
 static uint8_t arpSkip[16] = {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
+static uint8_t arpHold[16] = {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
 static int16_t arpSpanRes = 0, arpModeRes = 0, arpInstRes = 0;
 
 static uint8_t arpEdit() { return seqEditChannel() - 1; }
@@ -745,6 +761,18 @@ bool seqArpSkipOf(uint8_t idx) { return idx < 16 && arpSkip[idx]; }
 
 void seqArpSkipSet(uint8_t idx, bool on) {
   if (idx < 16) arpSkip[idx] = on ? 1 : 0;
+}
+
+void seqArpHoldToggle(int16_t counts) {
+  if (!counts) return;
+  arpHold[arpEdit()] = (counts > 0) ? 1 : 0;   // CW = ON, CCW = OFF
+}
+
+bool seqArpHold() { return arpHold[arpEdit()] != 0; }
+bool seqArpHoldOf(uint8_t idx) { return idx < 16 && arpHold[idx]; }
+
+void seqArpHoldSet(uint8_t idx, bool on) {
+  if (idx < 16) arpHold[idx] = on ? 1 : 0;
 }
 
 // --- ARP F sub-pages: one parameter block per track -----------------------

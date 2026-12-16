@@ -23,6 +23,36 @@ so everything below can be compiled and linted here; no board is attached, so th
 rows need one. The build commands are in [Build & flash](build.md) (`tools/fw.sh` was
 removed as confusing — the raw `arduino-cli` command is the supported path).
 
+- [ ] **ARP track on LIVE + octave change sent two arp notes (live note + transposed octave)** (user report 2026-12-16: *"if i change the octave when the arp track is set on LIVE the arp output=live played note+transposed octave"*):
+  the live keyboard arp voice (`seqAdvanceOnce` tail, MONO+ARP on the keyboard channel) ran beside the track's own `EXT IN = LIVE` pass. The track pass applied the track transpose (octave / bar / TRANS / Klock), the keyboard voice did not, and when the keyboard channel is locked to the edit track (default) both sent an arp note per step — changing the octave split them into the untransposed live note and a transposed copy. Fixed: the keyboard arp voice now applies the same playback transpose (`seqOct`, bar OCT/TRANS, `seqTransM`, `shNoteK`) AND is skipped when the keyboard channel's track is `EXT IN = LIVE` (that track's engine owns the incoming gesture, its steps gate it and HOLD latches it; the LISTEN = NOTE capture also comes from that pass). `Keyboard.cpp` (`seqAdvanceOnce` live keyboard arp block), docs (`modes/timing.md`, `generators/arp.md`), `CHANGELOG.md`; compiled (817 263 B flash / 62 %, RAM 246 004 B / 75 %), `header_lint.py` 0 findings; **not auditioned** (no board) - check an ARP track on `LIVE` with the octave changed now sends one transposed note per step, and the non-LIVE live keyboard arp follows the track octave.
+
+- [ ] **ARP track: SEQMODE3 ENC1 = HOLD, and live-gate steps when the feeder is empty** (user request 2026-12-16: *"for an ARP track we should replace SEQMODE3 ENC1 \"octave\" by a \"HOLD\" function : incoming chord is held or not, anyway i should be able to activate steps to make an arp pattern even when the feeder is empty (for example if i set the input on \"Live\", i cannot set the arp pattern)"*):
+  (1) **HOLD** — SEQMODE3 ENC1 on a MONO+ARP track now toggles `seqArpHold` (`ON` / `OFF`, CW/CCW, label `HOLD` in `Display.cpp`, header `Arp Hold on/off`) instead of the octave shift (the ARP page's ENC1 = OCT stays in SEQMODE 1/2/4). `ON` keeps the incoming live chord latched after release: `seqAdvanceOnce`'s EXT IN = LIVE injection accepts `seqArpHoldOf(c)` in place of `liveGestureHeld`, `updatePending()` preserves the pending chord on release when HOLD is on, and the live keyboard arp voice falls back to the latched pending chord. Packed into bit 1 of the per-track `PAD` byte (`b[1380+i]`), so the SEQ EEPROM block stays 1440 bytes and older saves load HOLD = OFF.
+  (2) **Live-gate steps** — pressing an empty step on a MONO+ARP track when the feeder is empty (`n == 0`) or `EXT IN = LIVE` now marks the step in a new per-track `stepLive` table (`return 2`) instead of refusing with `Feeder track empty` / `No notes to record` or storing a chord. `stepIsActive` counts it, clicking disables it, and the flag travels with rotate / copy / paste / repeat / undo and clears when a chord is written. In `seqAdvanceOnce` a live-gate step is an active step (`own`) for FOLLOW and plays the live pending chord in `LIVE`; once any gate exists only the active gates play in `LIVE` (empty tracks still play the chord on every empty step as before). `SeqClock.h/cpp` (`seqArpHold*`), `Keyboard.cpp/h`, `Events.cpp`, `Display.cpp`, docs (`modes/seqmode.md`, `modes/timing.md`, `generators/arp.md`, `recipes/live-arp-from-daw.md`, `glossary.md`, `status.md`), `CHANGELOG.md`; compiled (817 235 B flash / 62 %, RAM 246 004 B / 75 %), `header_lint.py` 0 findings; **not auditioned** (no board) - check ENC1 = HOLD on an ARP track, EXT IN = LIVE with HOLD on/off, and pressing empty steps on an ARP track with an empty feeder / `LIVE` to build an arp rhythm.
+
+- [ ] **External MIDI in cannot be live-recorded on a track (EXT IN LIVE/THRU)** (user report 2026-12-16: *"i set track 5 to MONO ARP, and in SEQMODE4 i set EXT INPUT to live or thru = i cannot record incoming channel5 chord or arpeggiated notes"*):
+  three causes. (1) `extNoteOn()` fed the pending chord and history but never called the live
+  recorder, so incoming notes wrote nothing during a REC pass in any EXT IN mode (only the
+  `LIVE` + `LISTEN = NOTE` arp hook existed). It now records incoming notes like a keyboard
+  gesture: a held chord lands on the step under the playhead and each released note starts a
+  fresh one (`recStarted` resets when the track's external notes are all released); `LIVE` +
+  MONO + `LISTEN = NOTE` still lets the per-step arp capture write the arp output instead.
+  (2) `LIVE` + `LISTEN = NOTE`: the injected-pass arp capture called `liveRecAppend`, whose
+  keyboard-channel guard rejected it whenever the keyboard sat on another track; that hook is
+  now marked as external input. (3) Arming and keeping a pass was tied to the keyboard
+  channel: `seqRecToggle()` refused with `Keyboard Ch Mismatch` and `keySetChannel()`
+  disarmed when the keyboard left the track, so an external take could not even start
+  without moving the keyboard there. A track with `EXT IN` ≠ `OFF` now arms and stays armed
+  without the keyboard on it (`EXT IN = OFF` keeps the old refusal); keyboard gestures still
+  need the keyboard on the record track. `Keyboard.cpp` (`seqRecToggle`, `liveRecAppend`
+  `fromExt`, `extNoteOn` / `extNoteOff`, `keySetChannel`, `keyPadRelease`), `Keyboard.h`
+  comments, docs (`modes/seqmode.md`, `modes/timing.md`, `recipes/live-arp-from-daw.md`,
+  `reference/midi-io.md`, `glossary.md`, `status.md`), `CHANGELOG.md`; compiled (816 255 B flash /
+  62 %, RAM 244 836 B / 74 %); **not auditioned** (no board) - check that REC + EXT IN
+  `LIVE` or `THRU` records a DAW chord on
+  the playhead step with `LISTEN = CHORD`, records the arp line with `LIVE` + `LISTEN =
+  NOTE`, and records a DAW arpeggio with `THRU` (each released note on its step).
+
 - [ ] **Clock stability: the stalls outside the two saves** (asked 2026-12-14, fixed that day):
   *"are there some events or functions (except CC save and SEQ save) that could block or disturb the
   clock consistency or make it unstable?"* The tempo itself was never at risk - uClock's own hardware
@@ -416,6 +446,8 @@ is queued in *Active*.
 
 ## ✅ Done (ticked items; prune occasionally)
 
+- [x] **EXT clock jitter when a button is touched** (user: "if i send a midi clock from ableton, each time i touch a button, the sequencer feels wobbly, i can clearly hear some beat jitter"). In EXT sync uClock measures the external tempo and phase lock from `micros()` inside each `clockMe()`, which on SC01 ran only when `loop()` polled `usbMIDI.read()`. A button event that repainted the panel held `loop()` for some milliseconds, so several 0xF8 ticks were read together and the external tempo jumped. `UsbMidiShim.cpp`: the TinyUSB receive hook `tud_midi_rx_cb` (high-priority USB task) now drains the endpoint into a 64-packet software ring; a 0xF8 calls the registered clock handler at arrival, other packets are read by `usbMIDI.read()` in loop as before. `UsbMidiShim.h`: `rxDrain()`. `SeqClock.cpp`: CLKGAP/CLKBURST diagnostics moved from `midiClock()` to `pollSeqClock()` (the USB task must not wait on `Serial`). Compiled; not flashed (no board); 2026-12-16
+- [x] **DRUM lane OFF not saved (boots as VARY)** (user: "i set percution lane on OFF SEQMODE4 REC and ENCmode4 REC = next reboot percussion lane is still set to VARY"). The lane enum is A=0, B=1, VARY=2, OFF=3, but the EEPROM stores A=0, B=1, OFF=2, VARY=3. `seqCfgSave` only mapped VARY to 3 and left OFF (=3) as 3, so OFF and VARY both saved as code 3 and the loader read both back as VARY. `Keyboard.cpp`: the save now maps VARY to 3 and OFF to 2; load unchanged. Block length stays 1440. Compiled; not flashed (no board); 2026-12-16
 - [x] **DRUM: M2 F-page labels + explicit encoder captions** (user: "where
   are the knobs that allow REPEAT/SKIP/SWAP/PUSH/ROLL/DROP ... buttons labels
   on screen for M2 F-pages are not correct, labels for encoders are not

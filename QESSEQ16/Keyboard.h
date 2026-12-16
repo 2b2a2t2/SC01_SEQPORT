@@ -66,6 +66,8 @@ uint8_t seqInputChannel();
 // reference), 4 counts = 1 octave, no wrap
 void seqOctaveShiftAdjust(int16_t counts);
 int  seqOctaveShift();                // edit sequence's shift (for the OLED)
+// (SEQMODE3 ENC1 is HOLD on a MONO+ARP track instead - SeqClock.h
+// seqArpHoldToggle/Of/Set)
 
 // --- external MIDI input (per track, SEQMODE 4 ENC3/ENC4) ------------------
 // Every sequence has always listened to external notes whose channel
@@ -112,13 +114,14 @@ const char *seqExtInSrcName(uint8_t v);         // "USB" / "DIN" / "BOTH"
 
 // --- live-record options (SEQMODE 1/2, M1 step-edit row: ENC2/3/4) ---------
 // What the live REC pass writes and how the pattern replays it, per track:
-//   LISTEN (ENC2):  CHORD = the keyboard gesture records as always (a
-//             fresh gesture replaces the step); NOTE = the ARP's output
-//             note records onto the step it sounds on - one note per step,
-//             a pass PRINTS the arp line (capture hooks: the live keyboard
-//             arp and the EXT IN = LIVE injected pass; the track's own
-//             stored-step playback never feeds the recorder).  While NOTE
-//             is armed keyboard gesture edges do not record
+//   LISTEN (ENC2):  CHORD = the keyboard or external gesture records as
+//             always (a fresh gesture replaces the step); NOTE = the ARP's
+//             output note records onto the step it sounds on - one note per
+//             step, a pass PRINTS the arp line (capture hooks: the live
+//             keyboard arp and the EXT IN = LIVE injected pass; the track's
+//             own stored-step playback never feeds the recorder).  While
+//             NOTE is armed keyboard gesture edges do not record (external
+//             notes in THRU/ON still record as gestures)
 //   PLAYBACK (ENC3): GATE = stored steps play through the track's engine
 //             as always (ARP walks the chord, ROOT/BASS/LEAD pick); RECORDED
 //             = the stored notes play VERBATIM, all at once - no arp walk /
@@ -445,7 +448,8 @@ uint8_t seqFMask();                   // attributes the playhead reads this step
 //            when the keyboard channel selects it)
 //  hold    = assign mode: keyboard keys played while held REPLACE that
 //            step's chord (first key starts the new chord)
-int  stepChordPress(uint8_t step);   // notes recorded; -1 = silent (active/bad)
+int  stepChordPress(uint8_t step);   // notes recorded; -1 = silent (active/bad);
+                                     // 2 = MONO ARP live gate set (no chord)
 // why the last press recorded nothing (0 notes): a short full-word reason for
 // the header - "Feeder track empty" when the input track on ENC5 has nothing
 // to copy, else "No notes to record".  Empty string = the press landed
@@ -596,7 +600,7 @@ uint8_t seqStepPlayGhost();          // head's bar-relative pad 0..15 (dark-blue
                                      // ghost while another bar is shown)
 // live record (SEQMODE REC button): 0 = off, 1 = armed, 2 = recording
 uint8_t seqRecState();
-uint8_t seqRecToggle();     // 0 = refused (kbd ch mismatch), 1 = armed, 2 = off
+uint8_t seqRecToggle();     // 0 = refused (kbd ch mismatch, EXT IN OFF), 1 = armed, 2 = off
 bool   seqRecTakeDone();    // true once when a pass finished by itself
 uint8_t seqPlayBar();                // bar 0..3 the playhead reads (0xFF =
                                      // silent) - SEQ3 bar LED pulse

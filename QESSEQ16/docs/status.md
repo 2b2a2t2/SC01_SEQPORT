@@ -37,7 +37,7 @@ A blank means the feature predates the initial import or cannot be attributed to
 | 16 tracks, one per MIDI channel, up to 64 steps each | SEQ 1 | Stable | 2026-09-25 | `LEN` per track; the pads show one 16-step bar at a time |
 | Polimeter / polyrhythm per track | SEQ 3 | Stable | 2026-09-30 | Length is per track, so tracks drift out of phase on purpose |
 | Step edit radio (TIE / GLIDE / ACCENT / PROB), shift/transpose | SEQ 1 | Stable | 2026-09-30 | Attributes are step content and move with rotate |
-| Live record | SEQ 1/2 | **Beta** | 2026-10-03 | `LISTEN` / `PLAY` / `OVERDUB` on the M1 step-edit row (`seqmode.md`); the arp capture path is compiled, not yet auditioned on hardware |
+| Live record | SEQ 1/2 | **Beta** | 2026-10-03 | `LISTEN` / `PLAY` / `OVERDUB` on the M1 step-edit row (`seqmode.md`); external MIDI records in EXT IN `ON` / `THRU` / `LIVE` without the keyboard channel match; the arp capture path is compiled, not yet auditioned on hardware |
 | Bar loop, entered on the bar line | SEQ 1 | Stable | 2026-10-03 | Activation moves no playhead; global position kept in `chStepShadow` (ADR 0011) |
 | Swing, 8 style tables | SEQ 4 | Stable | 2026-11-01 | Effective ratio = 50 + (AMT/100) × (max − 50) |
 | External input, USB / DIN / BOTH | SEQ 4 | **Beta** | 2026-11-01 | DIN carries **notes only**; clock stays USB so two sources cannot double-advance |
@@ -51,7 +51,7 @@ A blank means the feature predates the initial import or cannot be attributed to
 
 | Feature | Mode | Status | Since | Notes |
 |---|---|---|---|---|
-| ARP + four sub-pages (order, motion, generative, options) | SEQ, MONO/ARP | Stable | 2026-10-04 | Sub-pages 2026-10-26; 20 per-track values, persisted |
+| ARP + four sub-pages (order, motion, generative, options) | SEQ, MONO/ARP | Stable | 2026-10-04 | Sub-pages 2026-10-26; 20 per-track values, persisted. SEQMODE3 ENC1 = **HOLD** on an ARP track (latches the incoming live chord, packed in the PAD byte) and empty-step presses set **live gates** for the `LIVE` / feeder chord; compiled, not yet auditioned |
 | Bassline generator (BASS page) | SEQ, MONO/BASS | Stable | 2026-10-09 | Per-step OCT/BRW/PROB are RAM only |
 | LEAD melody generator with live contour flip | SEQ, MONO/LEAD | Stable | 2026-10-21 | Per-contour cache is session RAM |
 | COMP chord stabs | SEQ, POLY/STEP | Stable | 2026-10-22 | ENC2–4 reserved |

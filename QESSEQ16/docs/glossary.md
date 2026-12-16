@@ -106,8 +106,9 @@ setting.
 table (MPC60, MPC3K, SP1200, LINN, TR808, TR909, SHUFFLE, TRIPLET).
 
 **EXT IN** — `OFF` / `ON` / `THRU` / `LIVE`: external notes ignored; fed to the pending chord
-(what `REC` captures); forwarded out on the track's channel; or **played live through the
-track's engine** while the chord is held. `LIVE` does not record.
+and **live-recorded** during a `REC` pass; forwarded out on the track's channel; or **played
+live through the track's engine** while the chord is held. `REC` captures incoming notes in
+`ON`, `THRU` and `LIVE` (in `LIVE` + MONO + `LISTEN = NOTE` it captures the arp output).
 
 **SRC** — `USB` / `DIN` / `BOTH`: which ports a track accepts external notes from.
 
@@ -141,6 +142,7 @@ legend means the knob has no idle binding.
 | Code | In words |
 |---|---|
 | `OCT` | octave |
+| `HOLD` | ARP track latch: keep the incoming live chord after release (`ON` / `OFF`) |
 | `LEN` | length — the steps the track plays |
 | `INCH` | input channel — the follower's feeder |
 | `SPEED` | clock division |
