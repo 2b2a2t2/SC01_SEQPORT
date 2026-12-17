@@ -312,4 +312,5 @@ uint8_t     seqMap();                   // current mode 0..5
 void        seqMapSet(uint8_t m);       // clamped (bad -> NEAR); restore path
 void        seqMapAdjust(int16_t counts);  // edit map (4 counts = 1 mode)
 const char *seqMapName(uint8_t m);      // "near" "root" "deg" "ivl" "ct" "gd"
-void seqDiagNote(uint8_t section, uint32_t us);  // track worst loop stalls; 1Hz report
+void seqDiagNote(uint8_t section, uint32_t us);  // track worst loop stalls
+void seqDiagTick();                               // print the 1Hz DIAG line

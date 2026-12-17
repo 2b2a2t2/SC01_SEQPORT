@@ -5797,8 +5797,14 @@ static void chanLinkBootApply() {
   if (chanKeyLocked()) keyChannelForce(seqEditChannel());
 }
 
+// save and load share one static block: they never run at the same time, and
+// a 1440-byte local would sit on loop()'s 8 KB stack right beside the notes
+static uint8_t seqCfgBlock[SEQ_EE_LEN];
+
 void seqCfgSave() {
-  uint8_t b[SEQ_EE_LEN];
+  // array reference, not a pointer: EEPROM.get/put deduce the block size from
+  // the array type, a pointer would read/write 4 bytes and clobber itself
+  uint8_t (&b)[SEQ_EE_LEN] = seqCfgBlock;
   b[0] = SEQ_EE_MAGIC;
   b[1] = seqEditCh + 1;
   b[2] = seqMap();                    // BASS/LEAD mapping mode (0..5; was the
@@ -5921,7 +5927,7 @@ void seqCfgSave() {
 }
 
 void seqCfgLoad() {
-  uint8_t b[SEQ_EE_LEN];
+  uint8_t (&b)[SEQ_EE_LEN] = seqCfgBlock;
   EEPROM.get(SEQ_EE_ADDR, b);
   // pick the NEWEST block length whose magic + checksum validate, so an
   // older save (1380 = pre-PAD-mode, 1330 = pre-record-options, 1296 =

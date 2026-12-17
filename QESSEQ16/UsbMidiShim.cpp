@@ -99,9 +99,20 @@ void TeensyUsbMidi::sendRealTimePacket(uint8_t type) {
   emitRealtime(CIN_1BYTE_DATA, type, 0, 0);
 }
 
+// TinyUSB mount (STARTED) and unmount (STOPPED) reach the sketch through the
+// core's USB event task.  The handler only sets a flag: the actual note
+// release and the all-notes-off CCs run from loop() (pollSeqClock), never from
+// the USB/event task
+static void usbLinkEvent(void *arg, esp_event_base_t base, int32_t id, void *data) {
+  (void)arg; (void)base; (void)id; (void)data;
+  usbMIDI.markLinkChange();
+}
+
 void TeensyUsbMidi::begin() {
   if (!sTxLock) sTxLock = xSemaphoreCreateMutex();
   sCoreMidi.begin();          // no-op in this core, kept for parity
+  USB.onEvent(ARDUINO_USB_STARTED_EVENT, usbLinkEvent);  // mounted
+  USB.onEvent(ARDUINO_USB_STOPPED_EVENT, usbLinkEvent);  // unmounted
   USB.begin();                // starts TinyUSB: CDC (Serial) + the MIDI
                               // interface registered by sCoreMidi's ctor
 }
@@ -210,6 +221,15 @@ void TeensyUsbMidi::rxDrain() {
 extern "C" void tud_midi_rx_cb(uint8_t itf) {
   (void)itf;
   usbMIDI.rxDrain();
+}
+
+bool TeensyUsbMidi::takeLinkChange() {
+  if (!linkChange) return false;
+  linkChange = false;
+  // packets queued before the link went away belong to the old host
+  rxTail = __atomic_load_n(&rxHead, __ATOMIC_ACQUIRE);
+  sysexLen = 0;
+  return true;
 }
 
 void TeensyUsbMidi::sysexByte(uint8_t b) {

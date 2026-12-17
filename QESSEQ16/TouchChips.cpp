@@ -1,6 +1,7 @@
 #include "Config.h"
 #include "TouchChips.h"
 #include "Buttons.h"
+#include "SeqClock.h"   // seqStepBreath - hand a due step out between chip reads
 #include <Wire.h>
 
 Adafruit_MPR121 chips[NUM_CHIPS];
@@ -100,7 +101,9 @@ bool initTouchChips() {
   // SDA/SCL - GPIO 8 and 9 here, which are two of the panel's data lines.
   Wire.setPins(MPR_SDA, MPR_SCL);
   Wire.begin(MPR_SDA, MPR_SCL, MPR_FREQ);
-  Wire.setTimeOut(20);
+  // 5 ms per transaction (was 20): a healthy read is ~0.1 ms, and a stuck
+  // pad bus must not hold loop() for 20 ms per chip
+  Wire.setTimeOut(5);
 
   // Every address is tried: a chip with an unset ADDR strap must not stop
   // the others from working, and the missing one is what the report names.
@@ -210,6 +213,7 @@ void pollTouchChips() {
 
   for (uint8_t i = 0; i < NUM_CHIPS; i++) {
     if (!chipOk[i]) continue;   // a dead chip would just burn I2C timeouts
+    seqStepBreath();            // a due step waits for one chip read, not two
     currTouched[i] = chips[i].touched();
     if (currTouched[i] == lastTouched[i]) continue;
     // Diagnostic: print touch status when changed (dropped, never blocking)

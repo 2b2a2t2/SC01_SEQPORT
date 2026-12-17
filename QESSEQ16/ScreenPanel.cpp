@@ -1898,11 +1898,28 @@ void scrSetBrightness(uint8_t percent) {
 bool scrTapHeader() {
   static bool down = false;
   static uint32_t lastMs = 0;
+  static uint8_t slowReads = 0;
+  static bool touchOff = false;
+  if (touchOff) return false;       // controller declared bad: stop paying for it
   uint32_t now = millis();
   if (now - lastMs < 30) return false;
   lastMs = now;
   uint16_t x = 0, y = 0;
+  uint32_t t0 = micros();
   bool touching = tft.getTouch(&x, &y) > 0;
+  // LovyanGFX bounds its own I2C waits, but a stuck touch controller would
+  // make every poll pay the timeout and stall loop().  A read over 10 ms is
+  // far past the ~0.3 ms of a healthy one; three in a row switch the header
+  // tap off instead of paying it every 30 ms
+  if ((uint32_t)(micros() - t0) > 10000UL) {
+    if (++slowReads >= 3) {
+      touchOff = true;
+      down = false;
+      return false;
+    }
+  } else if (slowReads) {
+    slowReads--;
+  }
   bool tap = touching && !down && (int)y < HEADER_H;
   down = touching;
   return tap;

@@ -5,7 +5,7 @@ _Docs home: [Teensy2048](../README.md) · [Cheat sheet](../cheatsheet.md) · [Gl
 - **PLAY** button (every mode — SEQMODE, all KEYMODE variants, ENCMODE 1/2/4): Start (or Stop if the INT transport is running). The transport belongs to the sequencer, not to a page, so a mode page never takes the play button away
 - **PLAY** button (**ENCMODE3** only): toggle clock **INT/EXT** — it never starts the transport there (frees SEQMODE3 ENC4)
 - **SYNC=INT**: Teensy generates MIDI Clock (0xF8) + Start (0xFA) → DAW follows (**default**)
-- **SYNC=EXT**: Follows incoming USB-MIDI Clock/Start/Stop/Continue. On SC01 the 0xF8 clock bytes are handled in the USB receive callback at arrival, not from `loop()`, so panel repaints and button events do not disturb the external tempo or the phase lock
+- **SYNC=EXT**: Follows incoming USB-MIDI Clock/Start/Stop/Continue. On SC01 the 0xF8 clock bytes are handled in the USB receive callback at arrival, not from `loop()`, so panel repaints and button events do not disturb the external tempo or the phase lock. A gap of 300 ms with no tick acts like **Stop** (notes released, `CLK LOST` in the Serial log) so a pulled cable or a paused DAW leaves nothing running. USB unmount/mount releases the tracked notes and sends **All Sound Off** (CC 120) + **All Notes Off** (CC 123) on all 16 channels (`USB link reset` in the log)
 
 ## MIDI I/O
 - **USB-MIDI Device**: Notes, CC, Clock, Start/Stop/Continue

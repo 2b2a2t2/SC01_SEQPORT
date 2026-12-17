@@ -6,6 +6,61 @@ de-facto version marker is the size of the saved-settings block (see
 
 ## Unreleased
 
+- **Step timing: knob sweep split 4 + 4 with a step dispatch between reads**
+  (`Encoders.cpp`, `TouchChips.cpp`, `QESSEQ16.ino`): the first real `DIAG` at
+  120 BPM showed the clock tight (`jit=` 16–66 µs, `drop=0`) but step notes
+  1.0–4.2 ms late in steady play (`lat=`, `stp=` ~0.9 ms), with `in=` holding the
+  loop 3.9–4.4 ms every pass for the 8-knob I2C sweep. `pollEncoders()` now
+  reads four knobs per pass (the other four the next pass, ~10 ms later) and
+  calls `seqStepBreath()` before each read; `pollTouchChips()` calls it between
+  chips and `loop()` calls it before `ledsFlush()`. A due step should wait for
+  one I2C read (~0.5 ms) instead of the whole sweep. Compiled (818 015 B flash /
+  62 %, RAM 216 780 B / 66 %, 110 900 B free); **not flashed / not auditioned**
+  (no board).
+
+- **Stability: save buffers off the loop stack, EXT clock-loss timeout, USB
+  unplug all-notes-off, touch I2C guards, fixed Serial command buffer**
+  (`Keyboard.cpp`, `Events.cpp`, `SeqClock.cpp`, `UsbMidiShim.cpp/.h`,
+  `ScreenPanel.cpp`, `TouchChips.cpp`, `QESSEQ16.ino`):
+  - `seqCfgSave`/`seqCfgLoad` (1440 B) and `encCcSave`/`encCcLoad` (579 B) now
+    use static blocks instead of a local array on `loop()`'s 8 KB stack. Static
+    RAM grows by ~2 KB (214 556 → 216 580 B, 66 %), the stack no longer holds
+    a 1.4 KB or 579 B array during a save or load. They are reached through an
+    array reference (`uint8_t (&b)[SEQ_EE_LEN]`): `EEPROM.get()`/`put()` take
+    the block size from the array type, so a plain pointer would move only 4
+    bytes and clobber itself (boot panic in `seqCfgLoad`).
+  - EXT sync: 300 ms with no incoming 0xF8 now acts like Stop (`uClock.stop()`,
+    notes released, `CLK LOST` printed once), so a pulled cable or a paused
+    DAW no longer leaves the transport running.
+  - USB mount/unmount (core `ARDUINO_USB_STARTED_EVENT` / `STOPPED_EVENT`) sets
+    a flag that `pollSeqClock()` handles in loop context: it drops the stale RX
+    ring, releases tracked notes (`seqStepStop()`) and sends All Sound Off
+    (CC 120) + All Notes Off (CC 123) on all 16 channels (`USB link reset`).
+  - Touch I2C: pad-bus timeout cut from 20 ms to 5 ms per transaction
+    (`Wire.setTimeOut(5)`); the header-tap read (`scrTapHeader()`, LovyanGFX
+    FT5x06) turns itself off after 3 reads slower than 10 ms.
+  - `loop()`'s Serial command buffer is a fixed `char[16]`, not a `String`.
+  Compiled (818 067 B flash / 62 %, RAM 216 580 B / 66 %, 111 100 B free),
+  `header_lint.py` clean; **not flashed / not auditioned** (no board).
+
+- **Timing diagnostics: `lat=` and `jit=` and a split `DIAG` line** (`SeqClock.cpp`,
+  `SeqClock.h`, `QESSEQ16.ino`): the board `DIAG` at 120 BPM showed 23–24 ms
+  `pump=` spikes, a 4 ms input section and a 3 ms display section, but the line did
+  not say which part held `loop()`. `seqDiagNote()` now only stores the worst per
+  section and `seqDiagTick()` prints the line once a second at the end of `loop()`,
+  outside every timed section. New columns: `lat=` (µs from the step edge to the
+  note dispatch, the real step lateness), `jit=` (worst difference between two
+  0xF8 spacings and the nominal 24 ppqn period), `mid=` (`seqPumpMidi`), `stp=`
+  (`seqStepBreath`), `p2=` (second `pollSeqClock`), `rbk=` (the rebake/drift
+  polls); `pump=` and `dsp=` now time only the rest of the first `pollSeqClock`
+  and `displayUpdate`. The line prints every second (it used to print only over
+  1 ms), so `lat=` and `jit=` stay visible when every section is fast. It is
+  built in a static `diagLine[192]` and fed to `Serial` in chunks as
+  `availableForWrite()` reports room: the CDC TX FIFO is only 64 bytes
+  (`CONFIG_TINYUSB_CDC_TX_BUFSIZE`), so a one-shot print of the ~160-char line
+  blocked on a `>176` guard and never showed. Compiled (817 967 B flash / 62 %,
+  RAM 216 772 B / 66 %, 110 908 B free); **not flashed** (no board).
+
 - **Lower RAM use: layer undo/redo keeps 4 steps per direction instead of 8**
   (`Keyboard.cpp`, `Keyboard.h`): the 16 `LaySnap` snapshots behind the hold-M2
   layer overlay (`layStack[2][8]`) were the largest RAM block, and the static RAM

@@ -54,9 +54,14 @@ loop() {
 }
 ```
 
-`seqDiagNote()` timestamps each section (pump, inputs, events, display, EEPROM
-saves - the `sav=` column times `EEPROM.commit()` itself); worst-case over 1 ms
-reported at 1 Hz.
+`seqDiagNote()` stores the worst time of each section and `seqDiagTick()` (end of
+`loop()`, outside every timed section) prints the 1 Hz `DIAG` line: `pump=` (the
+first `pollSeqClock` minus its inner parts), `mid=` (`seqPumpMidi`), `stp=`
+(`seqStepBreath`), `lat=` (step edge to note dispatch wait), `jit=` (worst 0xF8
+spacing error against the tempo's 24 ppqn period), `in=` (inputs), `ev=`
+(events), `dsp=` (`displayUpdate`), `p2=` (second `pollSeqClock`), `rbk=` (the
+rebake/drift polls), `sav=` (times `EEPROM.commit()` itself), `clk=`, `drop=`,
+`sync=`, `stk=`. It prints every second when the USB TX buffer has room.
 
 ## Key Constants
 

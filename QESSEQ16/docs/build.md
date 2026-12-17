@@ -30,7 +30,7 @@ Both commands pass the two library roots that hold the five required libraries
 To flash, add `upload --input-dir <build path> --port <port>` and take the port from
 `arduino-cli board list` (the Teensy appears as `usb:…`; the SC01 as its ESP32-S3 port).
 
-Last SC01 build (2026-12-17): 817547 B flash (62 %), 214516 B RAM (65 %), 113164 B free
+Last SC01 build (2026-12-17): 818015 B flash (62 %), 216780 B RAM (66 %), 110900 B free
 for locals.
 
 Because USB Type is MIDI the board has no serial tty: it appears only under

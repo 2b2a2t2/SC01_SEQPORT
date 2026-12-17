@@ -27,6 +27,11 @@ MIDI_CREATE_INSTANCE(HardwareSerial, Serial2, DIN_MIDI);
 static volatile uint8_t playStep = 0;    // 0..15
 static volatile bool clockRun = false;
 
+// timing diagnostics: micros() at the step edge, and the worst wait from that
+// edge to seqStepBreath() handing the step to seqStepAdvance() in loop()
+static volatile uint32_t stepEdgeUs = 0;
+static volatile uint32_t stepLatWorst = 0;
+
 // ISR -> loop handoff: sequenced notes are sent from loop, never the ISR
 static volatile uint8_t pendingStep = 255;   // 255 = nothing pending
 static volatile bool pendingStop = false;
@@ -62,8 +67,24 @@ static uint32_t bendTick = 0;
 // one-time "clock: 0xF8 out" print (seqDiagNote, loop context) report it, so a
 // host that sees no clock can be told apart from a clock never emitted
 static volatile uint32_t clockOutSent = 0;
+// worst difference (us) between two 0xF8 spacings and the nominal 24 ppqn
+// period of the current tempo, measured on uClock's sync callback
+static volatile uint32_t clkJitWorst = 0;
 static void onSync24Callback(uint32_t tick) {
   if (syncInternal) {
+    uint32_t now = micros();
+    float b = (float)tempoBpm + (float)tempoDec / 100.0f + (float)bendBpm;
+    if (b < 40.0f) b = 40.0f; else if (b > 240.0f) b = 240.0f;
+    const uint32_t exp = (uint32_t)(60000000.0f / (24.0f * b));
+    static uint32_t lastUs = 0, lastExp = 0;
+    // skip the first tick of a tempo change: its gap mixes two periods
+    if (lastUs && exp == lastExp) {
+      const uint32_t gap = now - lastUs;
+      const uint32_t dev = (gap > exp) ? (gap - exp) : (exp - gap);
+      if (gap < exp * 3 && dev > clkJitWorst) clkJitWorst = dev;
+    }
+    lastUs = now;
+    lastExp = exp;
     usbMIDI.sendClock();
     ++clockOutSent;
   }
@@ -71,11 +92,13 @@ static void onSync24Callback(uint32_t tick) {
 }
 
 static void onStepCallback(uint32_t step) {
+  stepEdgeUs = micros();
   playStep = (uint8_t)(step % STEPS_COUNT);
   pendingStep = playStep;
 }
 
 static void onClockStartCb() {
+  stepEdgeUs = micros();
   playStep = 0;
   clockRun = true;
   pendingStart = true;            // loop resets every track's position
@@ -97,9 +120,15 @@ static void onClockStopCb() {
 static volatile uint32_t clkGapWorst = 0;
 static volatile uint32_t clkBurstCount = 0;
 
+// micros() of the last incoming 0xF8; pollSeqClock() treats a gap past
+// EXT_CLK_LOSS_US (host cable out, DAW paused without Stop) as a Stop
+static volatile uint32_t lastInClockUs = 0;
+#define EXT_CLK_LOSS_US 300000UL
+
 static void midiClock() {
   static uint32_t lastUs = 0;
   uint32_t now = micros();
+  lastInClockUs = now;
   if (lastUs != 0) {
     uint32_t gap = now - lastUs;
     // >100ms silence between ticks while running = clock stopped
@@ -112,9 +141,18 @@ static void midiClock() {
 }
 // incoming clock transport is honored only as slave (EXT); in INT master
 // mode the Teensy's own start/stop stays authoritative
-static void midiStart() { if (!syncInternal) uClock.start(); }
-static void midiStop()  { if (!syncInternal) uClock.stop(); }
-static void midiContinue() { if (!syncInternal) uClock.start(); }
+static void midiStart() {
+  lastInClockUs = micros();
+  if (!syncInternal) uClock.start();
+}
+static void midiStop() {
+  lastInClockUs = 0;
+  if (!syncInternal) uClock.stop();
+}
+static void midiContinue() {
+  lastInClockUs = micros();
+  if (!syncInternal) uClock.start();
+}
 
 // incoming notes feed the record workflow (loop context via seqPumpMidi);
 // the port argument tells the per-track SRC gate which physical input the
@@ -285,21 +323,61 @@ void seqPumpMidi() {
 // was heard as a clock that wobbled for one beat after switching ENC <-> SEQ.
 // Dispatching between regions shortens the wait to one region.  Costs a flag
 // test when nothing is queued.
+static uint32_t lastBreathUs = 0;      // this call's duration, for pump= minus
+
 void seqStepBreath() {
+  const uint32_t t0 = micros();
   noInterrupts();
   uint8_t sAdv = pendingStep;  pendingStep = 255;
   bool st = pendingStop;       pendingStop = false;
   bool sn = pendingStart;      pendingStart = false;
+  const uint32_t edge = stepEdgeUs;
   interrupts();
-  if (st) { seqStepStop(); return; }   // transport stopped: let every note go
+  if (sAdv != 255 || sn) {            // real step: record the edge-to-dispatch wait
+    const uint32_t lat = micros() - edge;
+    if (lat > stepLatWorst) stepLatWorst = lat;
+  }
+  if (st) {                           // transport stopped: let every note go
+    seqStepStop();
+    lastBreathUs = micros() - t0;
+    seqDiagNote(6, lastBreathUs);
+    return;
+  }
   // due deferred (swung) off-steps run first, so a pass queued for an
   // earlier instant keeps its time order against this tick
   seqSwingPoll();
   if (sn) seqStepAdvance(true);         // start: every track back to its head
   else if (sAdv != 255) seqStepAdvance(false);
+  lastBreathUs = micros() - t0;
+  seqDiagNote(6, lastBreathUs);
 }
 
 void pollSeqClock() {
+  const uint32_t t0 = micros();
+#ifdef use_SC01Plus
+  // USB cable out or plugged back in: release the tracked notes (they would
+  // hang on a reconnected host) and tell the new host to silence every
+  // channel.  takeLinkChange() already dropped the stale RX ring
+  if (usbMIDI.takeLinkChange()) {
+    seqStepStop();
+    for (uint8_t ch = 1; ch <= 16; ch++) {
+      usbMIDI.sendControlChange(120, 0, ch);   // All Sound Off
+      usbMIDI.sendControlChange(123, 0, ch);   // All Notes Off
+    }
+    if (Serial.availableForWrite() > 24) Serial.println("USB link reset");
+  }
+#endif
+  // EXT sync: no incoming tick for 300 ms = clock stopped without a Stop
+  // message.  Acts like Stop: uClock.stop() fires onClockStopCb, which queues
+  // pendingStop, so seqStepBreath() releases every note in this pass
+  if (!syncInternal && clockRun) {
+    uint32_t last = lastInClockUs;
+    if (last && (uint32_t)(micros() - last) > EXT_CLK_LOSS_US) {
+      lastInClockUs = 0;
+      uClock.stop();
+      if (Serial.availableForWrite() > 24) Serial.println("CLK LOST");
+    }
+  }
   // clock-gap diagnostics (values are written by midiClock, printed here)
   uint32_t gapW = clkGapWorst;
   if (gapW) {
@@ -314,7 +392,10 @@ void pollSeqClock() {
     clkBurstCount = 0;
     if (Serial.availableForWrite() > 48) Serial.println("CLKBURST");
   }
+  const uint32_t m0 = micros();
   seqPumpMidi();
+  const uint32_t midUs = micros() - m0;
+  seqDiagNote(5, midUs);
   linkPump();                  // ENCABLETONMODE: one queued SysEx + a chunk
   linkTick();                  // ...and the HELLO retry / liveness timeout
 
@@ -360,6 +441,10 @@ void pollSeqClock() {
     lastBend = bd;
     refreshMainScreen();
   }
+  // pump= is the rest of this call: total minus the two timed inner parts
+  const uint32_t total = micros() - t0;
+  const uint32_t parts = midUs + lastBreathUs;
+  seqDiagNote(0, total > parts ? total - parts : 0);
 }
 
 uint8_t seqCurrentStep() { return playStep; }
@@ -429,6 +514,7 @@ void seqBendPoll() {
 void seqSetSyncInternal(bool on) {
   if (on == syncInternal) return;
   uClock.stop();
+  lastInClockUs = 0;
   syncInternal = on;
   uClock.setClockMode(on ? uClock.INTERNAL_CLOCK : uClock.EXTERNAL_CLOCK);
   if (on) seqApplyTempo();   // setTempo is ignored in EXTERNAL
@@ -1303,12 +1389,31 @@ void seqTogglePlay() {
   }
 }
 
-// section = 0 pump, 1 touch/inputs, 2 events, 3 display, 4 EEPROM saves;
-// report the worst over 1 ms once a second.  The threshold used to be 3 ms,
-// which hid the stalls that are still audible: one loop of 1.5 ms already
-// lands the step late.  The sav= column names the flash writes, so a
-// brightness sweep or a flavor save can be told apart from the paint work
+// section = 0 pump (the rest of the first pollSeqClock), 1 touch/inputs,
+// 2 events, 3 displayUpdate, 4 EEPROM saves, 5 seqPumpMidi, 6 seqStepBreath,
+// 7 second pollSeqClock, 8 the rebake/drift polls.  seqDiagNote() only stores
+// the worst in the current second; seqDiagTick() (end of loop, outside every
+// timed section) prints the line once a second.  lat= is the wait from the
+// step edge to the note dispatch, jit= the worst 0xF8 spacing error.  The line
+// prints every second, also under 1 ms: lat= and jit= must be readable even
+// when every section is fast
+static uint32_t diagWorst[9] = {0};
+static uint32_t diagLastReport = 0;
+
+// The CDC TX FIFO is only 64 bytes (CONFIG_TINYUSB_CDC_TX_BUFSIZE), so the
+// ~160-char line cannot go out in one print.  It is built into diagLine and
+// fed to Serial in whatever room availableForWrite() reports, a chunk per loop
+// pass: never blocks, never drops a line, and never prints from a timed section
+static char diagLine[192];
+static uint8_t diagLineLen = 0;
+static uint8_t diagLinePos = 0;
+
 void seqDiagNote(uint8_t section, uint32_t us) {
+  if (section >= 9) return;
+  if (us > diagWorst[section]) diagWorst[section] = us;
+}
+
+void seqDiagTick() {
   // one line, once, when the internal clock's first 0xF8 has really gone out.
   // Its absence in the log means uClock never reached onSync24Callback.
   static bool clockOutLogged = false;
@@ -1316,45 +1421,57 @@ void seqDiagNote(uint8_t section, uint32_t us) {
     clockOutLogged = true;
     if (Serial.availableForWrite() > 40) Serial.println("clock: 0xF8 out");
   }
-  static uint32_t worst[5] = {0, 0, 0, 0, 0};
-  static uint32_t lastReport = 0;
-  if (section > 4) return;
-  if (us > worst[section]) worst[section] = us;
+  // finish a line that is still on its way out
+  if (diagLinePos < diagLineLen) {
+    int room = Serial.availableForWrite();
+    if (room > 0) {
+      uint8_t n = (uint8_t)(diagLineLen - diagLinePos);
+      if ((int)n > room) n = (uint8_t)room;
+      size_t w = Serial.write((const uint8_t *)(diagLine + diagLinePos), n);
+      diagLinePos = (uint8_t)(diagLinePos + w);
+    } else if (!Serial) {
+      diagLinePos = diagLineLen = 0;   // port closed: drop the pending line
+    }
+    return;
+  }
   uint32_t now = millis();
-  if (now - lastReport < 1000) return;
-  lastReport = now;
-  if ((worst[0] | worst[1] | worst[2] | worst[3] | worst[4]) > 1000 &&
-      Serial.availableForWrite() > 64) {
-    Serial.print("DIAG pump=");
-    Serial.print(worst[0]);
-    Serial.print(" in=");
-    Serial.print(worst[1]);
-    Serial.print(" ev=");
-    Serial.print(worst[2]);
-    Serial.print(" dsp=");
-    Serial.print(worst[3]);
-    Serial.print(" sav=");
-    Serial.print(worst[4]);
-    Serial.print(" clk=");
-    Serial.print((unsigned long)clockOutSent);
+  if (now - diagLastReport < 1000) return;
+  diagLastReport = now;
+  int n = snprintf(diagLine, sizeof(diagLine),
+    "DIAG pump=%lu mid=%lu stp=%lu lat=%lu jit=%lu in=%lu ev=%lu dsp=%lu"
+    " p2=%lu rbk=%lu sav=%lu clk=%lu"
 #ifdef use_SC01Plus
-    // 0xF8 bytes the tick gave up on because loop() held the USB TX lock for
-    // more than ~250 us (UsbMidiShim.cpp).  Zero on a healthy run; a number
-    // that keeps climbing means a send path holds the lock far too long
-    Serial.print(" drop=");
-    Serial.print((unsigned long)usbMIDI.realtimeDrops());
+    " drop=%lu"
 #endif
-    Serial.print(seqIsSyncInternal() ? " sync=INT" : " sync=EXT");
+    " sync=%s"
+#ifdef use_SC01Plus
+    " stk=%u"
+#endif
+    "\n",
+    (unsigned long)diagWorst[0], (unsigned long)diagWorst[5],
+    (unsigned long)diagWorst[6], (unsigned long)stepLatWorst,
+    (unsigned long)clkJitWorst, (unsigned long)diagWorst[1],
+    (unsigned long)diagWorst[2], (unsigned long)diagWorst[3],
+    (unsigned long)diagWorst[7], (unsigned long)diagWorst[8],
+    (unsigned long)diagWorst[4], (unsigned long)clockOutSent
+#ifdef use_SC01Plus
+    , (unsigned long)usbMIDI.realtimeDrops()
+#endif
+    , seqIsSyncInternal() ? "INT" : "EXT"
 #ifdef use_SC01Plus
     // Free bytes left on loop()'s stack, worst case so far.  A loop task that
     // runs out does not always trip the canary: it writes over whatever lives
     // past the stack and the CPU later jumps into it, which is exactly the
     // "IllegalInstruction" with a nonsense backtrace.  This number has to be
     // seen before the reset to tell the two apart.
-    Serial.print(" stk=");
-    Serial.print((unsigned)uxTaskGetStackHighWaterMark(NULL));
+    , (unsigned)uxTaskGetStackHighWaterMark(NULL)
 #endif
-    Serial.println();
-  }
-  worst[0] = worst[1] = worst[2] = worst[3] = worst[4] = 0;
+    );
+  if (n < 0) n = 0;
+  if (n >= (int)sizeof(diagLine)) n = (int)sizeof(diagLine) - 1;
+  diagLineLen = (uint8_t)n;
+  diagLinePos = 0;
+  for (uint8_t i = 0; i < 9; i++) diagWorst[i] = 0;
+  stepLatWorst = 0;
+  clkJitWorst = 0;
 }

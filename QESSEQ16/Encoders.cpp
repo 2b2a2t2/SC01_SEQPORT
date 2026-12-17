@@ -1,6 +1,7 @@
 #include "Config.h"
 #include "Encoders.h"
 #include "Events.h"    // encPageRecall - per-channel F bank + page group
+#include "SeqClock.h"  // seqStepBreath - hand a due step out between I2C reads
 
 #include <string.h>
 
@@ -185,7 +186,17 @@ void pollEncoders() {
 #ifdef use_SC01Plus
   if (muxAddr == 0) return;
 
-  for (uint8_t ch = 0; ch < NUM_ENCODERS; ch++) {
+  // two passes per sweep: 4 knobs now, the other 4 on the next pass (~10 ms).
+  // One mux select + angle read is ~0.5 ms and the whole sweep used to hold
+  // loop() for ~3.9 ms, so a step that came due waited for all eight knobs.
+  // seqStepBreath() between reads shortens the wait to one read
+  static bool secondHalf = false;
+  const uint8_t start = secondHalf ? (uint8_t)(NUM_ENCODERS / 2) : 0;
+  const uint8_t end = secondHalf ? (uint8_t)NUM_ENCODERS
+                                 : (uint8_t)(NUM_ENCODERS / 2);
+  secondHalf = !secondHalf;
+  for (uint8_t ch = start; ch < end; ch++) {
+    seqStepBreath();          // dispatch a due step before the next read
     if (!encOk[ch]) continue;
     if (!muxSelect(muxAddr, ENC_PORT[ch])) continue;
     uint16_t angle = 0;

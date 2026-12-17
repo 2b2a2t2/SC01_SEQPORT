@@ -53,6 +53,11 @@ public:
   // instead of holding uClock's task, which is what the 0xF8 spacing follows.
   // Zero on a healthy run.
   uint32_t realtimeDrops() const { return rtDrops; }
+  // USB link events (TinyUSB mount/unmount, posted from the core's event
+  // task): markLinkChange() is called from there, takeLinkChange() is read
+  // once by loop(), which clears the stale RX ring and releases the notes
+  void markLinkChange() { linkChange = true; }
+  bool takeLinkChange();
   // hasTerm == false adds the F0/F7 delimiters, exactly like the Teensy
   // core's usb_midi_send_sysex_add_term_bytes()
   void sendSysEx(uint32_t length, const uint8_t *data, bool hasTerm = false);
@@ -94,6 +99,8 @@ private:
 
   // real-time bytes dropped because the transmit lock was busy too long
   volatile uint32_t rtDrops = 0;
+  // set on USB unmount/mount (see markLinkChange)
+  volatile bool linkChange = false;
 };
 
 extern TeensyUsbMidi usbMIDI;

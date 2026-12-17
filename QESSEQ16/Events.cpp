@@ -2906,8 +2906,12 @@ void cfgStoreCommit() {
 #endif
 }
 
+// static, not on loop()'s stack: 579 bytes beside the sequenced notes
+static uint8_t ccEeBlock[CC_EE_LEN];
+
 void encCcSave() {
-  uint8_t b[CC_EE_LEN];
+  // array reference: EEPROM.get/put deduce the size from the array type
+  uint8_t (&b)[CC_EE_LEN] = ccEeBlock;
   b[0] = CC_EE_MAGIC;
   b[1] = encChannel();
   for (uint8_t e = 0; e < 36; e++)
@@ -2921,7 +2925,7 @@ void encCcSave() {
 }
 
 void encCcLoad() {
-  uint8_t b[CC_EE_LEN];
+  uint8_t (&b)[CC_EE_LEN] = ccEeBlock;
   EEPROM.get(CC_EE_ADDR, b);
   uint8_t sum = 0;
   for (uint16_t i = 0; i < CC_EE_LEN - 1; i++) sum += b[i];

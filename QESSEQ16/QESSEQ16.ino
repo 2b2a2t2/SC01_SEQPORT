@@ -325,31 +325,47 @@ void loop() {
 
   // drain ticks queued during touch/Serial/LED work, THEN draw
   pollSeqClock();
+  uint32_t t3b = micros();
+  seqDiagNote(7, t3b - t3);   // p2= = the second pollSeqClock
   harmRebakePoll();   // HARM tracks re-bake after feeder changes: the draw
                       // below shows the re-derived steps (Keyboard.cpp)
   driftPoll();        // ...and DRIFT tracks re-derive their progression
   drumVaryPoll();     // DRUM VARY lanes roll a new chop at the end of each pass
+  uint32_t t3c = micros();
+  seqDiagNote(8, t3c - t3b);  // rbk= = those three polls
   displayUpdate();
   uint32_t t4 = micros();
-  seqDiagNote(3, t4 - t3);
+  seqDiagNote(3, t4 - t3c);   // dsp= = displayUpdate only
+  seqDiagTick();              // 1 Hz DIAG line, outside every timed section
 
+  // a step that came due during the last paint region goes out before the
+  // strip write: FastLED.show() holds the loop ~1.5 ms with no dispatch
+  seqStepBreath();
   ledsFlush();        // the pass's one strip write (see ledsShowDeferred)
 
   // Serial command: type "recal" + Enter to force MPR121 recalibration
   //                type "diag"  + Enter to print electrode baselines
-  static String serialBuf = "";
+  // fixed char buffer, not a String: a debug command must not touch the heap
+  static char serialBuf[16];
+  static uint8_t serialLen = 0;
   while (Serial.available()) {
-    char c = Serial.read();
+    char c = (char)Serial.read();
     if (c == '\n' || c == '\r') {
-      serialBuf.trim();
-      if (serialBuf == "recal") {
+      serialBuf[serialLen] = '\0';
+      while (serialLen && (serialBuf[serialLen - 1] == ' ' ||
+                           serialBuf[serialLen - 1] == '\t' ||
+                           serialBuf[serialLen - 1] == '\r'))
+        serialBuf[--serialLen] = '\0';
+      if (strcmp(serialBuf, "recal") == 0) {
         touchRecalibrate();
-      } else if (serialBuf == "diag") {
+      } else if (strcmp(serialBuf, "diag") == 0) {
         touchPrintDiag();
       }
-      serialBuf = "";
-    } else {
-      serialBuf += c;
+      serialLen = 0;
+    } else if (serialLen == 0 && (c == ' ' || c == '\t')) {
+      // skip leading padding typed before the command
+    } else if (serialLen < sizeof(serialBuf) - 1) {
+      serialBuf[serialLen++] = c;
     }
   }
 }
