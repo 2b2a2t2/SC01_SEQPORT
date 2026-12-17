@@ -1718,6 +1718,7 @@ static void drawLegendRow(uint8_t row, uint8_t first, uint8_t count) {
   tft.setTextDatum(lgfx::textdatum_t::middle_center);
   useGrid();
   for (uint8_t k = 0; k < count; k++) {
+    seqStepBreath();          // one chip per piece: a due step goes out here
     const int bx = legendX(row, k);
     if (!legendText[first + k][0]) {          // empty: the column stays standing
       tft.drawRoundRect(bx, y, w, BTN_H, BTN_R, COL_EDGE);
@@ -1729,17 +1730,39 @@ static void drawLegendRow(uint8_t row, uint8_t first, uint8_t count) {
     tft.setTextColor(on ? COL_BG : COL_CAPTION, on ? COL_ACCENT : COL_BG);
     tft.drawString(legendText[first + k], bx + w / 2, y + BTN_H / 2);
   }
+  seqStepBreath();
   tft.setTextColor(COL_CAPTION, COL_BG);  // back to the default for later draws
 }
 
 // The strip is page-coloured so the chips stand out of it; there is no hairline
 // above it (the help card's outline closes the band).
 static void drawLegendBand() {
-  tft.fillRect(0, LEGEND_Y, PANEL_W, PANEL_H - LEGEND_Y, COL_BG);
-  drawLegendRow(0, 0, 2);
-  drawKeyLegend();         // third column: the keyboard legend draws its own box
-  drawLegendRow(1, 2, 3);
-  drawLegendRow(2, 5, 4);
+  // Painted row by row, and each row in halves, with a breath between the
+  // pieces: the whole band was one ~17-23 ms block of SPI that held a due
+  // step on every mode or page change. Same pixels and same order.
+  for (uint8_t row = 0; row < LEGEND_ROWS; row++) {
+    const int y = LEGEND_Y + row * LEGEND_SLOT_H;
+    tft.fillRect(0, y, PANEL_W / 2, LEGEND_SLOT_H, COL_BG);
+    seqStepBreath();
+    tft.fillRect(PANEL_W / 2, y, PANEL_W / 2, LEGEND_SLOT_H, COL_BG);
+    seqStepBreath();
+    if (row == 0) {
+      drawLegendRow(0, 0, 2);
+      seqStepBreath();
+      drawKeyLegend();       // third column: the keyboard legend draws its own box
+      seqStepBreath();
+    } else if (row == 1) {
+      drawLegendRow(1, 2, 3);
+    } else {
+      drawLegendRow(2, 5, 4);
+    }
+  }
+  // the 6 px strip under the last row stays page colour
+  const int tailY = LEGEND_Y + LEGEND_ROWS * LEGEND_SLOT_H;
+  if (tailY < PANEL_H) {
+    tft.fillRect(0, tailY, PANEL_W, PANEL_H - tailY, COL_BG);
+    seqStepBreath();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -2250,17 +2273,17 @@ void scrUpdate() {
     drawLanePlay();
   }
   if (mainDirty) {
-    // The card's ground goes down once.  The eight cell repaints cover its
-    // middle, but not the rounded corners the frame leaves showing - and the
-    // grid is meant to read as a black card, not as a lighter one behind black
-    // cells.  Each cell still draws only its own rectangle.
-    tft.fillRoundRect(GRID_X, GRID_Y, GRID_W, CELL_H * 2, GRID_R, COL_GRIDBG);
+    // The card's ground is not painted: COL_GRIDBG equals COL_BG (both black),
+    // so the old full-card fillRoundRect (480 x 130 px, ~15 ms of SPI) drew
+    // black on black and only held the loop on every mode or channel switch.
+    // The eight cell repaints and the frame still draw the card's contents.
     for (uint8_t i = 0; i < SCR_CELLS; i++) {
       cellDirty[i] = true;
       dialDirty[i] = false;
     }
     legendDirty = true;
     mainDirty = false;
+    seqStepBreath();
   }
   for (uint8_t i = 0; i < SCR_CELLS; i++) {
     if (cellDirty[i]) {

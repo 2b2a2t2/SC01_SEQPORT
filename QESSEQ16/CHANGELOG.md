@@ -6,6 +6,18 @@ de-facto version marker is the size of the saved-settings block (see
 
 ## Unreleased
 
+- **Step timing: legend band split into rows and chips, black-on-black card fill removed**
+  (`ScreenPanel.cpp`): the board `DIAG` showed `lat=` up to 17.4 ms on mode / channel
+  changes. The largest single paint region was `drawLegendBand()` (480 x 84 px fill
+  plus 11 chips in 3 rows, ~17-23 ms of SPI). It now paints each row's fill in two
+  halves and each chip as its own piece, with `seqStepBreath()` between the pieces;
+  `drawKeyLegend()` and the 6 px strip under the last row get a breath around them.
+  The `mainDirty` block no longer runs `fillRoundRect` for the card ground: `COL_GRIDBG`
+  equals `COL_BG` (both black), so that 480 x 130 px fill (~15 ms) was invisible and held
+  every mode or channel switch. Same pixels, same order, same single pass. Compiled
+  (818 079 B flash / 62 %, RAM 216 780 B / 66 %, 110 900 B free); **not flashed /
+  not auditioned** (no board).
+
 - **Step timing: knob sweep split 4 + 4 with a step dispatch between reads**
   (`Encoders.cpp`, `TouchChips.cpp`, `QESSEQ16.ino`): the first real `DIAG` at
   120 BPM showed the clock tight (`jit=` 16–66 µs, `drop=0`) but step notes
