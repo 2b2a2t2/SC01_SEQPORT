@@ -144,7 +144,7 @@ to the instrument even if the overlay closes mid-hold.
   the pattern reads as a single base layer again; an already-flat track reports but does
   not change.
 - **Undo / redo** walk **layer commands only** (mute, erase, flatten — never ordinary step
-  edits), on an **8-deep** stack per direction. Undo and redo each move the current state
+  edits), on a **4-deep** stack per direction. Undo and redo each move the current state
   onto the other stack and apply the top of this one, switching the edit channel to
   whatever they restore.
 

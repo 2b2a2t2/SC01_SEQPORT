@@ -229,7 +229,7 @@ uint8_t keyDrumNoteOf(uint8_t semi);  // drum note key `semi` (0..11) plays
 // select MUTE / ERASE, F# / G# / A# fire undo / redo / reset.  Layer mutes gate
 // playback per track (DRUM steps never carry
 // tags), erase drops the layer's notes, reset flattens all layers of the
-// edit track into one - commands ride an 8-deep undo/redo stack.  Patterns
+// edit track into one - commands ride a 4-deep undo/redo stack.  Patterns
 // are RAM-only, so layers are too (no EEPROM change)
 #define LAY_CMD_NONE  0xFF           // no confirm command armed
 #define LAY_CMD_MUTE  0              // white key = mute/unmute that layer

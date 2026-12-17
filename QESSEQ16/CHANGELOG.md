@@ -6,6 +6,14 @@ de-facto version marker is the size of the saved-settings block (see
 
 ## Unreleased
 
+- **Lower RAM use: layer undo/redo keeps 4 steps per direction instead of 8**
+  (`Keyboard.cpp`, `Keyboard.h`): the 16 `LaySnap` snapshots behind the hold-M2
+  layer overlay (`layStack[2][8]`) were the largest RAM block, and the static RAM
+  use crossed the 75 % warning line (246 308 B of 327 680 B). `LAY_UNDO_N` is now
+  4, so mute / erase / flatten undo and redo walk 4 steps instead of 8 and everything
+  else is unchanged. Static RAM is now 214 516 B (65 %), about 113 KB free.
+  Compiled; **not auditioned** (no board).
+
 - **EXT clock no longer wobbles when a button is touched** (`UsbMidiShim.cpp`,
   `UsbMidiShim.h`, `SeqClock.cpp`, user report: with MIDI clock from Ableton,
   every button touch made the beat jitter): in EXT sync uClock computes the

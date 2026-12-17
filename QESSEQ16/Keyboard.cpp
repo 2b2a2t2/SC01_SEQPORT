@@ -5202,7 +5202,7 @@ void seqMuteToggle(uint8_t seq) {
 // encMuteSel), the composite layOvActive() gates it on mode + track, and
 // layOvClose() runs on every M2 release so a mode switch mid-hold cannot
 // leave it stuck.  Every state change pushes the track's pre-state onto
-// the 8-slot undo stack first and clears redo; undo/redo swap the current
+// the 4-slot undo stack first and clears redo; undo/redo swap the current
 // state between the two stacks and switch the edit channel to whatever
 // they restore (like stepSnapshotRestore).  The layer DATA lives with the
 // step table (stepLay / layMute / recLay at the top of this file)
@@ -5256,13 +5256,13 @@ uint8_t layInfo(uint8_t layer) {
 
 uint8_t layArmCmd(void) { return layArm; }
 
-// --- layer undo / redo: 8 full-fidelity snapshots per direction ------------
+// --- layer undo / redo: 4 full-fidelity snapshots per direction ------------
 // Same field set as the M3 undo slot (chords, lengths, attributes, FX,
 // embellishment params, strum onsets, BASS mods, drum masks, SKANK locks)
 // plus the layer tag row and the mute mask - length and speed stay out:
-// no layer command touches them.  Both stacks together ~55 KB of the
+// no layer command touches them.  Both stacks together ~31 KB of the
 // Teensy's free RAM
-#define LAY_UNDO_N 8
+#define LAY_UNDO_N 4
 struct LaySnap {
   uint8_t  ch;
   uint8_t  muteB;
